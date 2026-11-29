@@ -531,6 +531,21 @@ async function _handleEvent(event, env, ctx) {
     memory._editingExisting = !!memory.orderId;
   }
 
+  // 🔁 زبون راجع بعد فاتورة قديمة (6 ساعات+) وذكر صنف ⇒ طلب جديد تلقائياً
+  //    (كانت الجلسة تتذكر «انبعتت الفاتورة» شهر كامل فالطلب الجديد يضيع)
+  if (memory.sent && !NEW_ORDER_INTENT.test(userMsg)
+      && Date.now() - Number(memory.sentAt || 0) > 6 * 3600 * 1000) {
+    try {
+      const probe = { cart: {} };
+      parseMessage(probe, userMsg, effConfig, "probe:" + srcId);
+      if (Object.keys(probe.cart || {}).length) {
+        memory.sent = false; memory.orderId = null; memory.cart = {};
+        memory._newOrder = true; memory._editingExisting = false;
+        memory._addrAsked = false; memory.buyIntent = false;
+      }
+    } catch (e) { console.error("returning customer:", e && e.message); }
+  }
+
   // 🆕 طلب جديد صريح بعد فاتورة سابقة.
   if (memory.sent && NEW_ORDER_INTENT.test(userMsg)) {
     memory.sent = false;
@@ -871,6 +886,7 @@ async function _handleEvent(event, env, ctx) {
       if (needsAddressReview)
         reply += "\n\n📍 لو بتقدر تبعتلي أقرب معلم بيسهّل على السائق يوصلك أسرع.";
       memory.sent = true;
+      memory.sentAt = Date.now();
       justSentInvoice = true;
 
       if (memory.coupon) { try { incrementCouponUse(memory.coupon.code); } catch {} }
