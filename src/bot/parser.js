@@ -82,7 +82,11 @@ export const JORDAN_PLACES = new RegExp(`(?:^|${_bound})(?:${_terms})(?=$|${_bou
 
 export function extractPhone(memory, text, sourceMid = null) {
   // نوحّد الصيغة الدولية ثم نبحث عن رقم أردني صحيح
-  const norm = text.replace(/[\s\-\.]/g, "").replace(/(?:\+962|00962)7/g, "07");
+  // 🔴 تحويل الأرقام العربية/الفارسية أولاً (٠٧٩... كانت ما تنلتقط هون)
+  const latin = String(text || "")
+    .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+  const norm = latin.replace(/[\s\-\.()]/g, "").replace(/(?:\+962|00962|^962)7/g, "07");
   const valid = norm.match(/07[789]\d{7}/);
   if (valid) {
     memory.phone = valid[0]; memory.invalidPhoneProvided = false;
@@ -251,6 +255,17 @@ export function parseMessage(memory, originalText, pageConfig, sourceMid = null)
   if (qty > 0 && !productFound) {
     const keys = Object.keys(memory.cart);
     if (keys.length === 1) memory.cart[keys[0]] = qty;
+    // 🔴 صفحة بمنتج واحد + نية شراء صريحة + كمية، والزبون ما ذكر اسم المنتج
+    //    ("بدي ثنتين"، "اطلبلي 3") — المنتج معروف حتماً، فمنضيفه بدل ما
+    //    يضيع الطلب لو الذكاء تعثّر. بس مع فعل شراء، مش بسؤال معلوماتي.
+    else if (keys.length === 0) {
+      const products = Object.keys(pageConfig.PRICES || {});
+      const BUY = /(?:^|\s)(?:بدي|بدنا|ابغى|أبغى|اطلب|أطلب|اطلبلي|ابعت|ابعتلي|ابعثلي|وصّل|وصل|وصلي|احجز|احجزلي|عطيني|اعطيني|هات|هاتلي|جيبلي|سجّل|سجل|سجلي|اعتمد|بطلب|حابب|حاب|بدّي)/;
+      const ASKING = /(?:كم|قديش|بكم|شو سعر|اديش|\?|؟)/;
+      if (products.length === 1 && BUY.test(text) && !ASKING.test(text)) {
+        memory.cart[products[0]] = qty;
+      }
+    }
   }
 
   // 🧾 لو السلة تغيّرت بهالرسالة، مصدر الطلب هو هالرسالة.
