@@ -111,6 +111,29 @@ ok(r.length === 2 && Number(r[1].total) === 18, "رجع بعد 3 أيام وطل
 { const m = JSON.parse(await SESSIONS_KV.get(`${GAZA}_u9`));
   ok(m.sent === true, "وطلعتله فاتورة جديدة مباشرة (رقمه وعنوانه محفوظين)"); }
 
+// ── 🧾 الذكاء قال «طلبك ماشي» بدون فاتورة ⇒ الحارس بيطلّع فاتورة ويحفظ ──
+{
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    if (/graph\.facebook\.com/.test(String(url))) {
+      try { const b = JSON.parse(opts && opts.body || "{}"); if (b.message && b.message.text) sent.push(b.message.text); } catch {}
+      return { ok: true, status: 200, text: async () => "{}", json: async () => ({}) };
+    }
+    return { ok: true, status: 200, text: async () => "{}",
+             json: async () => ({ choices: [{ message: { content: "تمام يا غالي طلبك ماشي وبيوصلك بكرة" } }] }) };
+  };
+  await say(GAZA, "u10", "بدي نصيتين شخل رقمي 0791110000");
+  await say(GAZA, "u10", "عمان");
+  await say(GAZA, "u10", "تمام");
+  await new Promise(r => setTimeout(r, 200));
+  r = orders(GAZA, "u10");
+  ok(r.length === 1 && Number(r[0].total) === 30, "«طلبك ماشي» من الذكاء ⇒ الطلب بالموقع بقيمته");
+  const m = JSON.parse(await SESSIONS_KV.get(`${GAZA}_u10`));
+  ok(m.sent === true, "وانبعتت فاتورة حقيقية بدل كلام التأكيد");
+  globalThis.fetch = realFetch;
+}
+
 // ── لا طلبات وهمية ──
 await say(GAZA, "u5", "قديش سعر السوبر؟");
 ok(orders(GAZA, "u5").length === 0, "سؤال سعر بدون رقم ⇒ ما في طلب وهمي");
