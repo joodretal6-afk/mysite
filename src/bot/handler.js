@@ -212,6 +212,44 @@ function cartAddedThisTurn(text, pageConfig) {
 
 // غلاف يفتح "نافذة الرد" أثناء معالجة رسالة واردة فقط، ويقفلها بعدها دائماً.
 // خارج هذه النافذة، طبقة الإرسال ترفض أي رسالة للزبون (ضمان عدم الإرسال الاستباقي).
+// ═══════════════════════════════════════════════════════════
+// 🛟 شبكة أمان الطلبات — «ولا زبون يطير»
+// أي زبون فيه صنف معروف + (رقم أو منطقة أو نية شراء صريحة) بينحفظ طلبه
+// «ناقص» بقيمة حقيقية (سعر × كمية + توصيل) — حتى لو الكمية أقل من الحد
+// أو ما أعطى رقم بعد (الرابط للمحادثة محفوظ). ما بيصنع طلب بقيمة 0.
+// ═══════════════════════════════════════════════════════════
+export const BUY_INTENT = /(?:^|\s)(?:بدي|بدّي|بدنا|ابغى|أبغى|اطلب|أطلب|اطلبلي|ابعت|ابعتلي|ابعثلي|وصّل|وصل|وصلي|احجز|احجزلي|عطيني|اعطيني|هات|هاتلي|جيبلي|سجّل|سجل|سجلي|اعتمد|بطلب|حابب|حاب|خلص اعتمد|ثبّت|ثبت)/;
+export const ASK_ONLY = /(?:كم|قديش|بكم|شو سعر|اديش|أديش|\?|؟|اسأل|أسأل|استفسر|اعرف|أعرف|بس بسأل|بستفسر)/;
+
+function leadUpsert({ cfg, pageConfig, memory, recipientId, senderId, sessionKey, cart, note = "" }) {
+  const prices = cfg.PRICES || {};
+  const items = Object.entries(cart || {}).filter(([p, q]) => Number(q) > 0 && prices[p] != null);
+  if (!items.length) return null;
+  let total = 0;
+  try { const o = computeOrder(cfg, Object.fromEntries(items), null); if (!o.invoiceBlocked && o.total > 0) total = o.total; } catch {}
+  if (!(total > 0)) {
+    const sub = items.reduce((a, [p, q]) => a + Number(prices[p]) * Number(q), 0);
+    total = Math.round((sub + Number(cfg.DELIVERY || 0)) * 100) / 100;
+  }
+  if (!(total > 0)) return null;
+  const unit = cfg.DEFAULT_UNIT || "";
+  const os = items.map(([p, q]) => `${p} (${q}${unit ? " " + unit : ""})`).join(" + ")
+    + note + (!memory.phone && !memory.area ? " — 📞 بلا رقم، تواصل عبر المحادثة" : "");
+  if (!memory.orderId && !memory._newOrder) memory.orderId = getRecentOpenOrderId(recipientId, senderId);
+  if (memory.orderId) {
+    updateOrder(memory.orderId, { order_string: os, total, area: memory.area || "", phone: memory.phone || "" });
+  } else {
+    memory.orderId = saveOrder({
+      page_id: recipientId, page_name: pageConfig.name, sender_id: senderId, session_key: sessionKey,
+      order_string: os, total, area: memory.area || "", phone: memory.phone || "", status: "ناقص",
+      address_score: memory.addressScore ?? -1, address_level: memory.addressLevel || "",
+      messenger_url: inboxUrl(recipientId, senderId), created_at: Date.now()
+    });
+  }
+  memory._newOrder = false;
+  return memory.orderId;
+}
+
 export async function handleEvent(event, env, ctx) {
   // 🔒 قفل لكل جلسة: أحداث نفس العميل تنعالج بالتسلسل (الترتيب مضمون،
   //    ولا race على الجلسة). أحداث عملاء مختلفين تضل متوازية تماماً.
@@ -358,7 +396,15 @@ async function _handleEvent(event, env, ctx) {
           memory.phone = ph;
           if (memory.orderId) updateOrder(memory.orderId, { phone: ph });
         }
-      } catch (e) { console.error("paused phone capture:", e && e.message); }
+        // 🛟 حتى والموظف ماسك المحادثة: أي صنف + رقم/منطقة/نية شراء ينحفظ
+        //    (بيتحدّث نفس الطلب المفتوح، فما بيتكرّر مع شغل الموظف)
+        parseMessage(memory, userMsg, effConfig, srcId);
+        if (BUY_INTENT.test(userMsg) && !ASK_ONLY.test(userMsg)) memory.buyIntent = true;
+        if (!memory.sent && memory.cart && Object.keys(memory.cart).length
+            && (memory.phone || memory.area || memory.buyIntent)) {
+          leadUpsert({ cfg: effConfig, pageConfig, memory, recipientId, senderId, sessionKey, cart: memory.cart });
+        }
+      } catch (e) { console.error("paused phone capture:", e && e.message, e && e.stack); }
       await env.SESSIONS_KV.put(sessionKey, JSON.stringify(memory), { expirationTtl: CONFIG.SESSION_TTL });
       return;
     }
@@ -791,6 +837,27 @@ async function _handleEvent(event, env, ctx) {
     await env.SESSIONS_KV.put(sessionKey, JSON.stringify(memory), { expirationTtl: CONFIG.SESSION_TTL });
     return;
   }
+
+  // 🛟 شبكة الأمان: أي زبون ما انحفظ طلبه بالمسار الأساسي
+  try {
+    if (BUY_INTENT.test(userMsg) && !ASK_ONLY.test(userMsg)) memory.buyIntent = true;
+    const mainSaved = hasIntent && !minimumOrderBlocked;
+    if (!mainSaved && !memory.sent) {
+      let cart = { ...(memory.cart || {}) };
+      const prods = Object.keys(effConfig.PRICES || {});
+      let note = "";
+      if (explicitInvalidQtyThisTurn != null) {
+        const p = Object.keys(cart)[0] || (prods.length === 1 ? prods[0] : null);
+        if (p) cart = { [p]: explicitInvalidQtyThisTurn };
+        note = " — ⚠️ كمية أقل من المسموح، راجع الزبون";
+      } else if (minimumOrderBlocked) {
+        note = " — ⚠️ كمية أقل من المسموح، راجع الزبون";
+      }
+      if (Object.keys(cart).length && (memory.phone || memory.area || memory.buyIntent)) {
+        leadUpsert({ cfg: effConfig, pageConfig, memory, recipientId, senderId, sessionKey, cart, note });
+      }
+    }
+  } catch (e) { console.error("🛟 safety-net capture:", e && e.message); }
 
   let reply = "";
   let justSentInvoice = false;

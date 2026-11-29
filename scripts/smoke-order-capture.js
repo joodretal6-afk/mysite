@@ -79,6 +79,25 @@ if (AKKA) {
   ok(r.length === 1 && Number(r[0].total) > 0, "صفحة منتج واحد: «بدي ثنتين» + رقم ⇒ طلب انحفظ");
 }
 
+// ── 🛟 نية شراء صريحة بلا رقم ⇒ ينحفظ «ناقص» برابط المحادثة ──
+await say(GAZA, "u7", "بدي نصيتين سوبر");
+r = orders(GAZA, "u7");
+ok(r.length === 1 && Number(r[0].total) > 0, "«بدي نصيتين سوبر» بلا رقم ⇒ انحفظ ناقص بقيمة حقيقية");
+await say(GAZA, "u7", "0794447777");
+r = orders(GAZA, "u7");
+ok(r.length === 1 && r[0].phone === "0794447777", "لما بعت رقمه كمّل نفس الطلب (ما تكرّر)");
+
+// ── 🛟 بوت موقوف (موظف ماسك) ⇒ الطلب بينحفظ ──
+const { flagHandoff } = await import("../src/db/database.js");
+const isP = (await import("../src/db/database.js")).isBotPaused;
+try { flagHandoff({ page_id: GAZA, sender_id: "u8", session_key: `${GAZA}_u8`, reason: "test" }); } catch {}
+try { db.prepare("UPDATE handoffs SET paused=1, status='open' WHERE session_key=?").run(`${GAZA}_u8`); } catch {}
+if (isP(GAZA, "u8")) {
+  await say(GAZA, "u8", "بدي نصيتين شخل رقمي 0796668888");
+  r = orders(GAZA, "u8");
+  ok(r.length === 1 && Number(r[0].total) === 30, "البوت موقوف (موظف ماسك) ⇒ الطلب انحفظ برضو");
+} else ok(false, "ما قدرت أوقف البوت للاختبار");
+
 // ── لا طلبات وهمية ──
 await say(GAZA, "u5", "قديش سعر السوبر؟");
 ok(orders(GAZA, "u5").length === 0, "سؤال سعر بدون رقم ⇒ ما في طلب وهمي");
