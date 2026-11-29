@@ -767,6 +767,18 @@ async function _handleEvent(event, env, ctx) {
     } catch (e) { console.error("address gate:", e && e.message); }
   }
 
+  // 🧺 السلة فاضية بس الزبون عطى رقم/عنوان ⇒ نعيد قراءة كل رسائله القديمة
+  //    (الصنف ممكن يكون انذكر برسالة قبل وما انلقط)
+  if (!memory.sent && (memory.phone || memory.area) && !(memory.cart && Object.keys(memory.cart).length)) {
+    try {
+      const probe = { cart: {} };
+      const msgs = (memory.history || []).filter(h => h.role === "user").map(h => String(h.content || ""));
+      msgs.push(userMsg);
+      msgs.forEach((t, i) => { try { parseMessage(probe, t, effConfig, `rescan:${srcId}:${i}`); } catch {} });
+      if (Object.keys(probe.cart || {}).length) memory.cart = probe.cart;
+    } catch (e) { console.error("history rescan:", e && e.message); }
+  }
+
   const cartItemsCount = memory.cart ? Object.keys(memory.cart).length : 0;
   const addrCoarse = !!(memory.addr && memory.addr.coarse);
   const addrUnknown = !!memory.area && memory.addressReady === false;
@@ -957,6 +969,36 @@ async function _handleEvent(event, env, ctx) {
         reply = "أكيد، العرض: جل غسيل + كلور + فلاش، كل واحد 20 لتر بـ26 دينار شامل التوصيل 🌹";
       }
     }
+    // 🧾 حارس «الطلب ماشي»: الذكاء أكّد الطلب بكلام بدون فاتورة ⇒ نطلّع
+    //    الفاتورة الحقيقية ونحفظ الطلب، أو ننبّه الموظف لو ناقص إشي
+    try {
+      const CONFIRM = /(?:تم (?:تسجيل|تأكيد|اعتماد|حجز)|طلبك (?:ماشي|مسجّل|مسجل|تأكد|بالطريق|جاهز|وصل)|بيمشي الطلب|رح يمشي|اعتمدنا|سجّلنا|سجلنا|بيوصلك|رح يوصلك|راح يوصلك|بنبعتلك الطلب|بيتواصل معك المندوب|المندوب بيتواصل)/;
+      if (reply && CONFIRM.test(String(reply)) && !memory.sent) {
+        const nC = memory.cart ? Object.keys(memory.cart).length : 0;
+        const o = nC ? computeOrder(effConfig, memory.cart, memory.coupon) : null;
+        if (o && !o.invoiceBlocked && o.total > 0 && memory.phone && memory.area) {
+          const inv = pageConfig.INVOICE_TEMPLATE(o.detailedString || o.orderString, o.priceString, memory.area, memory.phone);
+          if (inv) {
+            reply = inv + (memory.addressReady === false ? "\n\n📍 لو بتقدر تبعتلي أقرب معلم بيسهّل على السائق يوصلك أسرع." : "");
+            memory.sent = true; memory.sentAt = Date.now();
+            if (!memory.orderId && !memory._newOrder) memory.orderId = getRecentOpenOrderId(recipientId, senderId);
+            const row = { order_string: o.orderString, total: o.total, area: memory.area, phone: memory.phone };
+            if (memory.orderId) { updateOrder(memory.orderId, row); try { updateOrderStatus(memory.orderId, "جديد"); } catch {} }
+            else memory.orderId = saveOrder({ page_id: recipientId, page_name: pageConfig.name, sender_id: senderId,
+              session_key: sessionKey, ...row, status: "جديد", address_score: memory.addressScore ?? -1,
+              address_level: memory.addressLevel || "", messenger_url: messengerUrl, created_at: Date.now() });
+            memory._newOrder = false;
+          }
+        } else {
+          if (nC) leadUpsert({ cfg: effConfig, pageConfig, memory, recipientId, senderId, sessionKey, cart: memory.cart,
+                               note: " — ⚠️ البوت أكّد للزبون بدون فاتورة، راجع" });
+          ctx.waitUntil(notifyTelegram(`⚠️ البوت قال للزبون «الطلب ماشي» بدون فاتورة — (${pageConfig.name})\n📞 ${memory.phone || "—"} 📍 ${memory.area || "—"}\n🛒 ${nC ? Object.keys(memory.cart).join("، ") : "الصنف مش واضح"}\n🔗 ${messengerUrl}`));
+          try { flagHandoff({ page_id: recipientId, page_name: pageConfig.name, sender_id: senderId,
+                reason: "تأكيد بدون فاتورة — راجع الطلب", snippet: userMsg, pause: 0 }); } catch {}
+        }
+      }
+    } catch (e) { console.error("confirm guard:", e && e.message); }
+
     memory.invalidPhoneProvided = false;
 
     if (reply == null || !String(reply).trim()) {
