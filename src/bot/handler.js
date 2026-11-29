@@ -506,6 +506,26 @@ async function _handleEvent(event, env, ctx) {
       ctx.waitUntil(notifyTelegram(
         `🙋 تدخّل بشري مطلوب — (${pageConfig.name})\n⚠️ ${need.reason}\n💬 «${userMsg.slice(0, 200)}»\n🔗 ${inboxUrl(recipientId, senderId)}`
       ));
+      // 🔴 قبل ما نسلّم للموظف: نقرأ أي طلب/رقم بالرسالة ونحفظه — ما يضيع
+      try {
+        parseMessage(memory, userMsg, effConfig, srcId);
+        const ph = extractPhone(userMsg);
+        if (ph) memory.phone = ph;
+        const n = memory.cart ? Object.keys(memory.cart).length : 0;
+        if (n > 0 && (memory.area || memory.phone)) {
+          const o = computeOrder(effConfig, memory.cart, memory.coupon);
+          if (!o.invoiceBlocked && Number(o.total) > 0) {
+            if (!memory.orderId) memory.orderId = getRecentOpenOrderId(recipientId, senderId);
+            if (memory.orderId) updateOrder(memory.orderId, { order_string: o.orderString, total: o.total, area: memory.area || "", phone: memory.phone || "" });
+            else memory.orderId = saveOrder({
+              page_id: recipientId, page_name: pageConfig.name, sender_id: senderId, session_key: sessionKey,
+              order_string: o.orderString, total: o.total, area: memory.area || "", phone: memory.phone || "",
+              status: "ناقص", address_score: -1, address_level: "",
+              messenger_url: inboxUrl(recipientId, senderId), created_at: Date.now()
+            });
+          }
+        }
+      } catch (e) { console.error("handoff order capture:", e && e.message); }
       const ack = "آسفين على أي إزعاج 🌹 وصلت رسالتك، ورح يتواصل معك موظف من الفريق حالاً ويهتم فيك شخصياً. لحظات ونكون معك 🙏";
       await sendText(token, senderId, ack);
       logMessage({
@@ -703,19 +723,6 @@ async function _handleEvent(event, env, ctx) {
     : { subtotal: 0, delivery: 0, total: 0, orderString: "", detailedString: "", priceString: "", invoiceBlocked: false };
   const minimumOrderBlocked = explicitInvalidQtyThisTurn != null || (cartItemsCount > 0 && !!orderCalculation.invoiceBlocked);
 
-  // سؤال واحد محدّد عن العنوان الناقص
-  if (cartItemsCount > 0 && memory.phone && addrUnknown
-      && memory.addressQuestion && !memory._addrAsked && !memory.sent && !minimumOrderBlocked) {
-    const ask = `تمام 👌 ضلّ إشي واحد بس عشان يوصلك الطلب صح:\n${memory.addressQuestion}`;
-    await sendText(token, senderId, ask);
-    memory._addrAsked = true;
-    memory.lastReply = memory.addressQuestion;
-    logMessage({ page_id: recipientId, page_name: pageConfig.name, sender_id: senderId,
-                 direction: "out", body: ask, created_at: Date.now() });
-    await env.SESSIONS_KV.put(sessionKey, JSON.stringify(memory), { expirationTtl: CONFIG.SESSION_TTL });
-    return;
-  }
-
   const messengerUrl = inboxUrl(recipientId, senderId);
 
   // 🎯 التقاط العميل المحتمل
@@ -770,6 +777,19 @@ async function _handleEvent(event, env, ctx) {
     } catch (e) {
       console.error("🔴 live upsert FAILED:", e && e.message, e && e.stack);
     }
+  }
+
+  // سؤال واحد محدّد عن العنوان الناقص — 🔴 بعد الحفظ، حتى لو الزبون ما رد ما يضيع الطلب
+  if (cartItemsCount > 0 && memory.phone && addrUnknown
+      && memory.addressQuestion && !memory._addrAsked && !memory.sent && !minimumOrderBlocked) {
+    const ask = `تمام 👌 ضلّ إشي واحد بس عشان يوصلك الطلب صح:\n${memory.addressQuestion}`;
+    await sendText(token, senderId, ask);
+    memory._addrAsked = true;
+    memory.lastReply = memory.addressQuestion;
+    logMessage({ page_id: recipientId, page_name: pageConfig.name, sender_id: senderId,
+                 direction: "out", body: ask, created_at: Date.now() });
+    await env.SESSIONS_KV.put(sessionKey, JSON.stringify(memory), { expirationTtl: CONFIG.SESSION_TTL });
+    return;
   }
 
   let reply = "";
@@ -864,6 +884,12 @@ async function _handleEvent(event, env, ctx) {
           reason: "الذكاء ما رد — الزبون مستني", snippet: userMsg, pause: 0
         });
       } catch (e) { console.error("flagHandoff:", e && e.message); }
+      // 🔴 نحفظ الذاكرة (السلة/الرقم/رقم الطلب) حتى لو سكتنا — وإلا بتضيع
+      try {
+        memory.history.push({ role: "user", content: userMsg });
+        memory.history = memory.history.slice(-CONFIG.MAX_HISTORY);
+        await env.SESSIONS_KV.put(sessionKey, JSON.stringify(memory), { expirationTtl: CONFIG.SESSION_TTL });
+      } catch (e) { console.error("persist on silence:", e && e.message); }
       return;
     }
   }

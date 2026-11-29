@@ -185,8 +185,23 @@ export function extractPhone(text = "") {
     const e = EASTERN_DIGITS.indexOf(ch);
     return e >= 0 ? String(e) : ch;
   });
+  // 1) الصيغة المتصلة (0791234567 / +962791234567)
   const matches = normalizedDigitsText.match(/(?:\+?962|00962|0)?7\d{8}/g) || [];
-  return matches.map(normalizePhone).find(v => /^07\d{8}$/.test(v)) || null;
+  const direct = matches.map(normalizePhone).find(v => /^07\d{8}$/.test(v));
+  if (direct) return direct;
+  // 2) 🔴 الصيغة المفصولة بمسافات/شرطات/نقاط/أقواس — شائعة جداً عند
+  //    الزبائن ("079 123 4567"، "0777-12-34-56"، "(079) 1234567").
+  //    منلم كل سلسلة أرقام وفواصل، ومندوّر جوّاها على رقم أردني
+  //    (077/078/079) بالضبط — حتى ما نخترع رقم من أرقام متفرّقة.
+  const runs = normalizedDigitsText.match(/[+\d(][\d\s\-.()\u200f\u200e]{7,26}\d/g) || [];
+  for (const run of runs) {
+    const d = run.replace(/\D/g, "");
+    const mm = d.match(/(?:00962|962|0)?7[789]\d{7}/);
+    if (!mm) continue;
+    const v = normalizePhone(mm[0]);
+    if (/^07[789]\d{7}$/.test(v)) return v;
+  }
+  return null;
 }
 
 /**
