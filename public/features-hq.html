@@ -75,6 +75,26 @@
   .iconbtn { background:transparent; border:1px solid var(--line); color:var(--text); border-radius:10px; padding:0 12px; cursor:pointer; font-size:16px; }
   .iconbtn.on { background:var(--gold); color:#111; }
   .appr { display:flex; justify-content:space-between; align-items:center; border:1px solid var(--line); border-radius:10px; padding:9px 12px; margin-bottom:6px; }
+  #meet { position:fixed; inset:0; z-index:12; background:rgba(8,10,14,.96); display:none; flex-direction:column; }
+  #meet.open { display:flex; }
+  #meet header { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); }
+  #meet header h2 { margin:0; font-size:18px; color:var(--gold); font-weight:600; flex:1; }
+  #meetBody { flex:1; overflow:auto; padding:16px 18px; }
+  .mgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
+  .mcard { border:1px solid var(--line); border-radius:12px; padding:12px; background:rgba(255,255,255,.02); }
+  .mcard.speaking { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold); }
+  .mcard .who { font-weight:600; } .mcard .who small { color:var(--mute); font-weight:400; }
+  .mcard .speech { margin:8px 0; line-height:1.75; font-size:13.5px; white-space:pre-wrap; }
+  .it { display:flex; gap:6px; align-items:flex-start; font-size:12.5px; margin-top:5px; }
+  .it .k { font-size:11px; border-radius:20px; padding:1px 7px; white-space:nowrap; border:1px solid var(--line); }
+  .k.problem { color:var(--bad); } .k.complaint { color:#e07a5f; } .k.request { color:var(--warn); } .k.suggestion, .k.idea { color:#7fb3ff; } .k.good { color:var(--ok); }
+  .it button { margin-right:auto; font-size:11px; padding:2px 8px; }
+  .feed { margin-top:16px; display:flex; flex-direction:column; gap:8px; }
+  #meetBar { display:flex; gap:8px; padding:12px 18px; border-top:1px solid var(--line); }
+  #meetBar input, #meetBar select { background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--text); border-radius:10px; padding:10px 12px; font-family:inherit; font-size:14px; }
+  #meetBar input { flex:1; }
+  .depts { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+  .depts label { border:1px solid var(--line); border-radius:20px; padding:6px 12px; font-size:13px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -97,6 +117,7 @@
       <div><b>W A S D</b> للمشي</div><div><b>الماوس</b> للنظر</div>
       <div><b>Shift</b> للجري</div><div><b>E</b> موظف · كمبيوتر · باب · كرسي</div>
       <div><b>Esc</b> لتحرير الماوس</div><div><b>M</b> انتقال سريع للأقسام</div>
+      <div><b>📞</b> مكالمة صوتية مع أي موظف</div><div><b>قاعة الاجتماعات</b> اجتمع بكل الموظفين</div>
     </div>
     <button class="btn" id="enterBtn">ادخل المقر</button>
     <p style="margin-top:14px"><a class="link" href="/admin">أو افتح النظام التقليدي</a></p>
@@ -111,6 +132,7 @@
   <div class="body" id="pBody"></div>
   <div class="chatbar" id="chatbar" style="display:none">
     <input id="chatInput" placeholder="اسأل…" autocomplete="off">
+    <button class="iconbtn" id="callBtn" title="مكالمة صوتية متواصلة">📞</button>
     <button class="iconbtn" id="micBtn" title="تكلّم (إن كان المتصفح يدعم)">🎤</button>
     <button class="iconbtn" id="ttsBtn" title="قراءة الردود بصوت">🔊</button>
     <button class="btn" id="chatSend">إرسال</button>
@@ -118,6 +140,9 @@
 </aside>
 
 <div id="pc"><div class="bar"><span class="who" id="pcWho"></span><span id="pcTabs" style="display:flex;gap:6px"></span><span style="flex:1"></span><a class="tab" id="pcPop" target="_blank">فتح بنافذة ↗</a><button class="tab" id="pcClose">إغلاق الكمبيوتر (Esc)</button></div><iframe id="pcFrame" title="شاشة النظام"></iframe></div>
+<div id="meet"><header><h2 id="meetTitle">قاعة الاجتماعات</h2><button class="iconbtn" id="meetTts" title="قراءة كلام الموظفين بصوت">🔊</button><a class="tab" id="meetMin" target="_blank" style="display:none">المحضر</a><button class="close" id="meetClose" style="background:transparent;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 10px;cursor:pointer;font-family:inherit">إنهاء الاجتماع</button></header>
+<div id="meetBody"></div>
+<div id="meetBar" style="display:none"><select id="meetTo"></select><input id="meetIn" placeholder="احكي للكل أو لموظف معيّن…"><button class="iconbtn" id="meetMic">🎤</button><button class="btn" id="meetSend">إرسال</button></div></div>
 <div id="fallback">
   <h1 style="color:var(--gold);font-weight:600">مقر الشركة — الوضع المبسّط</h1>
   <p style="color:var(--mute)">متصفحك ما بيدعم العرض ثلاثي الأبعاد (WebGL). نفس الأقسام والموظفين متاحين هنا.</p>
@@ -306,8 +331,8 @@ async function ask(q) {
   try {
     const j = await getJSON(`${API}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: panel.emp.id, question: q, history: H.slice(0, -2).map(h => ({ role: h.role, text: h.text })) }) });
     H.pop();
-    if (j.answer) { H.push({ role: "them", text: j.answer + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null }); speak(j.answer); }
-    else H.push({ role: "them", text: (j.note || j.error || "ما قدرت أجاوب هلأ."), facts: j.facts });
+    if (j.answer) { H.push({ role: "them", text: j.answer + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null }); if (!calling) speak(j.answer); }
+    else H.push({ role: "them", text: (j.note || j.error || "ما قدرت أجاوب هلأ.") + (j.status_items && j.status_items.length ? "\n\n" + j.status_items.join("\n") : ""), facts: j.facts });
   } catch { H.pop(); H.push({ role: "them", text: "صار خطأ بالاتصال بالنظام." }); }
   panel.busy = false; renderChat();
 }
@@ -318,12 +343,126 @@ function closePanel() { $("panel").classList.remove("open"); panel.mode = null; 
 $("pClose").onclick = closePanel;
 
 // ── الصوت (حيث يدعم المتصفح) ──
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let tts = false;
 $("ttsBtn").onclick = () => { tts = !tts; $("ttsBtn").classList.toggle("on", tts); if (!tts) speechSynthesis.cancel(); };
-function speak(t) { if (!tts || !("speechSynthesis" in window)) return; const u = new SpeechSynthesisUtterance(t); u.lang = "ar-SA"; speechSynthesis.cancel(); speechSynthesis.speak(u); }
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!SR) $("micBtn").style.display = "none";
-else $("micBtn").onclick = () => { const r = new SR(); r.lang = "ar-JO"; r.interimResults = false; $("micBtn").classList.add("on"); r.onresult = (e) => { $("chatInput").value = e.results[0][0].transcript; ask($("chatInput").value); }; r.onend = () => $("micBtn").classList.remove("on"); r.start(); };
+function arVoices() { return ("speechSynthesis" in window) ? speechSynthesis.getVoices().filter(v => /^ar/i.test(v.lang)) : []; }
+function speakAs(t, female, force) {
+  return new Promise((res) => {
+    if ((!tts && !force) || !("speechSynthesis" in window) || !t) return res();
+    const u = new SpeechSynthesisUtterance(String(t).replace(/[⚠️😟🙏💡✨✅]/g, ""));
+    u.lang = "ar-SA"; const vs = arVoices();
+    if (vs.length) { const fv = vs.find(v => /female|zeina|hoda|salma|laila|mariam/i.test(v.name)), mv = vs.find(v => /male|maged|tarik|naayf|hamed/i.test(v.name)); u.voice = (female ? fv : mv) || vs[female ? vs.length - 1 : 0]; }
+    u.pitch = female ? 1.15 : 0.9; u.rate = 1.0; u.onend = u.onerror = () => res(); speechSynthesis.speak(u);
+  });
+}
+function speak(t) { const e = panel.emp; speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel(); return speakAs(t, e && e.female); }
+function listenOnce() {
+  return new Promise((res) => { if (!SR) return res(""); const r = new SR(); r.lang = "ar-JO"; r.interimResults = false; let got = ""; r.onresult = (e) => { got = e.results[0][0].transcript; }; r.onerror = () => res(""); r.onend = () => res(got); r.start(); });
+}
+let calling = false;
+if (!SR) { $("micBtn").style.display = "none"; $("callBtn").style.display = "none"; $("meetMic").style.display = "none"; }
+$("callBtn").onclick = async () => {
+  if (calling) { calling = false; $("callBtn").classList.remove("on"); speechSynthesis.cancel(); return; }
+  calling = true; $("callBtn").classList.add("on"); const was = tts; tts = true; $("ttsBtn").classList.add("on");
+  toast(`📞 مكالمة مع ${panel.emp.name} — احكي، وكبسة 📞 ثانية بتنهي المكالمة`);
+  await speakAs(`أهلين، معك ${panel.emp.name}. تفضّل`, panel.emp.female, true);
+  while (calling && panel.mode === "chat") {
+    const heard = await listenOnce(); if (!calling) break;
+    if (!heard) continue;
+    if (/^(خلص|مع السلامة|باي|سكّر|اقفل)/.test(heard.trim())) break;
+    await ask(heard); const last = hist()[hist().length - 1];
+    await speakAs(last && last.text, panel.emp.female, true);
+  }
+  calling = false; tts = was; $("callBtn").classList.remove("on"); $("ttsBtn").classList.toggle("on", tts);
+};
+if (SR) $("micBtn").onclick = () => { const r = new SR(); r.lang = "ar-JO"; r.interimResults = false; $("micBtn").classList.add("on"); r.onresult = (e) => { $("chatInput").value = e.results[0][0].transcript; ask($("chatInput").value); }; r.onend = () => $("micBtn").classList.remove("on"); r.start(); };
+
+
+// ═════════════ قاعة الاجتماعات ═════════════
+const TYPE_LBL = { problem: "مشكلة", complaint: "شكوى", request: "طلب", suggestion: "اقتراح", idea: "فكرة", good: "إنجاز" };
+const meet = { id: null, attendees: [], feed: [], voice: false };
+function openMeetingSetup() {
+  unlockForUI(); $("panel").classList.remove("open"); panel.mode = "meet";
+  $("meet").classList.add("open"); $("meetBar").style.display = "none"; $("meetMin").style.display = "none";
+  $("meetTitle").textContent = "قاعة الاجتماعات — اجتماع جديد";
+  $("meetBody").innerHTML = `<p style="color:var(--mute)">اختار مين يحضر. كل موظف رح يعرض وضع شغله، مشاكله، شكاويه، طلباته واقتراحاته — من بيانات النظام الحقيقية.</p>
+    <input id="meetTopic" placeholder="موضوع الاجتماع (اختياري) — مثلاً: مراجعة الأسبوع" style="width:100%;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font-family:inherit">
+    <div class="depts">${REG.departments.map(d => `<label><input type="checkbox" checked value="${d.id}"> ${esc(d.name)} (${d.employees.length})</label>`).join("")}</div>
+    <button class="btn" id="meetStart">ابدأ الاجتماع</button>`;
+  $("meetTopic").addEventListener("keydown", e => e.stopPropagation());
+  $("meetStart").onclick = startMeeting;
+}
+async function startMeeting() {
+  const depts = [...$("meetBody").querySelectorAll(".depts input:checked")].map(i => i.value);
+  const ids = REG.departments.filter(d => depts.includes(d.id)).flatMap(d => d.employees.map(e => e.id));
+  if (!ids.length) return toast("اختار قسم واحد على الأقل");
+  const topic = $("meetTopic").value.trim();
+  $("meetBody").innerHTML = `<div class="empty">الموظفين داخلين القاعة وبحضّروا تقاريرهم من النظام…</div>`;
+  if (world) world.gather(ids);
+  const j = await getJSON(`${API}/meeting`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, attendees: ids }) });
+  if (!j.ok) { $("meetBody").innerHTML = `<div class="empty">${esc(j.error || "تعذّر بدء الاجتماع")}</div>`; return; }
+  meet.id = j.id; meet.attendees = j.attendees; meet.feed = [];
+  $("meetTitle").textContent = `اجتماع #${j.id}${topic ? " — " + topic : ""} · ${ids.length} موظف`;
+  $("meetMin").href = `${API}/meeting/${j.id}`; $("meetMin").style.display = "";
+  $("meetTo").innerHTML = `<option value="all">للكل</option>` + j.attendees.map(a => `<option value="${a.id}">${esc(a.name)} — ${esc(a.role)}</option>`).join("");
+  $("meetBar").style.display = "flex"; renderMeeting();
+  if (meet.voice) for (const a of j.attendees) { highlight(a.id); await speakAs(`${a.name}: ${a.speech}`, a.female, true); if (!meet.voice || !$("meet").classList.contains("open")) break; }
+  highlight(null);
+}
+function highlight(id) { $("meetBody").querySelectorAll(".mcard").forEach(c => c.classList.toggle("speaking", c.dataset.id === id)); if (world) world.speaking(id); }
+function renderMeeting() {
+  const counts = {}; meet.attendees.forEach(a => a.items.forEach(i => counts[i.type] = (counts[i.type] || 0) + 1));
+  const summary = Object.entries(counts).map(([k, v]) => `<span class="it"><span class="k ${k}">${TYPE_LBL[k]}</span> ${v}</span>`).join(" ");
+  $("meetBody").innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">${summary}</div>
+    <div class="mgrid">${meet.attendees.map(a => `<div class="mcard" data-id="${a.id}">
+      <div class="who">${esc(a.name)} <small>· ${esc(a.role)} · ${esc(a.deptName)}</small></div>
+      <div class="speech">${esc(a.speech)}</div>
+      ${a.items.map((i, k) => `<div class="it"><span class="k ${i.type}">${TYPE_LBL[i.type] || i.type}</span><span>${esc(i.text)}</span>${i.type !== "good" ? `<button class="chip" data-task="${a.id}:${k}">حوّلها لمهمة</button>` : ""}</div>`).join("")}
+      <div class="row" style="display:flex;gap:6px;margin-top:8px"><button class="chip" data-ask="${a.id}">وجّه سؤال</button><button class="chip" data-chat="${a.id}">محادثة خاصة</button></div>
+    </div>`).join("")}</div>
+    <div class="feed">${meet.feed.map(f => f.ceo ? `<div class="msg me">أنت${f.to !== "all" ? " ← " + esc(nameOf(f.to)) : " ← الكل"}: ${esc(f.text)}</div>` : `<div class="msg them"><b>${esc(f.name)}:</b> ${esc(f.speech)}</div>`).join("")}<div id="taskCard"></div></div>`;
+  $("meetBody").querySelectorAll("[data-ask]").forEach(b => b.onclick = () => { $("meetTo").value = b.dataset.ask; $("meetIn").focus(); });
+  $("meetBody").querySelectorAll("[data-chat]").forEach(b => b.onclick = () => { closeMeeting(true); openChat(EMPLOYEES.find(e => e.id === b.dataset.chat)); });
+  $("meetBody").querySelectorAll("[data-task]").forEach(b => b.onclick = () => meetingTask(b.dataset.task));
+}
+const nameOf = (id) => (EMPLOYEES.find(e => e.id === id) || {}).name || id;
+async function meetingTask(key) {
+  const [id, k] = key.split(":"); const a = meet.attendees.find(x => x.id === id); const it = a.items[Number(k)];
+  const v = await getJSON(`${API}/validate`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ employee: "maha", proposal: { action: "team_task", params: { title: `${TYPE_LBL[it.type]} من ${a.name}: ${it.text}`.slice(0, 200), assignee: a.name, priority: it.type === "problem" || it.type === "complaint" ? "عالية" : "عادية" } } }) });
+  if (!v.ok) return toast("⚠️ " + v.error);
+  const box = $("taskCard");
+  box.innerHTML = `<div class="actcard"><b>مهمة جديدة للفريق</b><div>${esc(v.action.body.title)}</div><div class="facts">المسؤول: ${esc(v.action.body.assignee)} · الأولوية: ${esc(v.action.body.priority)}</div><div class="row"><button class="btn sm" id="tOk">تأكيد وإضافة للنظام</button><button class="btn ghost sm" id="tNo">إلغاء</button></div></div>`;
+  box.scrollIntoView({ behavior: "smooth" });
+  $("tNo").onclick = () => box.innerHTML = "";
+  $("tOk").onclick = async () => {
+    const j = await getJSON(v.action.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v.action.body) });
+    box.innerHTML = j.ok ? `<div class="actcard">✅ انضافت المهمة فعلياً بنظام الفريق (رقم ${j.id}).</div>` : `<div class="actcard">❌ النظام رفض: ${esc(j.error || "")}</div>`;
+  };
+}
+async function meetingSay() {
+  const text = $("meetIn").value.trim(); if (!text || !meet.id) return;
+  const to = $("meetTo").value; $("meetIn").value = "";
+  meet.feed.push({ ceo: true, to, text }); renderMeeting();
+  const j = await getJSON(`${API}/meeting/${meet.id}/say`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, to, attendees: meet.attendees.map(a => a.id) }) });
+  for (const r of j.replies || []) { meet.feed.push({ name: r.name, speech: r.speech, female: r.female, id: r.id }); }
+  renderMeeting(); $("meetBody").scrollTop = 1e6;
+  if (meet.voice) for (const r of j.replies || []) { highlight(r.id); await speakAs(`${r.name}: ${r.speech}`, r.female, true); }
+  highlight(null);
+}
+function closeMeeting(keepPanel) {
+  if (meet.id) getJSON(`${API}/meeting/${meet.id}/end`, { method: "POST" }).catch(() => {});
+  meet.id = null; speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel();
+  $("meet").classList.remove("open"); if (world) world.release();
+  if (!keepPanel) { panel.mode = null; if (world) world.relock(); }
+}
+$("meetClose").onclick = () => closeMeeting();
+$("meetSend").onclick = meetingSay;
+$("meetIn").addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") meetingSay(); });
+$("meetIn").addEventListener("keyup", e => e.stopPropagation());
+$("meetTts").onclick = () => { meet.voice = !meet.voice; $("meetTts").classList.toggle("on", meet.voice); if (!meet.voice) speechSynthesis.cancel(); };
+$("meetMic").onclick = async () => { $("meetMic").classList.add("on"); const t = await listenOnce(); $("meetMic").classList.remove("on"); if (t) { $("meetIn").value = t; meetingSay(); } };
 
 // ═════════════ الإشعارات ═════════════
 let lastNotif = Date.now() - 6 * 3600 * 1000; const seen = new Set();
@@ -413,7 +552,7 @@ function buildWorld() {
 
   // ═════════ المخطط: يُبنى من سجل الأقسام ═════════
   const DEPTH = 12, CZ = 3;   // عمق الغرف، نصف عرض الممر
-  const WIDE = { executive: 16, warehouse: 16, shipping: 14, meeting: 12 };
+  const WIDE = { executive: 16, warehouse: 16, shipping: 14, meeting: 22 };
   const NORTH = ["sales", "service", "crm", "accounting", "meeting", "executive"];
   const SOUTH = ["marketing", "hr", "tech", "development", "operations", "procurement", "warehouse", "shipping"];
   const list = (ids) => ids.map(id => deptOf(id)).filter(Boolean);
@@ -446,6 +585,7 @@ function buildWorld() {
   curtain("x", -26, XEND, ZN); curtain("x", -26, XEND, ZS); curtain("z", ZS, ZN, -26); curtain("z", ZS, ZN, XEND);
 
   const doors = [], interact = [], people = [], screens = [];
+  const meetSeats = [], empPeople = {}; let meetSpot = null;
   const panelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e8, emissiveIntensity: 1.6 });
   const ceilingLights = (r) => { for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 4.5) for (let z = r.z0 + 2.5; z < r.z1 - 1; z += 4.5) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), panelMat); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, z); scene.add(p); } const pl = new THREE.PointLight(0xfff1df, 12, 15, 1.6); pl.position.set((r.x0 + r.x1) / 2, H - 0.4, (r.z0 + r.z1) / 2); scene.add(pl); };
 
@@ -510,9 +650,17 @@ function buildWorld() {
   const empObj = (id) => EMPLOYEES.find(e => e.id === id);
   const placeEmp = (emp, opt) => {
     const p = human({ ...opt, emp, female: !!emp.female });
-    interact.push({ kind: "emp", pos: new THREE.Vector3(opt.x, 1.4, opt.z), radius: 2.5, label: `تكلّم مع ${emp.name} (${emp.role})`, action: () => openChat(emp) });
+    const it = { kind: "emp", pos: new THREE.Vector3(opt.x, 1.4, opt.z), radius: 2.5, label: `تكلّم مع ${emp.name} (${emp.role})`, action: () => openChat(emp) };
+    interact.push(it); p.it = it; p.home = { x: opt.x, z: opt.z, rot: opt.rot || 0, seated: !!opt.seated }; empPeople[emp.id] = p;
     return p;
   };
+  function setSeated(p, on) {
+    p.seated = on; p.typing = on && !p.inMeeting; p.hips.position.y = on ? 0.5 : 0.95;
+    p.legL.rotation.x = p.legR.rotation.x = on ? -Math.PI / 2 : 0; p.legL.userData.knee.rotation.x = p.legR.userData.knee.rotation.x = on ? Math.PI / 2 : 0;
+    p.arms.forEach(a => { a.sh.rotation.x = on && p.typing ? -0.75 : on ? -0.35 : 0; a.el.rotation.x = on && p.typing ? -0.9 : on ? -0.6 : 0; });
+    if (p.tag) p.tag.position.y = on ? 1.62 : 2.08;
+  }
+  function placeAt(p, x, z, rot) { p.g.position.set(x, 0, z); p.g.rotation.y = rot; p.it.pos.set(x, 1.4, z); }
   const workstation = (emp, pos) => interact.push({ kind: "pc", pos, radius: 2.1, label: `افتح كمبيوتر ${emp.name}: ${emp.pages.map(p => p.title).slice(0, 2).join("، ")}${emp.pages.length > 2 ? "…" : ""}`, action: () => openPC(emp) });
 
   // ═════════ الاستقبال ═════════
@@ -581,8 +729,10 @@ function buildWorld() {
     if (d.id === "meeting") {
       const tz = (r.z0 + r.z1) / 2;
       box(w - 4, 0.06, 2.0, M.walnut, cx, 0.75, tz); box(w - 5, 0.7, 0.3, M.walnut, cx, 0.37, tz); colliders.push({ minX: cx - (w - 4) / 2, maxX: cx + (w - 4) / 2, minZ: tz - 1, maxZ: tz + 1 });
-      for (let x = r.x0 + 2.6; x < r.x1 - 2.2; x += 1.3) { chair(x, tz + 1.4, Math.PI); chair(x, tz - 1.4, 0); }
+      for (let x = r.x0 + 2.6; x < r.x1 - 2.2; x += 1.3) { chair(x, tz + 1.4, Math.PI); chair(x, tz - 1.4, 0); meetSeats.push({ x, z: tz + 1.4, rot: Math.PI }, { x, z: tz - 1.4, rot: 0 }); }
       emps.forEach((e) => { placeEmp(e, { x: r.x0 + 1.3, z: tz, rot: Math.PI / 2 }); workstation(e, new THREE.Vector3(r.x0 + 1.4, 1, tz - 1.4)); });
+      interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, tz), radius: 3.5, label: "ابدأ اجتماع مع الموظفين", action: openMeetingSetup });
+      meetSpot = [cx, side > 0 ? r.z0 + 1.2 : r.z1 - 1.2, side > 0 ? Math.PI : 0];
       plant(r.x1 - 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6);
       continue;
     }
@@ -646,7 +796,7 @@ function buildWorld() {
     keys[e.code] = true;
     if (e.code === "KeyE") onInteract();
     if (e.code === "KeyM") toggleMap();
-    if (e.code === "Escape") { if ($("pc").classList.contains("open")) closePC(); else if (panel.mode) closePanel(); }
+    if (e.code === "Escape") { if ($("meet").classList.contains("open")) closeMeeting(); else if ($("pc").classList.contains("open")) closePC(); else if (panel.mode) closePanel(); }
   });
   addEventListener("keyup", (e) => { keys[e.code] = false; });
   controls.addEventListener("lock", () => { $("overlay").style.display = "none"; lockedForUI = false; });
@@ -715,6 +865,7 @@ function buildWorld() {
       p.phase += dt; p.torso.scale.y = 1 + Math.sin(p.phase * 1.6) * 0.008;
       if (p.typing) p.arms.forEach((a, i) => { a.el.rotation.x = -0.9 + Math.sin(p.phase * 11 + i * 2) * 0.06; });
       if (p.walk) { const w = p.walk; p.g.position.x += w.dir * w.speed * dt; if (p.g.position.x > w.to || p.g.position.x < w.from) w.dir *= -1; p.g.rotation.y = w.dir > 0 ? Math.PI / 2 : -Math.PI / 2; const s = Math.sin(p.phase * 6.5); p.legL.rotation.x = s * 0.45; p.legR.rotation.x = -s * 0.45; p.arms[0].sh.rotation.x = -s * 0.35; p.arms[1].sh.rotation.x = s * 0.35; p.hips.position.y = 0.95 + Math.abs(Math.cos(p.phase * 6.5)) * 0.03; }
+      if (p.speakingNow) { p.head.rotation.x = Math.sin(p.phase * 5) * 0.08; p.arms[1].sh.rotation.x = -0.6 + Math.sin(p.phase * 3) * 0.25; }
       if (p.emp) {
         const dx = pp.x - p.g.position.x, dz = pp.z - p.g.position.z, dist = Math.hypot(dx, dz);
         let a = dist < 4.5 ? Math.atan2(dx, dz) - p.g.rotation.y : 0; a = Math.atan2(Math.sin(a), Math.cos(a)); a = Math.max(-1.1, Math.min(1.1, a));
@@ -734,6 +885,12 @@ function buildWorld() {
   return {
     unlock() { lockedForUI = true; if (controls.isLocked) controls.unlock(); $("overlay").style.display = "none"; },
     relock() { mapOpen = false; try { controls.lock(); } catch { $("overlay").style.display = "flex"; } },
+    gather(ids) {
+      ids.slice(0, meetSeats.length).forEach((id, i) => { const p = empPeople[id]; if (!p) return; const s = meetSeats[i]; p.inMeeting = true; placeAt(p, s.x, s.z, s.rot); setSeated(p, true); });
+      if (meetSpot) { controls.getObject().position.set(meetSpot[0], EYE, meetSpot[1]); camera.rotation.set(0, meetSpot[2], 0); }
+    },
+    release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
+    speaking(id) { for (const [k, p] of Object.entries(empPeople)) p.speakingNow = k === id; },
     teleport(id) { const s = spots[id]; if (s) { controls.getObject().position.set(s[0], EYE, s[1]); camera.rotation.set(0, s[2], 0); } },
     renderer, scene, camera, controls, rooms: ROOMS.map(r => r.id), focus: () => focus && focus.label,
     stats: () => ({ rooms: ROOMS.length, colliders: colliders.length, people: people.length, interact: interact.length, doors: doors.length, screens: screens.length })
@@ -743,7 +900,7 @@ function buildWorld() {
 (async () => {
   try { REG = await getJSON(`${API}/registry`); EMPLOYEES = REG.departments.flatMap(d => d.employees); } catch {}
   if (!webglOK()) return fallback();
-  window.__hqUI = { openChat: (id) => openChat(EMPLOYEES.find(e => e.id === id)), openPC: (id, p) => openPC(EMPLOYEES.find(e => e.id === id), p), openDept, openApprovals, ask };
+  window.__hqUI = { openMeetingSetup, startMeeting, meetingSay, closeMeeting, openChat: (id) => openChat(EMPLOYEES.find(e => e.id === id)), openPC: (id, p) => openPC(EMPLOYEES.find(e => e.id === id), p), openDept, openApprovals, ask };
   try { world = buildWorld(); window.__hq = world; } catch (e) { console.error(e); window.__hqError = String(e && e.stack || e); return fallback(); }
   $("loading").style.display = "none";
   pollNotifs(); setInterval(pollNotifs, 30000);

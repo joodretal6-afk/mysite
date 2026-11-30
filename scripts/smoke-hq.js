@@ -12,6 +12,7 @@ const { db, saveOrder } = await import("../src/db/database.js");
 await new Promise(r => setTimeout(r, 800));
 await import("../src/features/stock.js"); await import("../src/features/delivery.js");
 await import("../src/features/cash.js"); await import("../src/features/marketing.js"); await import("../src/features/team.js");
+for (const m of ["service", "procure", "ops", "alerts", "botquality", "docs"]) await import(`../src/features/${m}.js`);
 // ذكاء غير مربوط ⇒ لازم يرجع الحقائق الخام
 globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => "", json: async () => ({}) });
 const hq = await import("../src/features/hq.js");
@@ -87,6 +88,22 @@ for (const e of hq.EMPLOYEES) { const r = await hq.employeeAnswer(e.id, "شو ا
 ok(true, `كل الموظفين (${hq.EMPLOYEES.length}) رجّعوا بيانات قسمهم`);
 const snapUsers = hq.tableSnapshot("users"); ok(snapUsers === null, "جدول المستخدمين (كلمات السر) ممنوع على الموظفين");
 ok(Array.isArray(hq.approvals()) && hq.approvals().some(a => /جديدة/.test(a.label)), "الموافقات المعلّقة للمدير مبنية على بيانات حقيقية");
+
+// ═══ وضع الشغل والاجتماع ═══
+const sts = hq.EMPLOYEES.map(e => hq.employeeStatus(e));
+ok(sts.length === hq.EMPLOYEES.length, `وضع شغل لكل الموظفين (${sts.length}) بدون أخطاء`);
+const kh = hq.employeeStatus(hq.EMPLOYEES.find(e => e.id === "khaled"));
+ok(kh.items.some(i => i.type === "request" && /جبنة شخل/.test(i.text)), "خالد بيطلب توريد للصنف اللي تحت الحد (من الجرد الحقيقي)");
+const om = hq.employeeStatus(hq.EMPLOYEES.find(e => e.id === "omar"));
+ok(om.items.some(i => /طلب اليوم/.test(i.text)), "عمر بيبلّغ عن طلبات اليوم الحقيقية");
+const lay = hq.employeeStatus(hq.EMPLOYEES.find(e => e.id === "layla"));
+ok(lay.items.length > 0, "ليلى بتعرض القضايا اللي بحاجة قرار المدير");
+const round = await hq.meetingRound([], "مراجعة الأسبوع", "");
+ok(round.length === hq.EMPLOYEES.length && round.every(r => r.speech && r.speech.length > 5), "اجتماع عام: كل الموظفين حكوا (بدون ذكاء ⇒ من بنود النظام)");
+const one1 = await hq.meetingRound([], "", "خالد شو وضع المخزون؟", "khaled");
+ok(one1.length === 1 && one1[0].id === "khaled", "توجيه سؤال لموظف واحد بالاجتماع ⇒ بيرد هو بس");
+const allNums = round.map(r => r.speech).join(" ");
+ok(!/undefined|NaN|null/.test(allNums), "ما في قيم فاضية أو مكسورة بكلام الموظفين");
 
 wipe();
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`);

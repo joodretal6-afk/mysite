@@ -246,7 +246,8 @@ export function validateAction(emp, proposal) {
 export async function employeeAnswer(empId, question, history = []) {
   const emp = EMPLOYEES.find(e => e.id === empId);
   if (!emp) return { ok: false, error: "موظف غير معروف" };
-  const facts = employeeFacts(emp);
+  const st = employeeStatus(emp);
+  const facts = employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
   const acts = (emp.actions || []).map(a => `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
   const hist = (Array.isArray(history) ? history : []).slice(-6)
@@ -272,7 +273,8 @@ export async function employeeAnswer(empId, question, history = []) {
   return {
     ok: true, employee: { id: emp.id, name: emp.name, role: emp.role },
     answer: answer || null, ai_available: !!answer, action, action_error: actionError,
-    facts, note: answer ? null : "الذكاء الاصطناعي غير مربوط حالياً — هاي البيانات الحقيقية من النظام:"
+    facts, status_items: st.items.map(i => ({ problem: "⚠️ ", complaint: "😟 ", request: "🙏 ", suggestion: "💡 ", idea: "✨ ", good: "✅ " }[i.type] || "") + i.text),
+    note: answer ? null : `الذكاء الاصطناعي غير مربوط حالياً — هذا وضع شغلي من النظام:`
   };
 }
 
@@ -345,3 +347,195 @@ router.post("/validate", (req, res) => {
   if (!emp) return res.status(404).json({ ok: false, error: "موظف غير معروف" });
   res.json(validateAction(emp, req.body?.proposal));
 });
+
+// ═══════════════════════════════════════════════════════════
+// 🗂️ وضع شغل كل موظف: مشاكل، شكاوى، طلبات، اقتراحات — من البيانات فقط
+// كل بند مبني على رقم حقيقي من القاعدة (ما في كلام عام بدون دليل).
+// ═══════════════════════════════════════════════════════════
+const today = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+const cnt = (sql, ...p) => { const r = one(sql, ...p); return r ? Number(r.c) || 0 : 0; };
+const C = (type, text) => ({ type, text });   // type: problem | complaint | request | suggestion | idea | good
+
+export const CONCERNS = {
+  sales() {
+    const out = [];
+    const inc = cnt(`SELECT COUNT(*) c FROM orders WHERE status='ناقص' AND created_at >= ?`, Date.now() - 7 * DAY);
+    const stale = cnt(`SELECT COUNT(*) c FROM orders WHERE status='جديد' AND created_at < ?`, Date.now() - DAY);
+    const todayC = cnt(`SELECT COUNT(*) c FROM orders WHERE status<>'ملغي' AND created_at >= ?`, startOfDay());
+    const canc = cnt(`SELECT COUNT(*) c FROM orders WHERE status='ملغي' AND created_at >= ?`, monthStart());
+    if (inc) out.push(C("problem", `${inc} طلب ناقص آخر 7 أيام (بدهم رقم أو عنوان) — لازم نتواصل معهم قبل ما يبردوا.`));
+    if (stale) out.push(C("complaint", `${stale} طلب «جديد» صار إلهم أكثر من يوم وما حدا تواصل معهم.`));
+    if (canc) out.push(C("problem", `${canc} طلب انلغى هذا الشهر — بنحتاج نعرف الأسباب من صفحة الإلغاءات.`));
+    if (!todayC) out.push(C("problem", "ما في ولا طلب اليوم لحد هلأ."));
+    else out.push(C("good", `${todayC} طلب اليوم.`));
+    if (inc) out.push(C("suggestion", "نخصص موظف ساعة كل يوم للطلبات الناقصة بس."));
+    return out;
+  },
+  service() {
+    const out = [];
+    const t = cnt(`SELECT COUNT(*) c FROM service_tickets WHERE closed_at IS NULL`);
+    const noReply = cnt(`SELECT COUNT(*) c FROM service_tickets WHERE closed_at IS NULL AND first_reply_at IS NULL`);
+    const h = cnt(`SELECT COUNT(*) c FROM handoffs WHERE status='open'`);
+    const badRev = cnt(`SELECT COUNT(*) c FROM reviews WHERE rating <= 2`);
+    if (t) out.push(C("complaint", `${t} شكوى مفتوحة${noReply ? `، منها ${noReply} ما انرد عليها أبداً` : ""}.`));
+    if (h) out.push(C("problem", `${h} زبون بيستنى موظف يرد عليه بالمحادثة.`));
+    if (badRev) out.push(C("complaint", `${badRev} تقييم سلبي (نجمتين أو أقل) مسجّل.`));
+    if (h > 3) out.push(C("request", "بحتاج موظف إضافي على المحادثات وقت الذروة."));
+    if (!t && !h) out.push(C("good", "ما في شكاوى مفتوحة ولا زبائن مستنيين."));
+    return out;
+  },
+  warehouse() {
+    const w = DEPARTMENTS.warehouse(); const out = [];
+    const out0 = w.items.filter(i => i.status === "نفد"), low = w.items.filter(i => i.status === "تحت الحد");
+    if (out0.length) out.push(C("problem", `أصناف نافدة: ${out0.map(i => i.name).join("، ")}.`));
+    if (low.length) out.push(C("request", `بدي توريد لـ: ${low.map(i => `${i.name} (${i.stock})`).join("، ")}.`));
+    if (!w.items.length && !w.legacy.length) out.push(C("problem", "الجرد مش مسجّل بالنظام — ما بقدر أعطي أرصدة دقيقة."), C("suggestion", "نسجّل الأصناف والأرصدة الافتتاحية بصفحة الجرد."));
+    if (w.items.length && !out0.length && !low.length) out.push(C("good", "كل الأصناف فوق حد الطلب."));
+    return out;
+  },
+  shipping() {
+    const s = DEPARTMENTS.shipping(); const out = [];
+    if (s.toShip.length) out.push(C("problem", `${s.toShip.length} طلب بانتظار التجهيز والشحن.`));
+    const noAddr = s.toShip.filter(o => !o.area).length;
+    if (noAddr) out.push(C("complaint", `${noAddr} طلب ما إله عنوان واضح — ما بقدر أشحنه.`));
+    if (!s.couriers.length) out.push(C("suggestion", "نسجّل شركات التوصيل وأسعارها حتى نتابع البوالص والمستحقات."));
+    return out;
+  },
+  accounting() {
+    const a = DEPARTMENTS.accounting(); const out = [];
+    if (a.current && a.current.profit < 0) out.push(C("problem", `صافي الشهر بالسالب: ${r2(a.current.profit)}د.`));
+    if (a.current && a.previous && a.previous.profit > 0 && a.current.profit < a.previous.profit) out.push(C("problem", `الصافي أقل من الشهر الماضي (${r2(a.current.profit)} مقابل ${r2(a.previous.profit)}د).`));
+    const dues = a.dues.reduce((s, x) => s + Number(x.s || 0), 0);
+    if (dues > 0) out.push(C("request", `في ${r2(dues)}د مستحقة عند شركات التوصيل — بدنا نحصّلها.`));
+    if (!cnt(`SELECT COUNT(*) c FROM product_costs`)) out.push(C("complaint", "تكاليف المنتجات مش مسجّلة — الأرباح المحسوبة مش دقيقة."));
+    if (!a.accounts.length) out.push(C("suggestion", "نفتح حسابات الخزنة بالنظام حتى نتابع التدفق النقدي."));
+    return out;
+  },
+  marketing() {
+    const m = DEPARTMENTS.marketing(); const out = [];
+    if (!m.campaigns.length) out.push(C("complaint", "ما في حملات مسجّلة — ما بقدر أقيس أي إعلان بيجيب طلبات."));
+    out.push(C("request", "ربط إنفاق إعلانات فيسبوك بالنظام حتى أحسب تكلفة الطلب الحقيقية."));
+    const sn = m.conversations ? m.conversations.senders : 0, oc = m.ordersMonth ? m.ordersMonth.c : 0;
+    if (sn && oc / sn < 0.15) out.push(C("problem", `نسبة التحويل ${Math.round(oc / sn * 100)}% بس (${oc} طلب من ${sn} زبون راسل).`));
+    return out;
+  },
+  hr() {
+    const out = [];
+    const overdue = cnt(`SELECT COUNT(*) c FROM team_tasks WHERE status<>'منجزة' AND due_day<>'' AND due_day < ?`, today());
+    const open = cnt(`SELECT COUNT(*) c FROM team_tasks WHERE status<>'منجزة'`);
+    if (overdue) out.push(C("problem", `${overdue} مهمة متأخرة عن موعدها.`));
+    if (open) out.push(C("good", `${open} مهمة مفتوحة قيد العمل.`));
+    if (!open) out.push(C("suggestion", "نوزّع مهام الأسبوع بالنظام حتى نتابع الإنتاجية."));
+    return out;
+  },
+  procurement() {
+    const out = [];
+    const draft = cnt(`SELECT COUNT(*) c FROM procure_orders WHERE status='مسودة'`);
+    const pending = cnt(`SELECT COUNT(*) c FROM procure_orders WHERE status IN ('مرسل','مستلم جزئي')`);
+    if (draft) out.push(C("request", `${draft} أمر شراء مسودة بانتظار اعتمادك.`));
+    if (pending) out.push(C("problem", `${pending} أمر شراء لسا ما استلمناه كامل.`));
+    if (!cnt(`SELECT COUNT(*) c FROM procure_suppliers`)) out.push(C("suggestion", "نسجّل الموردين وأسعارهم حتى نقارن ونفاوض."));
+    return out;
+  },
+  operations() {
+    const out = [];
+    const inc = cnt(`SELECT COUNT(*) c FROM ops_incidents WHERE status<>'مغلقة'`);
+    const al = cnt(`SELECT COUNT(*) c FROM alerts_events WHERE status='نشط'`);
+    if (inc) out.push(C("problem", `${inc} حادثة تشغيل/سلامة غذاء مفتوحة.`));
+    if (al) out.push(C("problem", `${al} إنذار نشط بمركز المراقبة.`));
+    if (!inc && !al) out.push(C("good", "ما في حوادث ولا إنذارات نشطة."));
+    return out;
+  },
+  tech() {
+    const out = [];
+    const errs = cnt(`SELECT COUNT(*) c FROM botquality_errors WHERE created_at >= ?`, Date.now() - 7 * DAY);
+    if (errs) out.push(C("problem", `${errs} خطأ بالبوت آخر 7 أيام.`));
+    return out;
+  },
+  development() {
+    const out = [];
+    const exp = cnt(`SELECT COUNT(*) c FROM docs_licenses WHERE expires_at <> '' AND expires_at <= ?`, new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10));
+    if (exp) out.push(C("request", `${exp} رخصة/وثيقة بتنتهي خلال 30 يوم أو انتهت — لازم تجديد.`));
+    return out;
+  },
+  crm() {
+    const out = [];
+    const repeat = one(`SELECT COUNT(*) c FROM (SELECT phone FROM orders WHERE phone<>'' AND status NOT IN ('ملغي','ناقص') GROUP BY phone HAVING COUNT(*)>1)`);
+    const custs = one(`SELECT COUNT(DISTINCT phone) c FROM orders WHERE phone<>'' AND status NOT IN ('ملغي','ناقص')`);
+    if (custs && custs.c) out.push(C("good", `${custs.c} زبون اشترى، منهم ${repeat ? repeat.c : 0} رجعوا طلبوا مرة ثانية.`));
+    if (custs && custs.c && repeat && repeat.c / custs.c < 0.2) out.push(C("idea", "برنامج ولاء بسيط (خصم على الطلب الثالث) لرفع نسبة الرجوع."));
+    return out;
+  },
+  executive() { return approvals().map(a => C("request", `${a.label}: ${a.count} — بحاجة قرارك.`)); },
+  reception() { return []; }, meeting() { return []; }
+};
+
+export function employeeStatus(emp) {
+  let items = [];
+  try { items = (CONCERNS[emp.dept] || (() => []))(); } catch (e) { items = []; }
+  return { id: emp.id, name: emp.name, role: emp.role, dept: emp.dept, deptName: emp.deptName, female: !!emp.female, items };
+}
+
+// ═══ الاجتماعات (محاضر محفوظة) ═══
+try {
+  db.exec(`CREATE TABLE IF NOT EXISTS hq_meetings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT DEFAULT '', minutes TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL, ended_at INTEGER)`);
+} catch (e) { console.error("hq_meetings:", e && e.message); }
+
+const MEET_RULES =
+  "أنت بتحكي باجتماع الشركة مع المدير. قواعد صارمة: استخدم «البيانات» و«بنود وضعك» فقط؛ ممنوع اختراع أرقام. " +
+  "احكي بصيغة المتكلم وبلهجة أردنية مهنية، 2-5 أسطر، بلا Markdown. لو ما عندك إشي مهم، قول ذلك باختصار.";
+
+async function pLimit(items, n, fn) { const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); } })); return out; }
+
+export async function meetingRound(attendeeIds, topic, ceoText, targetId = null) {
+  const list = EMPLOYEES.filter(e => (attendeeIds && attendeeIds.length ? attendeeIds.includes(e.id) : true) && (!targetId || targetId === "all" || e.id === targetId));
+  return pLimit(list, 4, async (emp) => {
+    const st = employeeStatus(emp);
+    const bullets = st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") || "- لا بنود مسجّلة.";
+    const prompt = `أنت ${emp.name}، ${emp.role} (${emp.deptName}). ${emp.persona}\n${MEET_RULES}\n` +
+      (topic ? `موضوع الاجتماع: «${topic}»\n` : "") +
+      `بنود وضعك (من النظام):\n${bullets}\n\nالبيانات:\n${employeeFacts(emp).slice(0, 3500)}\n\n` +
+      (ceoText ? `المدير قال: «${ceoText}»\nردّك:` : `قدّم للمدير باختصار: وضع شغلك، أهم مشكلة أو شكوى، واقتراحك أو فكرتك أو طلبك:`);
+    const ai = await askAI(prompt);
+    const fallback = st.items.length ? st.items.map(i => ({ problem: "⚠️ ", complaint: "😟 ", request: "🙏 ", suggestion: "💡 ", idea: "✨ ", good: "✅ " }[i.type] + i.text)).join("\n") : "ما عندي إشي مهم أبلّغ عنه حالياً حسب بيانات النظام.";
+    return { ...st, speech: ai || fallback, ai: !!ai };
+  });
+}
+
+function saveMinutes(id, entry) {
+  const m = one(`SELECT minutes FROM hq_meetings WHERE id=?`, id); if (!m) return;
+  const arr = JSON.parse(m.minutes || "[]"); arr.push(entry);
+  db.prepare(`UPDATE hq_meetings SET minutes=? WHERE id=?`).run(JSON.stringify(arr), id);
+}
+
+router.get("/status/:emp", (req, res) => { const e = EMPLOYEES.find(x => x.id === req.params.emp); e ? res.json({ ok: true, ...employeeStatus(e) }) : res.status(404).json({ ok: false }); });
+router.get("/status", (req, res) => res.json({ ok: true, employees: EMPLOYEES.map(employeeStatus) }));
+router.post("/meeting", async (req, res) => {
+  try {
+    const topic = String(req.body?.topic || "").slice(0, 200);
+    const attendees = Array.isArray(req.body?.attendees) ? req.body.attendees.map(String) : [];
+    const info = db.prepare(`INSERT INTO hq_meetings (topic, minutes, created_at) VALUES (?, '[]', ?)`).run(topic, Date.now());
+    const id = Number(info.lastInsertRowid);
+    const round = await meetingRound(attendees, topic, "");
+    saveMinutes(id, { at: Date.now(), who: "round", replies: round.map(r => ({ id: r.id, speech: r.speech, items: r.items })) });
+    res.json({ ok: true, id, topic, attendees: round });
+  } catch (e) { console.error("hq/meeting:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر بدء الاجتماع" }); }
+});
+router.post("/meeting/:id/say", async (req, res) => {
+  try {
+    const id = Number(req.params.id); const text = String(req.body?.text || "").trim().slice(0, 600);
+    if (!text) return res.status(400).json({ ok: false, error: "اكتب كلامك" });
+    const m = one(`SELECT id, topic FROM hq_meetings WHERE id=?`, id); if (!m) return res.status(404).json({ ok: false, error: "الاجتماع مش موجود" });
+    const to = String(req.body?.to || "all");
+    const attendees = Array.isArray(req.body?.attendees) ? req.body.attendees.map(String) : [];
+    const replies = await meetingRound(attendees, m.topic, text, to);
+    saveMinutes(id, { at: Date.now(), who: "ceo", to, text, replies: replies.map(r => ({ id: r.id, speech: r.speech })) });
+    res.json({ ok: true, replies });
+  } catch (e) { console.error("hq/say:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر" }); }
+});
+router.get("/meetings", (req, res) => res.json({ ok: true, items: all(`SELECT id, topic, created_at, ended_at FROM hq_meetings ORDER BY id DESC LIMIT 30`) }));
+router.get("/meeting/:id", (req, res) => { const m = one(`SELECT * FROM hq_meetings WHERE id=?`, Number(req.params.id)); m ? res.json({ ok: true, ...m, minutes: JSON.parse(m.minutes || "[]") }) : res.status(404).json({ ok: false }); });
+router.post("/meeting/:id/end", (req, res) => { db.prepare(`UPDATE hq_meetings SET ended_at=? WHERE id=?`).run(Date.now(), Number(req.params.id)); res.json({ ok: true }); });
