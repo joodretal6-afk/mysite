@@ -102,6 +102,30 @@
   #roomMic.on { background:#b8322a; border-color:#b8322a; color:#fff; animation:pulse 1.4s infinite; }
   #roomMic.listening { background:var(--gold); color:#111; }
   @keyframes pulse { 50% { box-shadow:0 0 0 8px rgba(184,50,42,.25); } }
+  #phone { position:fixed; right:22px; bottom:22px; width:340px; height:620px; max-height:calc(100vh - 44px); z-index:30; display:none; flex-direction:column; background:#0b141a; border:10px solid #111; border-radius:34px; box-shadow:0 20px 60px rgba(0,0,0,.6); overflow:hidden; color:#e9edef; font-family:inherit; }
+  #phone.open { display:flex; }
+  #phone .ph-top { background:#202c33; padding:12px 14px 8px; display:flex; align-items:center; gap:8px; }
+  #phone .ph-top b { flex:1; font-size:15px; }
+  #phone .ph-top button, #phone .ph-tabs button { background:none; border:0; color:#e9edef; cursor:pointer; font-family:inherit; font-size:14px; }
+  #phone .ph-tabs { display:flex; background:#202c33; border-bottom:1px solid #2a3942; }
+  #phone .ph-tabs button { flex:1; padding:9px 0; color:#8696a0; }
+  #phone .ph-tabs button.on { color:#00a884; border-bottom:3px solid #00a884; }
+  #phone .ph-body { flex:1; overflow-y:auto; }
+  #phone .ph-row { display:flex; gap:10px; align-items:center; padding:10px 12px; border-bottom:1px solid #1f2c33; cursor:pointer; }
+  #phone .ph-row:hover { background:#202c33; }
+  #phone .ph-av { width:40px; height:40px; border-radius:50%; background:#2a3942; display:grid; place-items:center; font-size:18px; flex:none; }
+  #phone .ph-meta { flex:1; min-width:0; }
+  #phone .ph-meta div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; color:#8696a0; }
+  #phone .ph-badge { background:#00a884; color:#111; border-radius:10px; font-size:11px; padding:1px 7px; }
+  #phone .ph-chat { flex:1; overflow-y:auto; padding:10px; background:#0b141a; display:flex; flex-direction:column; gap:6px; }
+  #phone .bub { max-width:82%; padding:7px 10px; border-radius:9px; font-size:13px; line-height:1.55; white-space:pre-wrap; word-wrap:break-word; }
+  #phone .bub.me { align-self:flex-start; background:#005c4b; }
+  #phone .bub.them { align-self:flex-end; background:#202c33; }
+  #phone .bub small { display:block; color:#00a884; font-size:11px; margin-bottom:2px; }
+  #phone .ph-in { display:flex; gap:6px; padding:8px; background:#202c33; }
+  #phone .ph-in input { flex:1; background:#2a3942; border:0; border-radius:18px; color:#e9edef; padding:9px 12px; font-family:inherit; }
+  #phone .ph-in button { background:#00a884; border:0; border-radius:50%; width:38px; height:38px; cursor:pointer; font-size:16px; }
+  #callBar { position:fixed; top:60px; left:50%; transform:translateX(-50%); z-index:31; background:#0f5132; color:#fff; padding:8px 16px; border-radius:20px; display:none; font-size:14px; }
 </style>
 </head>
 <body>
@@ -113,11 +137,18 @@
 <div id="topbar">
   <button id="qBtn" title="الإعدادات (G)">⚙️ الإعدادات</button>
   <button id="mapBtn" title="انتقال سريع">🗺️ انتقال سريع</button>
+  <button id="phoneBtn" title="التلفون (P)">📱 التلفون <span id="phoneBadge"></span></button>
+  <button id="secBtn" title="استدعاء السكرتيرة (B)">🔔 السكرتيرة</button>
   <a href="/admin">النظام التقليدي ↗</a>
 </div>
 <div id="toasts"></div>
 <div id="subs" class="hud"></div>
 <button id="roomMic" title="V">🎙️ احكي مع الغرفة (V)</button>
+<div id="callBar"></div>
+<div id="phone"><div class="ph-top"><button id="phBack" style="display:none">→</button><b id="phTitle">📱 تلفون المدير</b><button id="phClose">✕</button></div>
+  <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button></div>
+  <div class="ph-body" id="phBody"></div>
+  <div class="ph-in" id="phIn" style="display:none"><input id="phText" placeholder="اكتب رسالة…"><button id="phSend">➤</button></div></div>
 
 <div id="overlay">
   <div class="card">
@@ -127,7 +158,7 @@
       <div><b>W A S D</b> للمشي</div><div><b>الماوس</b> للنظر</div>
       <div><b>Shift</b> للجري</div><div><b>E</b> عند الموظف: احكي معه بالصوت</div><div><b>T</b> عند الموظف: محادثة كتابة</div><div><b>E</b> كمبيوتر · باب · كرسي</div>
       <div><b>Esc</b> لتحرير الماوس</div><div><b>M</b> انتقال سريع للأقسام</div>
-      <div><b>V</b> 🎙️ احكي بالصوت مع كل اللي بالغرفة</div><div><b>📞</b> مكالمة صوتية مع موظف واحد</div><div><b>قاعة الاجتماعات</b> اجتمع بكل الموظفين</div>
+      <div><b>V</b> 🎙️ احكي بالصوت مع كل اللي بالغرفة</div><div><b>P</b> 📱 التلفون: واتساب الشركة والاتصال بأي موظف</div><div><b>B</b> 🔔 استدعاء السكرتيرة لمكتبك</div><div><b>📞</b> مكالمة صوتية مع موظف واحد</div><div><b>قاعة الاجتماعات</b> اجتمع بكل الموظفين</div>
     </div>
     <button class="btn" id="enterBtn">ادخل المقر</button>
     <p style="margin-top:14px"><a class="link" href="/admin">أو افتح النظام التقليدي</a></p>
@@ -174,6 +205,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import { clone as skelClone } from "three/addons/utils/SkeletonUtils.js";
 
 const API = "/admin/f-api/hq";
 const $ = (id) => document.getElementById(id);
@@ -723,12 +756,88 @@ async function startVoice(emp) {
 }
 function stopVoice() {
   if (!voice.emp) return; voice.emp = null; voice.token++; stopSpeaking(); if (world) world.conversing(null);
+  $("callBar").style.display = "none"; if (world && world.unsummon) setTimeout(() => { if (!voice.emp) world.unsummon(); }, 4000);
   if (world) world.speaking(null); setTimeout(() => { if (!voice.emp && !roomVoice.on) subs(null); }, 2500);
   $("roomMic").classList.remove("listening"); $("roomMic").textContent = "🎙️ احكي مع الغرفة (V)";
 }
 
 // ═════════════ الإشعارات ═════════════
 let lastNotif = Date.now() - 6 * 3600 * 1000; const seen = new Set();
+// ═════════════ 📱 تلفون المدير: واتساب داخلي + اتصال بأي موظف من أي مكان ═════════════
+const phone = { tab: "chats", thread: null, busy: false, unread: 0 };
+const empIcon = (t) => t.group ? "👥" : t.female ? "👩‍💼" : "👨‍💼";
+function phoneOpen(on = !$("phone").classList.contains("open")) {
+  $("phone").classList.toggle("open", on);
+  if (on) { unlockForUI(); phoneTab(phone.thread ? "thread" : phone.tab); } else if (!panel.mode && world) world.relock();
+}
+async function phoneTab(t) {
+  if (t !== "thread") { phone.tab = t; phone.thread = null; }
+  $("phTabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === phone.tab));
+  $("phTabs").style.display = t === "thread" ? "none" : "flex"; $("phBack").style.display = t === "thread" ? "" : "none"; $("phIn").style.display = t === "thread" ? "flex" : "none";
+  if (t === "calls") {
+    $("phTitle").textContent = "📞 اتصال داخلي";
+    $("phBody").innerHTML = EMPLOYEES.map(e => `<div class="ph-row" data-call="${e.id}"><div class="ph-av">${e.female ? "👩‍💼" : "👨‍💼"}</div><div class="ph-meta"><b>${esc(e.name)}</b><div>${esc(e.role)} — ${esc(e.deptName || "")}</div></div><span style="font-size:20px">📞</span></div>`).join("");
+    $("phBody").querySelectorAll("[data-call]").forEach(r => r.onclick = () => phoneCall(r.dataset.call));
+    return;
+  }
+  if (t === "chats") {
+    $("phTitle").textContent = "📱 واتساب الشركة"; $("phBody").innerHTML = `<div style="padding:16px;color:#8696a0">…</div>`;
+    let j; try { j = await getJSON(`${API}/phone/threads`); } catch { $("phBody").innerHTML = `<div style="padding:16px">تعذّر الاتصال</div>`; return; }
+    if (phone.tab !== "chats" || phone.thread) return;
+    $("phBody").innerHTML = (j.threads || []).map(t => `<div class="ph-row" data-th="${t.id}"><div class="ph-av">${empIcon(t)}</div><div class="ph-meta"><b>${esc(t.name)}</b> <span style="color:#8696a0;font-size:11px">${esc(t.role || "")}</span><div>${t.last ? esc((t.last.sender === "me" ? "أنت: " : "") + t.last.text.slice(0, 70)) : "ابدأ محادثة"}</div></div>${t.unread ? `<span class="ph-badge">${t.unread}</span>` : ""}</div>`).join("");
+    $("phBody").querySelectorAll("[data-th]").forEach(r => r.onclick = () => phoneThread(r.dataset.th));
+    phoneBadge((j.threads || []).reduce((a, t) => a + t.unread, 0));
+  }
+}
+function phoneBadge(n) { phone.unread = n; $("phoneBadge").textContent = n ? `(${n})` : ""; }
+function phoneRender(msgs) {
+  const name = (id) => id === "me" ? "" : (EMPLOYEES.find(e => e.id === id) || {}).name || "";
+  $("phBody").innerHTML = `<div class="ph-chat" id="phChat">${msgs.map(m => `<div class="bub ${m.sender === "me" ? "me" : "them"}">${phone.thread === "group" && m.sender !== "me" ? `<small>${esc(name(m.sender))}</small>` : ""}${esc(m.text)}</div>`).join("") || `<div style="color:#8696a0;text-align:center;margin-top:30px">ما في رسائل بعد</div>`}</div>`;
+  $("phBody").scrollTop = 1e6;
+}
+async function phoneThread(id) {
+  phone.thread = id; await phoneTab("thread");
+  const e = EMPLOYEES.find(x => x.id === id);
+  $("phTitle").innerHTML = id === "group" ? "👥 مجموعة الشركة" : `${esc(e ? e.name : id)} <button id="phCallNow" title="اتصال" style="margin-right:8px">📞</button>`;
+  const cb = $("phCallNow"); if (cb) cb.onclick = () => phoneCall(id);
+  try { phoneRender((await getJSON(`${API}/phone/thread/${id}`)).messages || []); } catch {}
+  setTimeout(() => $("phText").focus(), 50);
+}
+async function phoneSend() {
+  const text = $("phText").value.trim(); if (!text || phone.busy || !phone.thread) return;
+  phone.busy = true; $("phText").value = "";
+  const chat = $("phChat"); if (chat) { chat.insertAdjacentHTML("beforeend", `<div class="bub me">${esc(text)}</div><div class="bub them" id="phTyping">${phone.thread === "group" ? "الموظفين عم يكتبوا…" : "عم يكتب…"}</div>`); $("phBody").scrollTop = 1e6; }
+  try {
+    const j = await getJSON(`${API}/phone/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread: phone.thread, text }) });
+    phoneRender(j.messages || []);
+    if (j.export && j.export.count) { const e = EMPLOYEES.find(x => x.id === phone.thread); if (e) { const H = (panel.histories[e.id] ||= []); H.push({ role: "them", text: "القائمة من الواتساب:", export: j.export }); } $("phChat").insertAdjacentHTML("beforeend", `<div class="bub them">📤 <a href="${API}/${j.export.xlsx_url}" style="color:#53bdeb" download>تنزيل ملف الإكسل</a> · <a href="#" id="phCopy" style="color:#53bdeb">نسخ القائمة</a></div>`); const c = $("phCopy"); c.onclick = async (ev) => { ev.preventDefault(); try { await navigator.clipboard.writeText(j.export.text); c.textContent = "✅ انتسخت"; } catch {} }; }
+    if (j.action) toast("في عملية بحاجة تأكيدك — افتح محادثة الموظف (T) لتأكيدها");
+  } catch { const t = $("phTyping"); if (t) t.textContent = "ما وصلت الرسالة — جرّب كمان مرة"; }
+  phone.busy = false;
+}
+function phoneCall(id) {
+  const e = EMPLOYEES.find(x => x.id === id); if (!e) return;
+  phoneOpen(false); closePanel();
+  $("callBar").style.display = "block"; $("callBar").textContent = `📞 مكالمة مع ${e.name} — احكي… (E لإنهاء المكالمة)`;
+  if (world) world.relock();
+  startVoice(e);
+}
+$("phoneBtn").onclick = () => phoneOpen(); $("phClose").onclick = () => phoneOpen(false);
+$("phBack").onclick = () => phoneTab(phone.tab);
+$("phTabs").querySelectorAll("button").forEach(b => b.onclick = () => phoneTab(b.dataset.t));
+$("phSend").onclick = phoneSend; $("phText").addEventListener("keydown", (e) => { if (e.key === "Enter") phoneSend(); });
+setInterval(async () => { try { const j = await getJSON(`${API}/phone/threads`); const n = (j.threads || []).reduce((a, t) => a + t.unread, 0); if (n > phone.unread) toast(`📱 وصلتك ${n - phone.unread} رسالة جديدة على واتساب الشركة (P)`); phoneBadge(n); } catch {} }, 90000);
+// 🔔 استدعاء السكرتيرة: بتمشي لعندك وبتبلّش تحكي معك
+function summonSecretary() {
+  const sec = EMPLOYEES.find(e => e.secretary) || EMPLOYEES.find(e => e.dept === "executive");
+  if (!sec) return toast("ما في سكرتيرة مسجّلة");
+  phoneOpen(false); if (panel.mode) closePanel();
+  if (world && world.summon) world.summon(sec.id);
+  toast(`🔔 ${sec.name} جاية لعندك…`);
+  setTimeout(() => { if (world) world.relock(); startVoice(sec); }, 900);
+}
+$("secBtn").onclick = summonSecretary;
+
 function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; $("toasts").prepend(d); setTimeout(() => d.remove(), 9000); while ($("toasts").children.length > 4) $("toasts").lastChild.remove(); }
 async function pollNotifs() { try { const j = await getJSON(`${API}/notifications?since=${lastNotif}`); for (const it of j.items || []) { const k = it.kind + it.text; if (seen.has(k)) continue; seen.add(k); toast(it.text); } lastNotif = Date.now() - 60000; } catch {} }
 
@@ -796,8 +905,8 @@ function buildWorld() {
     renderer.toneMappingExposure = 1.05; renderer.shadowMap.needsUpdate = true;
   }).catch((e) => console.warn("sky:", e && e.message));
   scene.background = canvasTex(16, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#5d8fc9"); g.addColorStop(.55, "#b9d3ea"); g.addColorStop(1, "#e9efe9"); x.fillStyle = g; x.fillRect(0, 0, w, h); });
-  scene.fog = new THREE.Fog(0xcfdde8, 40, 90);
-  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 95);
+  scene.fog = new THREE.Fog(0xcfdde8, 600, 5200);
+  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 6000);
   const EYE = 1.65;
 
   scene.add(new THREE.HemisphereLight(0xeef3ff, 0x6b5f53, 1.15)); scene.add(new THREE.AmbientLight(0xfff4e6, 0.35));
@@ -886,7 +995,33 @@ function buildWorld() {
 
   floor(-26, X0, ZS, ZN, M.tiles); floor(X0, XEND, -CZ, CZ, M.tiles);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(XEND + 26, ZN - ZS), M.ceiling); ceil.rotation.x = Math.PI / 2; ceil.position.set((XEND - 26) / 2, H, 0); scene.add(ceil);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 400), new THREE.MeshStandardMaterial({ color: 0x6f7a63, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; scene.add(ground);
+  // 🏙️ الشركة بآخر طابق ببرج عملاق (~500م): المدينة كلها تحتنا
+  {
+    const DROP = 480, cxT = (XEND - 26) / 2, hw = (XEND + 26) / 2 + 1.5, hd = (ZN - ZS) / 2 + 1.5;
+    const tower = new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, (x, w, h) => { x.fillStyle = "#1d2a36"; x.fillRect(0, 0, w, h); for (let j = 0; j < 64; j++) for (let i = 0; i < 16; i++) { x.fillStyle = Math.random() < 0.16 ? "rgba(255,214,150,.85)" : `rgba(120,160,190,${0.25 + Math.random() * 0.25})`; x.fillRect(i * 16 + 2, j * 8 + 1, 12, 6); } }, [6, 40]), roughness: 0.15, metalness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.12 });
+    tower.emissiveMap = tower.map;
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, DROP, hd * 2), tower); shaft.position.set(cxT, -DROP / 2 - 0.3, 0); scene.add(shaft);
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(hw * 4, 40, hd * 5), tower); podium.position.set(cxT, -DROP + 20, 0); scene.add(podium);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (x, w, h) => { x.fillStyle = "#4a4d48"; x.fillRect(0, 0, w, h); x.fillStyle = "#2c2f31"; for (let i = 0; i < w; i += 64) { x.fillRect(i, 0, 10, h); x.fillRect(0, i, w, 10); } for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(${Math.random() < .5 ? "70,90,60" : "120,115,100"},.5)`; x.fillRect(Math.random() * w, Math.random() * h, 8, 8); } }, [60, 60]), roughness: 1 }));
+    g.rotation.x = -Math.PI / 2; g.position.y = -DROP; scene.add(g);
+    // ناطحات ومباني المدينة (رسمة وحدة على كرت الشاشة)
+    const N = QUALITY === "low" ? 900 : 2200, bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), tower, N);
+    const Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sx = new THREE.Vector3(); let n = 0, seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    while (n < N) {
+      const a = rnd() * Math.PI * 2, r = 160 + Math.pow(rnd(), 0.7) * 3800, x = cxT + Math.cos(a) * r, z = Math.sin(a) * r;
+      const near = 1 - Math.min(1, r / 2500), h = 15 + rnd() * 60 + (rnd() < 0.08 ? 120 + rnd() * 220 * near : 0) + near * 60 * rnd();
+      const w = 18 + rnd() * 40, d = 18 + rnd() * 40;
+      bm.setMatrixAt(n++, Mx.compose(V.set(x, -DROP + h / 2, z), Q.setFromAxisAngle(V.clone().set(0, 1, 0), Math.round(rnd() * 4) * Math.PI / 2 + (rnd() < .2 ? 0.3 : 0)), Sx.set(w, h, d)));
+    }
+    const C = new THREE.Color(); for (let i = 0; i < N; i++) bm.setColorAt(i, C.setHSL(0.55 + rnd() * 0.1 - (rnd() < .3 ? 0.5 : 0), 0.08 + rnd() * 0.18, 0.45 + rnd() * 0.35));
+    bm.instanceColor.needsUpdate = true;
+    bm.instanceMatrix.needsUpdate = true; bm.userData.dynamic = true; bm.frustumCulled = false; scene.add(bm);
+    // أبراج جارة عالية قريبة (أقل منّا)
+    for (const [dx, dz, h, w] of [[-260, -340, 380, 46], [320, -280, 330, 40], [-380, 300, 300, 52], [420, 360, 410, 44], [80, 520, 260, 60]]) {
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.35, w * 0.6, h, 8), tower); t.position.set(cxT + dx, -DROP + h / 2, dz); scene.add(t);
+    }
+  }
 
   const curtain = (axis, a0, a1, fixed) => {
     const len = a1 - a0, mid = (a0 + a1) / 2;
@@ -1167,7 +1302,7 @@ function buildWorld() {
   ceilingLights(ROOMS[1]);
 
   // ═════════ الغرف ═════════
-  let sit = null, stand = null;
+  let sit = null, stand = null, ceoSeat = null;
   for (const r of rooms) {
     const d = r.d, side = r.side, cx = (r.x0 + r.x1) / 2, w = r.x1 - r.x0;
     const isWh = d.kind === "warehouse";
@@ -1210,6 +1345,8 @@ function buildWorld() {
       const ap = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), apprMat); ap.position.set(r.x0 + 0.14, 1.7, dz); ap.rotation.y = Math.PI / 2; scene.add(ap);
       interact.push({ kind: "pc", pos: new THREE.Vector3(r.x0 + 0.5, 1.6, dz), radius: 2.5, label: "الموافقات والقضايا المعلّقة", action: openApprovals });
       interact.push({ kind: "seat", pos: new THREE.Vector3(cx, 1, chairZ), radius: 1.6, label: "اجلس على مكتبك", action: () => sit(cx, chairZ, dz) });
+      ceoSeat = { x: cx, z: chairZ, lookZ: dz };
+      const plate = label("المدير العام", 0.9, 0.18, { bg: "#1a1410", color: "#e3c17a" }); plate.position.set(cx, 0.86, dz - towardDoor * 0.56); plate.rotation.y = side > 0 ? Math.PI : 0; plate.rotation.x = side > 0 ? 0.35 : -0.35; scene.add(plate);
       interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, dz), radius: 2.0, label: "شاشات المدير: لوحة القيادة", action: () => openPC({ name: "المدير", role: "الرئيس التنفيذي", pages: [{ path: "/admin", title: "لوحة القيادة" }, { path: "/admin/empire", title: "مركز القيادة" }, { path: "/admin/f/empireai", title: "الذكاء الاستراتيجي" }, { path: "/admin/f/reports", title: "التقارير" }] }) });
       if (!luxLounge(r.x1 - 1.6, (r.z0 + r.z1) / 2, -Math.PI / 2)) sofa(r.x1 - 1.2, (r.z0 + r.z1) / 2, -Math.PI / 2, 2.4);
       if (DEC.living) { decPlace(L, LIV.dresser, { w: 1.8 }, r.x0 + 1.2, side > 0 ? r.z1 - 0.55 : r.z0 + 0.55, side > 0 ? Math.PI : 0); decPlace(L, LIV.console, { w: 1.6 }, r.x1 - 0.5, side > 0 ? r.z1 - 1.6 : r.z0 + 1.6, -Math.PI / 2); wallClock(cx - 3, side > 0 ? r.z1 - 0.16 : r.z0 + 0.16, side > 0 ? Math.PI : 0); }
@@ -1371,7 +1508,32 @@ function buildWorld() {
   const idbPut = async (k, v) => { try { const d = await idb(); d.transaction("glb", "readwrite").objectStore("glb").put(v, k); } catch {} };
   let ara = null;
   const gltf = new GLTFLoader();
+  // 🧍‍♂️ أشكال الموظفين الرجال: موديلات Athletic_man المرفوعة (4 أشكال، هيكل + تعابير وجه + حركات)
+  //    كل موديل بيتحمّل مرة وحدة، وكل موظف نسخة منه بتشارك نفس الهندسة والخامات (توفير لكرت الشاشة)
+  const MEN_N = 4; let menP = null;
+  function loadMen() {
+    return menP || (menP = Promise.all(Array.from({ length: MEN_N }, (_, i) => new FBXLoader().loadAsync(`${API}/asset/man-${i + 1}.fbx`).then(o => {
+      o.scale.setScalar(0.01);
+      o.traverse(m => { if (!m.isMesh) return; if (m.geometry.morphAttributes) delete m.geometry.morphAttributes.normal;
+        m.material = [m.material].flat().map(x => { const n = new THREE.MeshStandardMaterial({ name: x.name, map: x.map, normalMap: x.normalMap || null, color: x.color, roughness: /eyes|teeth/i.test(x.name) ? 0.25 : 0.7, metalness: 0 });
+          if (/hair|eyebrow|eyelash|skin details/i.test(x.name)) { n.alphaTest = 0.45; n.transparent = false; n.depthWrite = true; if (/eyelash|eyebrow/i.test(x.name)) n.side = THREE.DoubleSide; }
+          if (n.map) { n.map.colorSpace = THREE.SRGBColorSpace; n.map.anisotropy = 4; } x.dispose(); return n; });
+        if (m.material.length === 1) m.material = m.material[0]; });
+      o.updateMatrixWorld(true); return o;
+    }).catch(e => { console.warn("man fbx", i + 1, e && e.message); return null; }))));
+  }
+  async function buildMan(emp) {
+    const men = (await loadMen()).filter(Boolean); if (!men.length) throw new Error("fbx");
+    const h = hashN(emp.id), tpl = men[h % men.length];
+    const root = skelClone(tpl);
+    // لون بدلة مختلف لكل موظف (نفس الموديل بس مش توأم)
+    const tint = pick([0xffffff, 0x9aa6b8, 0x6f7f96, 0xb9a58c, 0x8c8c8c, 0x7d6b5a, 0xa3b5a0], h, 4);
+    root.traverse(o => { if (o.isMesh) { o.material = [o.material].flat().map(m => { if (/outfit/i.test(m.name)) { const c = m.clone(); c.color.setHex(tint); return c; } return m; }); if (o.material.length === 1) o.material = o.material[0]; } });
+    avatarTimes.push({ id: emp.id, hit: true, ms: 0, fbx: true });
+    return { scene: root, animations: tpl.animations, fbx: true };
+  }
   async function buildAvatar(emp) {
+    if (!emp.female) { try { return await buildMan(emp); } catch {} }
     const spec = avatarSpec(emp), key = AVATAR_VER + ":" + JSON.stringify(spec);
     const t0 = performance.now(); let bytes = await idbGet(key); const hit = !!bytes;
     if (!bytes) {
@@ -1434,10 +1596,10 @@ function buildWorld() {
     });
   }
   function attachAvatar(p, g) {
-    const root = g.scene; slimAvatar(root); root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = renderer.shadowMap.enabled; o.frustumCulled = false; } });
+    const root = g.scene; if (!g.fbx) slimAvatar(root); root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = renderer.shadowMap.enabled; o.frustumCulled = false; } });
     const mixer = new THREE.AnimationMixer(root);
     const clip = (re) => g.animations.find(a => re.test(a.name));
-    const act = { idle: clip(/^Idle$/i), talk: clip(/Talk/i), sit: clip(/Sit idle/i), wave: clip(/Wave/i) };
+    const act = g.fbx ? { idle: clip(/Idle/i), talk: clip(/Idle/i), sit: clip(/Idle/i), walk: clip(/Walk/i) } : { idle: clip(/^Idle$/i), talk: clip(/Talk/i), sit: clip(/Sit idle/i), wave: clip(/Wave/i) };
     const base = mixer.clipAction(p.seated ? act.sit : act.idle); base.play();
     const morphs = []; let head = null, neck = null;
     root.traverse(o => { if (o.morphTargetDictionary && o.morphTargetInfluences) morphs.push(o); if (o.isBone && o.name === "Head") head = o; if (o.isBone && o.name === "Neck") neck = o; });
@@ -1446,7 +1608,9 @@ function buildWorld() {
     p.g.add(root); if (p.seated) root.position.z = 0.6;
     try { if (renderer.compileAsync) renderer.compileAsync(root, camera, scene); } catch {}
     if (p.tag) p.tag.position.y = p.seated ? 1.55 : 2.05;
-    p.av = { root, mixer, act, base, cur: base, morphs, head, neck, blinkT: 2 + Math.random() * 3, blink: 0, mouth: 0, lookY: 0 };
+    const legs = g.fbx ? ["Left", "Right"].map(sd => ({ up: root.getObjectByName(sd + "UpLeg"), knee: root.getObjectByName(sd + "Leg"), foot: root.getObjectByName(sd + "Foot") })) : null;
+    if (g.fbx && p.seated) root.position.z = 0;
+    p.av = { fbx: !!g.fbx, legs, root, mixer, act, base, cur: base, morphs, head, neck, blinkT: 2 + Math.random() * 3, blink: 0, mouth: 0, lookY: 0 };
   }
   function setMorph(av, name, v) { for (const m of av.morphs) { const i = m.morphTargetDictionary[name]; if (i != null) m.morphTargetInfluences[i] = v; } }
   function avatarPlay(av, clipName) {
@@ -1477,7 +1641,8 @@ function buildWorld() {
     const seatedNow = p.seated && !standTalk;
     avatarPlay(av, seatedNow ? "sit" : talking ? "talk" : "idle");
     // حركة القعدة بتحط الورك ~55سم ورا أصل الشخصية ⇒ منقدّمها عشان تقعد على الكرسي نفسه (مقاسة على محطة العمل)
-    const tz = seatedNow ? 0.6 : p.seated ? 0.2 : 0; av.root.position.z += (tz - av.root.position.z) * Math.min(1, dt * 6);
+    const tz = av.fbx ? (seatedNow ? 0.08 : p.seated ? 0.35 : 0) : seatedNow ? 0.6 : p.seated ? 0.2 : 0; av.root.position.z += (tz - av.root.position.z) * Math.min(1, dt * 6);
+    if (av.fbx) { const ty = seatedNow ? -0.43 : 0; av.root.position.y += (ty - av.root.position.y) * Math.min(1, dt * 6); av.sitK = (av.sitK || 0) + ((seatedNow ? 1 : 0) - (av.sitK || 0)) * Math.min(1, dt * 6); if (av.sitK > 0.01) sitPose(av, av.sitK); }
     // الالتفات للمدير (بعد الحركة)
     if (av.head && near) {
       const wp = av.head.getWorldPosition(tmp2), cp = controls.getObject().position;
@@ -1487,6 +1652,19 @@ function buildWorld() {
     if (av.head) av.head.rotation.y += av.lookY * 0.6; if (av.neck) av.neck.rotation.y += av.lookY * 0.4;
   }
   const tmp2 = new THREE.Vector3();
+  // وضعية القعدة للموديلات اللي ما فيها حركة قعدة: الفخذ لقدّام 90° والساق لتحت (بعد الحركة كل إطار)
+  const _ax = new THREE.Vector3(), _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _q = new THREE.Quaternion();
+  function sitPose(av, k) {
+    av.root.updateMatrixWorld(true);
+    av.root.getWorldQuaternion(_rq);
+    for (const L of av.legs) {
+      for (const [bone, ang] of [[L.up, -Math.PI / 2 * k], [L.knee, Math.PI / 2 * k]]) {
+        if (!bone) continue;
+        bone.parent.getWorldQuaternion(_pq); _ax.set(1, 0, 0).applyQuaternion(_rq).applyQuaternion(_pq.invert()).normalize();
+        bone.quaternion.premultiply(_q.setFromAxisAngle(_ax, ang)); bone.updateMatrixWorld(true);
+      }
+    }
+  }
   async function loadAvatars() {
     if (!REALISTIC) return;
     const queue = Object.values(empPeople);
@@ -1552,6 +1730,8 @@ function buildWorld() {
     if (e.code === "KeyM") toggleMap();
     if (e.code === "KeyV") toggleRoomVoice();
     if (e.code === "KeyG") openSettings();
+    if (e.code === "KeyP") phoneOpen();
+    if (e.code === "KeyB") summonSecretary();
     if (e.code === "Escape") { if ($("meet").classList.contains("open")) closeMeeting(); else if ($("pc").classList.contains("open")) closePC(); else if (panel.mode) closePanel(); }
   });
   addEventListener("keyup", (e) => { keys[e.code] = false; });
@@ -1560,6 +1740,8 @@ function buildWorld() {
   $("enterBtn").onclick = () => controls.lock();
   sit = (x, z, lookZ) => { sitting = true; controls.getObject().position.set(x, 1.18, z); camera.lookAt(x, 1.0, lookZ); toast("جالس على مكتبك — E على الشاشات، أو E للوقوف"); stand = () => { sitting = false; controls.getObject().position.set(x, EYE, z + (z - lookZ) * 1.2); }; };
 
+  // 🏢 المدير دايماً بيبلّش من مكتبه (مكتب المدير العام) قاعد على كرسيه
+  if (ceoSeat) { sit(ceoSeat.x, ceoSeat.z, ceoSeat.lookZ); setTimeout(() => toast("أهلاً بك بمكتبك — 📱 P للتلفون · 🔔 B للسكرتيرة · E للوقوف"), 1500); }
   const spots = {};
   spots.reception = [-17, 0, Math.PI / 2];
   for (const r of rooms) spots[r.d.id] = [(r.x0 + r.x1) / 2, r.side > 0 ? CZ + 1.5 : -CZ - 1.5, r.side > 0 ? Math.PI : 0];
@@ -1693,7 +1875,19 @@ function buildWorld() {
       if (meetSpot) { controls.getObject().position.set(meetSpot[0], EYE, meetSpot[1]); camera.rotation.set(0, meetSpot[2], 0); }
     },
     release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
-    goTo(id) { const p = empPeople[id]; if (!p) return; const o = controls.getObject().position; o.set(p.g.position.x + Math.sin(p.g.rotation.y) * 2.3, EYE, p.g.position.z + Math.cos(p.g.rotation.y) * 2.3); camera.lookAt(p.g.position.x, 1.45, p.g.position.z); },
+    lookOut(dy = 0.9) { const o = controls.getObject().position; sitting = false; o.set(-19, EYE, ZN - 0.6); camera.lookAt(-19, EYE - dy * 40, ZN + 40); },
+    summon(id) {
+      const p = empPeople[id]; if (!p) return;
+      const o = controls.getObject().position; camera.getWorldDirection(tmp); tmp.y = 0; if (tmp.lengthSq() < 1e-4) tmp.set(0, 0, -1); tmp.normalize();
+      // جنبك (يمين/يسار) مش ورا المكتب؛ وإذا واقف وقدامك فاضي ⇒ قدامك
+      const opts = sitting ? [[-tmp.z * 1.1 + tmp.x * 0.35, tmp.x * 1.1 + tmp.z * 0.35], [tmp.z * 1.1 + tmp.x * 0.35, -tmp.x * 1.1 + tmp.z * 0.35]] : [[tmp.x * 1.3, tmp.z * 1.3], [-tmp.z * 1.1, tmp.x * 1.1], [tmp.z * 1.1, -tmp.x * 1.1]];
+      let x = o.x + opts[0][0], z = o.z + opts[0][1];
+      for (const [dx, dz] of opts) if (!blocked(o.x + dx, o.z + dz)) { x = o.x + dx; z = o.z + dz; break; }
+      p.summoned = true; placeAt(p, x, z, Math.atan2(o.x - x, o.z - z)); setSeated(p, false); p.inConversation = true; renderer.shadowMap.needsUpdate = true; camera.lookAt(x, sitting ? 1.35 : 1.5, z);
+    },
+    unsummon() { for (const p of Object.values(empPeople)) if (p.summoned) { p.summoned = false; p.inConversation = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); } renderer.shadowMap.needsUpdate = true; },
+    avDebug(id) { const p = empPeople[id]; if (!p || !p.av) return null; const v = new THREE.Vector3(); const hips = p.av.root.getObjectByName("Hips"); hips && hips.getWorldPosition(v); return { fbx: p.av.fbx, kids: p.g.children.map(c => (c.name || c.type) + ':' + c.visible), hips: v.toArray().map(x => +x.toFixed(2)), g: p.g.position.toArray(), rootScale: p.av.root.scale.x, rootPos: p.av.root.position.toArray() }; },
+    goTo(id, d = 2.3, y = EYE) { const p = empPeople[id]; if (!p) return; const o = controls.getObject().position; o.set(p.g.position.x + Math.sin(p.g.rotation.y) * d, y, p.g.position.z + Math.cos(p.g.rotation.y) * d); camera.lookAt(p.g.position.x, y - (d < 1.5 ? 0.05 : 0.2), p.g.position.z); },
     lookAtScreen: (id, dist = 0.7) => { const m = (deptScreenMeshes[id] || [])[0]; if (!m) return false; const n = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion); const o = controls.getObject().position; o.copy(m.position).addScaledVector(n, dist); camera.lookAt(m.position); return { ver: m.material.map.version, isTex: !!m.material.map.isTexture, sameCanvas: m.material.map.image === deptScreens[id].map.userData.canvas, sameMat: m.material === deptScreens[id] }; },
     refreshStat: () => ({ ...refreshStat, total: screens.length }),
     deptScreenPng: (id) => deptScreens[id] && deptScreens[id].map.userData.canvas.toDataURL(), doors, roomsInfo: () => ROOMS.map(r => ({ id: r.id, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 })), ready, settings: () => ({ quality: QUALITY, fps: FPS_CAP, realistic: REALISTIC }), avatarStatus: () => avatarStatus, avatarTimes: () => avatarTimes, setRealistic: (v) => { try { localStorage.setItem("hq-realistic", v ? "1" : "0"); } catch {} location.reload(); }, applyQuality, applyFps, reloadTextures: loadAITextures,

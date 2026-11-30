@@ -48,16 +48,19 @@ export const DEPARTMENTS = [
         pages: [P("/admin/hq", "مقر الشركة"), P("/admin/features", "دليل الأقسام والميزات")], modules: ["hq"] }
     ] },
 
-  { id: "executive", name: "المكتب التنفيذي", kind: "executive",
+  { id: "executive", name: "مكتب المدير العام", kind: "executive",
     employees: [
-      { id: "layla", name: "ليلى", role: "المساعدة التنفيذية", female: true, facts: ["executive", "sales", "accounting", "warehouse"],
-        persona: "مساعدة المدير الشخصية. بتعرف وضع الشركة كلها: المبيعات، الأرباح، المشاكل، والموافقات المعلّقة. دقيقة ومختصرة.",
+      { id: "layla", name: "ليلى", role: "سكرتيرة المدير العام", female: true, secretary: true, facts: ["executive", "sales", "accounting", "warehouse"],
+        persona: "سكرتيرة المدير العام ومساعدته الشخصية: بتنظّم مواعيده، بتنادي الموظفين، بتلخّصله البريد والقضايا. بتعرف وضع الشركة كلها: المبيعات، الأرباح، المشاكل، والموافقات المعلّقة. دقيقة ومختصرة.",
         pages: [P("/admin", "لوحة القيادة"), P("/admin/empire", "مركز قيادة الإمبراطورية"), P("/admin/f/command", "غرفة القيادة"), P("/admin/f/chief", "مركز القيادة")],
         modules: ["command", "chief"], tables: ["handoffs", "goals"], actions: ["team_task"] },
       { id: "basel", name: "باسل", role: "محلّل البيانات الاستراتيجي", facts: ["executive", "sales"],
         persona: "محلّل أرقام: بيقارن الفترات، بيكتشف الأسباب، وبيفصل بين الحقيقة والتقدير.",
         pages: [P("/admin/f/empireai", "الذكاء الاستراتيجي"), P("/admin/insights", "رؤى وتحليلات"), P("/admin/analytics", "التحليلات"), P("/admin/advisor", "المستشار")],
-        modules: ["empireai", "empiresearch"] }
+        modules: ["empireai", "empiresearch"] },
+      { id: "saqr", name: "صقر", role: "مستشار دراسة السوق والمنافسين", facts: ["executive", "sales"], web: true,
+        persona: "استراتيجي حرب أسواق شرس وداهية. بيبحث بالنت عن المنافسين (صفحاتهم، أسعارهم، عروضهم، تقييمات زباينهم، شكاويهم)، بيلقط نقاط ضعفهم بدقة، وبيعطي المدير خطط هجومية مباشرة لسحب زباينهم والسيطرة على السوق — بأرقام ومصادر، بلا مجاملة.",
+        pages: [], modules: [] }
     ] },
 
   { id: "meeting", name: "قاعة الاجتماعات", kind: "meeting",

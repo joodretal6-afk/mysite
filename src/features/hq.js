@@ -222,6 +222,43 @@ async function askAI(prompt) {
   } catch { return null; }
 }
 
+// 🌐 بحث حقيقي بالنت (لمستشار السوق): Responses API مع أداة البحث، وإذا المزوّد ما بيدعمها
+//    منجرّب نموذج البحث بالمحادثات. بيرجّع النص + روابط المصادر، أو سبب الفشل بصراحة.
+export async function webResearch(query) {
+  const { aiConfig } = await import("../bot/aiCore.js");
+  const c = await aiConfig(); if (!c.key) return { ok: false, error: "مفتاح الذكاء مش مضبوط" };
+  const H = { "Content-Type": "application/json", Authorization: `Bearer ${c.key}` };
+  const errs = [];
+  const srcOf = (anns) => [...new Map((anns || []).filter(a => a && a.url).map(a => [a.url, { url: a.url, title: a.title || a.url }])).values()].slice(0, 12);
+  for (const tool of ["web_search", "web_search_preview"]) for (const model of [...new Set([c.model, "gpt-4.1-mini", "gpt-4o-mini"])]) {
+    try {
+      const r = await fetch(`${c.base}/responses`, { method: "POST", headers: H, signal: AbortSignal.timeout(90000),
+        body: JSON.stringify({ model, tools: [{ type: tool }], input: query }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { errs.push(`${tool}/${model}: ${d?.error?.message || r.status}`); continue; }
+      const msg = (d.output || []).filter(o => o.type === "message").flatMap(o => o.content || []);
+      const text = d.output_text || msg.map(x => x.text || "").join("\n");
+      if (text.trim()) return { ok: true, text: text.trim(), sources: srcOf(msg.flatMap(x => x.annotations || [])) };
+    } catch (e) { errs.push(`${tool}/${model}: ${e && e.message}`); }
+  }
+  for (const model of ["gpt-4o-mini-search-preview", "gpt-4o-search-preview"]) {
+    try {
+      const r = await fetch(`${c.base}/chat/completions`, { method: "POST", headers: H, signal: AbortSignal.timeout(90000),
+        body: JSON.stringify({ model, web_search_options: {}, messages: [{ role: "user", content: query }] }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { errs.push(`${model}: ${d?.error?.message || r.status}`); continue; }
+      const m = d?.choices?.[0]?.message || {};
+      if (String(m.content || "").trim()) return { ok: true, text: m.content.trim(), sources: srcOf((m.annotations || []).map(a => a.url_citation || a)) };
+    } catch (e) { errs.push(`${model}: ${e && e.message}`); }
+  }
+  return { ok: false, error: errs.slice(0, 4).join(" | ") || "البحث غير متاح" };
+}
+const STRATEGY_RULES = `
+أسلوبك: عقلية حرب أسواق — جريء، داهية، هجومي، وبتحكي بصراحة جارحة عن المنافس. بتطلّع نقاط ضعفه (أسعار، توصيل، جودة، ردود بطيئة، شكاوي زباين، فجوات بالمنتجات أو المناطق) وبتحوّل كل نقطة لخطة هجوم مباشرة: عرض مضاد، استهداف إعلاني لجمهوره، رسالة تسويقية بتضرب على وجعه، سحب زباينه، احتلال مناطق ما بيغطيها، سرعة أعلى، ضمان أقوى.
+رتّب الرد: 1) شو لقيت عن الخصم (مع المصدر) 2) نقاط ضعفه 3) خطة الهجوم خطوة بخطوة 4) شو نعمل هالأسبوع بالضبط.
+الخطط كلها لازم تكون قانونية: بنضرب بالسعر والجودة والسرعة والتسويق الذكي — مش بالكذب عليه، ولا تقييمات مزيفة، ولا اختراق، ولا انتحال، ولا تشهير. إذا المدير طلب إشي من هذول، قول بذكاء إنه بيرجع عليه وأعطه بديل أقوى وقانوني.
+إذا ما لقيت معلومة بالنت قول «ما لقيت» — ممنوع تخترع أرقام أو حقائق عن المنافس.`;
+
 // تحقّق صارم من العملية المقترحة: من صلاحيات الموظف + الحقول المطلوبة + القيم المسموحة
 export function validateAction(emp, proposal) {
   if (!proposal || typeof proposal !== "object") return { ok: false, error: "عملية غير مفهومة" };
@@ -257,8 +294,13 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
       action: null, action_error: null, facts: x.answer, status_items: [],
       export: { count: x.count, sum: x.sum, label: x.label, page: x.page?.page_name || null, text: x.text, xlsx_url: x.xlsx_url } };
   }
+  let research = null;
+  if (emp.web) {
+    const ctx = "شركة أردنية بتبيع أجبان ومواد تنظيف عبر صفحات فيسبوك (" + (all(`SELECT DISTINCT page_name n FROM orders WHERE page_name<>'' LIMIT 12`).map(r => r.n).join("، ") || "صفحاتنا") + ").";
+    research = await webResearch(`ابحث بالنت (بالعربي والإنجليزي) لصالح ${ctx}\nالسؤال: ${question}\nركّز على المنافسين بالأردن: صفحاتهم، أسعارهم، عروضهم، مناطق التوصيل، تقييمات وشكاوي الزباين، وأي نقطة ضعف. اذكر الروابط.`);
+  }
   const st = employeeStatus(emp);
-  const facts = employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
+  const facts = (research ? (research.ok ? `نتائج البحث الحقيقي بالنت الآن:\n${research.text.slice(0, 6000)}\nالمصادر: ${research.sources.map(x => x.url).join(" ")}\n\n` : `⚠️ البحث بالنت فشل: ${research.error}\n\n`) : "") + employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
   const acts = (emp.actions || []).map(a => `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
   const hist = (Array.isArray(history) ? history : []).slice(-6)
@@ -266,7 +308,7 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
   const prompt =
     `أنت ${emp.name}، ${emp.role} في «${emp.deptName}» بشركة أجبان ومواد تنظيف أردنية تبيع عبر فيسبوك. ${emp.persona}\n` +
     `شاشات النظام على كمبيوترك: ${(emp.pages || []).map(p => p.title).join("، ")}.\n` +
-    `زملاؤك: ${colleagues}.\n${RULES}${mode === "voice" ? STYLE_VOICE : STYLE_TEXT}\nالعمليات المسموحة لك:\n${acts}\n\n` +
+    `زملاؤك: ${colleagues}.\n${RULES}${emp.web ? STRATEGY_RULES : ""}${mode === "voice" ? STYLE_VOICE : STYLE_TEXT}\nالعمليات المسموحة لك:\n${acts}\n\n` +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts}\n\n` +
     (hist ? `المحادثة السابقة:\n${hist}\n\n` : "") +
     `كلام المدير: «${question}»\nردّ ${emp.name}:`;
@@ -330,6 +372,68 @@ export function deptOverview(deptId) {
 
 export const router = Router();
 router.use(express.json({ limit: "200kb" }));
+// ═══ 📱 تلفون المدير: واتساب داخلي مع الموظفين (محفوظ بالقاعدة) ═══
+try {
+  db.exec(`CREATE TABLE IF NOT EXISTS hq_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, sender TEXT NOT NULL,
+            text TEXT NOT NULL, at INTEGER NOT NULL, seen INTEGER DEFAULT 0, sig TEXT);
+           CREATE INDEX IF NOT EXISTS hq_chat_thread ON hq_chat(thread, at);
+           CREATE UNIQUE INDEX IF NOT EXISTS hq_chat_sig ON hq_chat(sig) WHERE sig IS NOT NULL;`);
+} catch (e) { console.error("hq_chat:", e && e.message); }
+const chatAdd = (thread, sender, text, sig = null) => safe(() => db.prepare(`INSERT OR IGNORE INTO hq_chat (thread,sender,text,at,seen,sig) VALUES (?,?,?,?,?,?)`)
+  .run(thread, sender, String(text).slice(0, 8000), Date.now(), sender === "me" ? 1 : 0, sig), null);
+const chatOf = (thread, n = 60) => all(`SELECT * FROM (SELECT id, sender, text, at, seen FROM hq_chat WHERE thread=? ORDER BY id DESC LIMIT ?) ORDER BY id`, thread, n);
+let lastPush = 0;
+// الموظفين بيبعتوا للمدير لحالهم: مشاكل وطلبات حقيقية من وضع شغلهم (مرة وحدة لكل بند)
+function pushStatusMessages() {
+  if (Date.now() - lastPush < 120000) return; lastPush = Date.now();
+  for (const e of EMPLOYEES) { let st; try { st = employeeStatus(e); } catch { continue; }
+    for (const it of st.items.filter(i => ["problem", "request", "complaint"].includes(i.type)).slice(0, 2)) {
+      const day = new Date(Date.now() + 108e5).toISOString().slice(0, 10);
+      chatAdd(e.id, e.id, ({ problem: "⚠️ ", request: "🙏 ", complaint: "😟 " }[it.type] || "") + it.text, `${e.id}|${day}|${it.text}`.slice(0, 300));
+    } }
+}
+export function phoneThreads() {
+  pushStatusMessages();
+  const last = new Map(all(`SELECT thread, text, at, sender FROM hq_chat WHERE id IN (SELECT MAX(id) FROM hq_chat GROUP BY thread)`).map(r => [r.thread, r]));
+  const unread = new Map(all(`SELECT thread, COUNT(*) c FROM hq_chat WHERE seen=0 GROUP BY thread`).map(r => [r.thread, r.c]));
+  const rows = [{ id: "group", name: "مجموعة الشركة", role: "كل الموظفين", group: true }, ...EMPLOYEES.map(e => ({ id: e.id, name: e.name, role: e.role, dept: e.deptName, female: !!e.female }))]
+    .map(t => ({ ...t, last: last.get(t.id) || null, unread: unread.get(t.id) || 0 }));
+  return rows.sort((a, b) => (b.last?.at || 0) - (a.last?.at || 0) || (a.group ? -1 : 0));
+}
+router.get("/phone/threads", (req, res) => res.json({ ok: true, threads: phoneThreads() }));
+router.get("/phone/thread/:id", (req, res) => {
+  const id = String(req.params.id); safe(() => db.prepare(`UPDATE hq_chat SET seen=1 WHERE thread=?`).run(id), null);
+  res.json({ ok: true, messages: chatOf(id) });
+});
+router.post("/phone/send", async (req, res) => {
+  const id = String(req.body?.thread || ""), text = String(req.body?.text || "").trim().slice(0, 2000);
+  if (!text) return res.status(400).json({ ok: false, error: "رسالة فاضية" });
+  if (id === "group") {
+    chatAdd("group", "me", text);
+    const hist = chatOf("group", 12).map(m => ({ name: m.sender === "me" ? "المدير" : (EMPLOYEES.find(e => e.id === m.sender) || {}).name, text: m.text }));
+    // الموظفين المعنيين بيردّوا (اللي إله علاقة بالكلام)، والباقي بيسكت
+    const soFar = []; const out = [];
+    const nt = text.replace(/[أإآ]/g, "ا");
+    const words = (x) => String(x || "").replace(/[أإآ]/g, "ا").split(/[\s،,()\-—/]+/).filter(w => w.length > 3 && !/^(مدير|مسؤول|مسؤوله|موظف|موظفه|قسم)$/.test(w));
+    let cands = EMPLOYEES.filter(e => nt.includes(e.name.replace(/[أإآ]/g, "ا")) || words(e.role + " " + e.deptName).some(w => nt.includes(w)));
+    if (!cands.length) cands = ["layla", "omar", "sami", "khaled"].map(id => EMPLOYEES.find(e => e.id === id)).filter(Boolean);
+    for (const e of cands.slice(0, 5)) {
+      if (out.length >= 4) break;
+      let r = null; try { r = await groupTurn(e.id, text, soFar, hist); } catch {}
+      if (r && r.ok && r.text && !r.pass) { soFar.push({ name: e.name, text: r.text }); chatAdd("group", e.id, r.text); out.push(e.id); }
+    }
+    safe(() => db.prepare(`UPDATE hq_chat SET seen=1 WHERE thread='group'`).run(), null);
+    return res.json({ ok: true, messages: chatOf("group") });
+  }
+  const emp = EMPLOYEES.find(e => e.id === id); if (!emp) return res.status(404).json({ ok: false, error: "موظف غير معروف" });
+  const history = chatOf(id, 12).map(m => ({ role: m.sender === "me" ? "me" : "them", text: m.text }));
+  chatAdd(id, "me", text);
+  const r = await employeeAnswer(id, text, history, "text");
+  const reply = r.answer || ((r.status_items || []).length ? "هاد وضعي من النظام:\n" + r.status_items.join("\n") : "ما قدرت أرد هلأ.");
+  chatAdd(id, id, reply); safe(() => db.prepare(`UPDATE hq_chat SET seen=1 WHERE thread=?`).run(id), null);
+  res.json({ ok: true, messages: chatOf(id), export: r.export || null, action: r.action || null });
+});
+
 router.get("/export/pages", (req, res) => res.json({ ok: true, pages: exportPages() }));
 router.get("/export", (req, res) => {
   const x = req.query.q ? exportFromText(String(req.query.q)) : null;
@@ -770,7 +874,8 @@ router.post("/textures/generate", (req, res) => {
 const HQ_ASSETS = { "desk.glb": "model/gltf-binary", "office-desk.glb": "model/gltf-binary", "decor-corridor.glb": "model/gltf-binary", "decor-living.glb": "model/gltf-binary", "decor-props.glb": "model/gltf-binary",
   "pbr-wood-diff.jpg": "image/jpeg", "pbr-wood-nor.jpg": "image/jpeg", "pbr-wood-rough.jpg": "image/jpeg",
   "pbr-tiles-diff.jpg": "image/jpeg", "pbr-tiles-nor.jpg": "image/jpeg", "pbr-tiles-rough.jpg": "image/jpeg",
-  "sky-sunset.hdr": "application/octet-stream" };
+  "sky-sunset.hdr": "application/octet-stream",
+  "man-1.fbx": "application/octet-stream", "man-2.fbx": "application/octet-stream", "man-3.fbx": "application/octet-stream", "man-4.fbx": "application/octet-stream" };
 router.get("/asset/:name", (req, res) => {
   const n = String(req.params.name || ""); if (!HQ_ASSETS[n]) return res.status(404).end();
   res.set("Cache-Control", "private, max-age=604800").type(HQ_ASSETS[n]).sendFile(pathx.resolve("public/hq-assets", n));
