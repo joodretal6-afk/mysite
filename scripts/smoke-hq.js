@@ -66,7 +66,7 @@ const slugs = [...idx.matchAll(/"([a-z]+)"/g)].map(m => m[1]).filter(x => fs.exi
 const modMapped = new Set(reg.DEPARTMENTS.flatMap(d => d.employees.flatMap(e => e.modules || [])));
 const modPages = new Set([...mapped].filter(p => p.startsWith("/admin/f/")).map(p => p.slice(9)));
 const missingMods = slugs.filter(x => !modMapped.has(x) || (fs.existsSync(`public/features-${x}.html`) && !modPages.has(x)));
-const brokenLinks = [...mapped].filter(p => p.startsWith("/admin/f/") && !fs.existsSync(`public/features-${p.slice(9)}.html`));
+const brokenLinks = reg.DEPARTMENTS.flatMap(d => d.employees.flatMap(e => e.pages.map(p => p.path))).filter(p => p.startsWith("/admin/f/") && !fs.existsSync(`public/features-${p.slice(9)}.html`));
 ok(brokenLinks.length === 0, `ولا رابط كمبيوتر مكسور${brokenLinks.length ? " — " + brokenLinks.join("، ") : ""}`);
 ok(slugs.length >= 30 && missingMods.length === 0, `كل وحدات الميزات (${slugs.length}) إلها موظف وشاشة${missingMods.length ? " — ناقص: " + missingMods.join("، ") : ""}`);
 ok(reg.DEPARTMENTS.every(d => d.employees.length >= 1), "كل قسم فيه موظف واحد على الأقل");
