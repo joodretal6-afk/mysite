@@ -873,14 +873,27 @@ function buildWorld() {
 
   const clock = new THREE.Clock(); let bob = 0, curRoom = "";
   const right = new THREE.Vector3();
-  let fpsN = 0, fpsT = performance.now(), downgraded = false;
+  // 🎯 دقة ديناميكية: بنثبّت الإطارات على معدل تحديث الشاشة (60 أو 120)،
+  //    وبنخفّض/نرفع دقة الرسم تلقائياً بدل ما الحركة تتقطّع.
+  let fpsN = 0, fpsT = performance.now(), refresh = 60, measuredRefresh = false, curFps = 0;
+  const MAX_DPR = QUALITY === "high" ? Math.min(devicePixelRatio, 1.25) : 0.85, MIN_DPR = 0.5;
+  let dpr = renderer.getPixelRatio(), shadowsOff = !renderer.shadowMap.enabled;
+  (function measureRefresh() { let n = 0, t0 = 0; const f = (t) => { if (!t0) t0 = t; n++; if (t - t0 < 1000) requestAnimationFrame(f); else { refresh = n >= 100 ? 120 : 60; measuredRefresh = true; } }; requestAnimationFrame(f); })();
+  const fpsEl = document.createElement("div"); fpsEl.className = "hud"; fpsEl.style.cssText = "top:16px;left:16px;font:12px monospace;color:#98a2b3;background:rgba(10,12,16,.6);padding:4px 8px;border-radius:8px"; document.body.appendChild(fpsEl);
   function frame() {
     requestAnimationFrame(frame);
     // ⏸️ ما في داعي نرسم لما الشاشة مغطّاة (كمبيوتر/اجتماع) أو التبويب مخفي
-    if (document.hidden || $("pc").classList.contains("open") || $("meet").classList.contains("open")) { clock.getDelta(); return; }
+    if (document.hidden || $("pc").classList.contains("open") || $("meet").classList.contains("open")) { clock.getDelta(); fpsT = performance.now(); fpsN = 0; return; }
     fpsN++; const now = performance.now();
-    if (now - fpsT > 4000) { const fps = fpsN * 1000 / (now - fpsT); fpsN = 0; fpsT = now;
-      if (fps < 24 && !downgraded) { downgraded = true; renderer.setPixelRatio(Math.max(0.6, renderer.getPixelRatio() * 0.7)); renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.isMesh) o.receiveShadow = false; }); toast("⚡ خفّفنا الجودة تلقائياً عشان الحركة تكون سلسة"); try { localStorage.setItem("hq-quality", "low"); } catch {} } }
+    if (now - fpsT > 1000) {
+      curFps = fpsN * 1000 / (now - fpsT); fpsN = 0; fpsT = now;
+      const target = (measuredRefresh ? refresh : 60) * 0.95;
+      if (curFps < target) {
+        if (!shadowsOff) { shadowsOff = true; renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.isMesh) o.receiveShadow = false; }); }
+        else if (dpr > MIN_DPR) { dpr = Math.max(MIN_DPR, dpr * Math.max(0.6, curFps / target)); renderer.setPixelRatio(dpr); }
+      } else if (curFps >= (measuredRefresh ? refresh : 60) - 2 && dpr < MAX_DPR) { dpr = Math.min(MAX_DPR, dpr * 1.08); renderer.setPixelRatio(dpr); }
+      fpsEl.textContent = `${Math.round(curFps)} FPS · هدف ${measuredRefresh ? refresh : 60} · دقة ${Math.round(dpr * 100)}%`;
+    }
     const dt = Math.min(clock.getDelta(), 0.05);
     const obj = controls.getObject();
     if (controls.isLocked && !sitting) {
@@ -897,7 +910,7 @@ function buildWorld() {
     }
     for (const d of doors) {
       if (d.target && performance.now() > d.closeAt && Math.hypot(obj.position.x - d.pos.x, obj.position.z - d.pos.z) > 2.4) d.target = 0;
-      d.open += (d.target - d.open) * Math.min(1, dt * 5); d.g.children[0].position.x = d.open * d.width * 0.95; d.col.disabled = d.open > 0.6;
+      if (Math.abs(d.target - d.open) > 0.001) { d.open += (d.target - d.open) * Math.min(1, dt * 5); d.g.children[0].position.x = d.open * d.width * 0.95; d.col.disabled = d.open > 0.6; }
     }
     const pp = obj.position;
     for (const p of people) {
@@ -910,11 +923,11 @@ function buildWorld() {
         const dx = pp.x - p.g.position.x, dz = pp.z - p.g.position.z, dist = Math.hypot(dx, dz);
         let a = dist < 4.5 ? Math.atan2(dx, dz) - p.g.rotation.y : 0; a = Math.atan2(Math.sin(a), Math.cos(a)); a = Math.max(-1.1, Math.min(1.1, a));
         p.head.rotation.y += (a - p.head.rotation.y) * Math.min(1, dt * 4);
-        if (p.tag) { p.tag.visible = dist < 10; if (p.tag.visible) p.tag.lookAt(camera.getWorldPosition(tmp)); }
+        if (p.tag) { p.tag.visible = dist < 10; if (p.tag.visible) p.tag.lookAt(pp.x, p.tag.getWorldPosition(tmp).y, pp.z); }
       }
     }
     if (controls.isLocked) {
-      focus = findFocus();
+      if (now - (frame.lastFocus || 0) > 100) { frame.lastFocus = now; focus = findFocus(); }
       if (focus) { $("prompt").innerHTML = `<kbd>E</kbd>${esc(focus.label)}`; $("prompt").style.display = "block"; } else $("prompt").style.display = "none";
       const r = roomAt(obj.position.x, obj.position.z); if (r.id !== curRoom) { curRoom = r.id; $("roomLabel").textContent = r.name; }
     } else $("prompt").style.display = "none";
@@ -933,7 +946,7 @@ function buildWorld() {
     speaking(id) { for (const [k, p] of Object.entries(empPeople)) p.speakingNow = k === id; },
     teleport(id) { const s = spots[id]; if (s) { controls.getObject().position.set(s[0], EYE, s[1]); camera.rotation.set(0, s[2], 0); } },
     renderer, scene, camera, controls, rooms: ROOMS.map(r => r.id), focus: () => focus && focus.label,
-    stats: () => ({ rooms: ROOMS.length, colliders: colliders.length, people: people.length, interact: interact.length, doors: doors.length, screens: screens.length })
+    fps: () => curFps, dpr: () => dpr, stats: () => ({ rooms: ROOMS.length, colliders: colliders.length, people: people.length, interact: interact.length, doors: doors.length, screens: screens.length })
   };
 }
 
