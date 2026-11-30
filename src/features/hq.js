@@ -622,7 +622,7 @@ export async function synthesize(emp, text) {
   let last = null;
   for (const a of attempts) {
     const res = await openaiAudio("/audio/speech", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: a.model, voice: a.voice, input: text, response_format: "mp3", ...(a.instructions ? { instructions: a.instructions } : {}) }) });
+      body: JSON.stringify({ model: a.model, voice: a.voice, input: text, ...(a.instructions ? { instructions: a.instructions } : {}) }) });
     if (res.ok) {
       const buf = Buffer.from(await res.r.arrayBuffer());
       if (buf.length > 200) { ttsCache.set(key, buf); if (ttsCache.size > 200) ttsCache.delete(ttsCache.keys().next().value); return { ok: true, audio: buf, model: a.model, voice: a.voice }; }
@@ -691,28 +691,36 @@ const texJob = { running: false, done: [], failed: {}, current: null, started: 0
 export async function generateTexture(key) {
   const def = TEXTURES[key]; if (!def) throw new Error("خامة غير معروفة");
   const prompt = `${SEAMLESS} ${def.prompt}.`;
+  // بدون response_format: بعض الحسابات/الموديلات بترفضه. منقبل الصورة سواء رجعت b64 أو رابط.
   const attempts = [
     { model: "gpt-image-1", size: "1024x1024", quality: "medium" },
-    { model: "dall-e-3", size: "1024x1024", response_format: "b64_json" }
+    { model: "gpt-image-1-mini", size: "1024x1024", quality: "medium" },
+    { model: "dall-e-3", size: "1024x1024" },
+    { model: "dall-e-2", size: "1024x1024" }
   ];
-  let lastErr = "";
+  const errors = [];
   for (const a of attempts) {
-    const r = await openaiAudio("/images/generations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, n: 1, ...a }) });
+    const r = await openaiAudio("/images/generations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: a.model === "dall-e-2" ? prompt.slice(0, 990) : prompt, n: 1, ...a }) });
     if (r.status === 503) throw new Error(r.error);
     if (r.ok) {
-      const j = await r.r.json().catch(() => ({})); const b64 = j?.data?.[0]?.b64_json;
-      if (b64) { fsx.mkdirSync(TEX_DIR, { recursive: true }); fsx.writeFileSync(texFile(key), Buffer.from(b64, "base64")); return { model: a.model }; }
-      lastErr = "ما رجعت صورة";
-    } else { try { const j = await r.r.json(); lastErr = j?.error?.message || `HTTP ${r.status}`; } catch { lastErr = r.error || `HTTP ${r.status}`; } }
+      const j = await r.r.json().catch(() => ({})); const item = j?.data?.[0] || {};
+      let buf = item.b64_json ? Buffer.from(item.b64_json, "base64") : null;
+      if (!buf && item.url) { try { const ir = await fetch(item.url); if (ir.ok) buf = Buffer.from(await ir.arrayBuffer()); } catch {} }
+      if (buf && buf.length > 60) { fsx.mkdirSync(TEX_DIR, { recursive: true }); fsx.writeFileSync(texFile(key), buf); return { model: a.model }; }
+      errors.push(`${a.model}: ما رجعت صورة`);
+    } else {
+      let m = ""; try { const j = await r.r.json(); m = j?.error?.message || ""; } catch {}
+      errors.push(`${a.model}: ${m || r.error || "HTTP " + r.status}`);
+    }
   }
-  throw new Error(lastErr || "تعذّر التوليد");
+  throw new Error(errors.join(" | ") || "تعذّر التوليد");
 }
 async function runTextureJob(keys) {
   texJob.running = true; texJob.done = []; texJob.failed = {}; texJob.started = Date.now();
   for (const k of keys) {
     texJob.current = k;
     try { await generateTexture(k); texJob.done.push(k); }
-    catch (e) { texJob.failed[k] = e && e.message; if (/مش مربوط/.test(texJob.failed[k])) break; }
+    catch (e) { texJob.failed[k] = e && e.message; if (/مش مربوط/.test(texJob.failed[k]) || !texJob.done.length) break; }
   }
   texJob.current = null; texJob.running = false;
 }
