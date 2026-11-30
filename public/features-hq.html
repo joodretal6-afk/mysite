@@ -278,6 +278,7 @@ $("pcClose").onclick = closePC;
 
 // ═════════════ محادثة الموظف + العمليات ═════════════
 const QUICK = {
+  fares: ["طلبات اليوم كل الصفحات", "طلبات مبارح كل الصفحات", "طلبات آخر أسبوع"],
   rana:["شو وضع الشركة اليوم؟","مين المسؤول عن الشكاوى؟"], layla:["لخّصلي أهم إشي لازم أعرفه اليوم","شو الموافقات المعلّقة؟"], basel:["ليش تغيّرت المبيعات هالأسبوع؟"],
   omar:["فرجيني طلبات اليوم","أي صفحة الأقوى؟"], huda:["في طلبات ناقصة؟"], reem:["شو الكوبونات الفعّالة؟"], sami:["كم ربحنا هذا الشهر؟","قارن مع الشهر الماضي"],
   waad:["كم رصيد الخزن؟"], khaled:["كم عنا جبنة بالمستودع؟","شو قرّب يخلص؟"], yousef:["شو الطلبات الجاهزة للشحن؟"], nour:["كيف أداء الحملات؟"], maha:["شو المهام المفتوحة؟"],
@@ -297,12 +298,23 @@ function renderChat() {
   const actBtns = (emp.actions || []).map(a => `<button class="chip" data-act="${a.id}">⚙️ ${esc(a.title)}</button>`).join("");
   const chips = `<div class="chips">${(QUICK[emp.id] || []).map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}${actBtns}</div>`;
   $("pBody").innerHTML = chips + `<div class="chat"><div class="msg them">أهلاً. أنا ${esc(emp.name)}، ${esc(emp.role)}. ${emp.actions && emp.actions.length ? "بقدر أجهّزلك عمليات على النظام وبتنفّذ بعد تأكيدك." : "بقدر أشرحلك وضع قسمي من بيانات النظام."}</div>${H.map((h, i) =>
-    `<div class="msg ${h.role === "me" ? "me" : "them"}">${esc(h.text)}${h.facts ? `<div class="facts">${esc(h.facts)}</div>` : ""}${h.action ? actionCard(h, i) : ""}</div>`).join("")}</div>`;
+    `<div class="msg ${h.role === "me" ? "me" : "them"}">${esc(h.text)}${h.facts ? `<div class="facts">${esc(h.facts)}</div>` : ""}${h.action ? actionCard(h, i) : ""}${h.export ? exportCard(h, i) : ""}</div>`).join("")}</div>`;
   $("pBody").querySelectorAll("[data-q]").forEach(b => b.onclick = () => ask(b.dataset.q));
   $("pBody").querySelectorAll("[data-act]").forEach(b => b.onclick = () => actionForm(b.dataset.act));
   $("pBody").querySelectorAll("[data-run]").forEach(b => b.onclick = () => runAction(Number(b.dataset.run)));
   $("pBody").querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { hist()[Number(b.dataset.cancel)].actionState = "cancelled"; renderChat(); });
+  $("pBody").querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+    const t = hist()[Number(b.dataset.copy)].export.text;
+    try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); }
+    b.textContent = "✅ انتسخت";
+  });
   $("pBody").scrollTop = 1e6;
+}
+function exportCard(h, i) {
+  const x = h.export; if (!x.count) return "";
+  return `<div class="actcard"><b>📤 ${x.count} طلب — ${esc(x.page || "كل الصفحات")} (${esc(x.label)}) — ${x.sum}د</b>
+    <textarea readonly style="width:100%;height:160px;direction:rtl;font:12px monospace;margin:6px 0">${esc(x.text)}</textarea>
+    <div class="row"><button class="btn sm" data-copy="${i}">📋 نسخ الكل</button><a class="btn ghost sm" href="${API}/${x.xlsx_url}" download>⬇️ ملف إكسل</a></div></div>`;
 }
 function actionCard(h, i) {
   const a = h.action, st = h.actionState;
@@ -348,7 +360,7 @@ async function ask(q) {
   try {
     const j = await getJSON(`${API}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: panel.emp.id, question: q, history: H.slice(0, -2).map(h => ({ role: h.role, text: h.text })) }) });
     H.pop();
-    if (j.answer) { H.push({ role: "them", text: j.answer + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null }); if (!calling) speak(j.answer); }
+    if (j.answer) { H.push({ role: "them", text: j.answer + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null, export: j.export || null }); if (!calling) speak(j.answer); }
     else H.push({ role: "them", text: (j.note || j.error || "ما قدرت أجاوب هلأ.") + (j.status_items && j.status_items.length ? "\n\n" + j.status_items.join("\n") : ""), facts: j.facts });
   } catch { H.pop(); H.push({ role: "them", text: "صار خطأ بالاتصال بالنظام." }); }
   panel.busy = false; renderChat();
@@ -702,9 +714,10 @@ async function startVoice(emp) {
     if (j && j.answer) reply = j.answer;
     else if (j && j.status_items && j.status_items.length) reply = "الذكاء مش مربوط، بس هاد وضع شغلي من النظام: " + j.status_items.slice(0, 3).join(". ");
     else reply = (j && (j.note || j.error)) || "ما قدرت أجاوب هلأ.";
-    H.push({ role: "them", text: reply, action: j && j.action || null });
+    H.push({ role: "them", text: reply, action: j && j.action || null, export: j && j.export || null });
     say(emp.name, reply); if (world) world.speaking(emp.id); await speakEmp(emp, reply); if (world) world.speaking(null);
     if (j && j.action) { toast(`${emp.name} جهّز عملية بتحتاج تأكيدك — فتحتلك المحادثة`); stopVoice(); openChat(emp); return; }
+    if (j && j.export && j.export.count) { toast(`${emp.name} جهّز القائمة — فتحتلك المحادثة`); stopVoice(); openChat(emp); return; }
   }
   if (voice.token === tok) stopVoice();
 }

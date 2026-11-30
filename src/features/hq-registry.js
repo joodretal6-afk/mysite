@@ -83,6 +83,13 @@ export const DEPARTMENTS = [
         modules: ["pricing"], tables: ["price_overrides", "coupons", "addons"] }
     ] },
 
+  { id: "export", name: "تصدير الطلبات", kind: "office",
+    employees: [
+      { id: "fares", name: "فارس", role: "مسؤول تصدير الطلبات والأرقام", facts: ["sales"],
+        persona: "بيطلّع كل طلب فيه رقم هاتف (أي حالة، حتى الملغي والناقص) مع الرقم والقيمة والعدد، لأي صفحة وأي يوم، كقائمة للنسخ أو ملف إكسل.",
+        pages: [], modules: [], tables: ["orders"] }
+    ] },
+
   { id: "service", name: "خدمة العملاء والمحادثات", kind: "office",
     employees: [
       { id: "salma", name: "سلمى", role: "مديرة خدمة العملاء", female: true, facts: [],

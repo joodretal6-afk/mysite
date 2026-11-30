@@ -12,6 +12,7 @@
 import { Router } from "express";
 import express from "express";
 import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
+import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
 
 export const slug = "hq";
 export const title = "مقر الشركة 3D";
@@ -250,6 +251,12 @@ export function validateAction(emp, proposal) {
 export async function employeeAnswer(empId, question, history = [], mode = "text") {
   const emp = EMPLOYEES.find(e => e.id === empId);
   if (!emp) return { ok: false, error: "موظف غير معروف" };
+  if (emp.id === "fares" && !/^\s*(مين|شو بتعمل|عرّف|عرف)/.test(question)) {
+    const x = exportFromText(question);
+    return { ok: true, employee: { id: emp.id, name: emp.name, role: emp.role }, answer: x.answer, ai_available: true,
+      action: null, action_error: null, facts: x.answer, status_items: [],
+      export: { count: x.count, sum: x.sum, label: x.label, page: x.page?.page_name || null, text: x.text, xlsx_url: x.xlsx_url } };
+  }
   const st = employeeStatus(emp);
   const facts = employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
@@ -323,6 +330,19 @@ export function deptOverview(deptId) {
 
 export const router = Router();
 router.use(express.json({ limit: "200kb" }));
+router.get("/export/pages", (req, res) => res.json({ ok: true, pages: exportPages() }));
+router.get("/export", (req, res) => {
+  const x = req.query.q ? exportFromText(String(req.query.q)) : null;
+  const rows = x ? x.rows : exportOrders({ page_id: req.query.page_id || null, from: Number(req.query.from) || 0, to: Number(req.query.to) || Date.now() + 864e5 });
+  res.json({ ok: true, count: rows.length, rows, text: exportText(rows), ...(x ? { answer: x.answer, xlsx_url: x.xlsx_url } : {}) });
+});
+router.get("/export.xlsx", async (req, res) => {
+  const rows = exportOrders({ page_id: req.query.page_id || null, from: Number(req.query.from) || 0, to: Number(req.query.to) || Date.now() + 864e5 });
+  const name = (rows[0] && req.query.page_id ? rows[0].page : "orders") + "-" + new Date(Number(req.query.from || Date.now()) + 108e5).toISOString().slice(0, 10);
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="orders.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}.xlsx`);
+  res.end(await exportXlsx(rows));
+});
 
 const publicEmp = ({ persona, facts, tables, ...e }) => ({ ...e, actions: (e.actions || []).map(a => ({ id: a, title: ACTIONS[a].title })) });
 router.get("/registry", (req, res) => res.json({ ok: true,
