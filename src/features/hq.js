@@ -583,3 +583,73 @@ router.post("/group-turn", async (req, res) => {
   try { res.json(await groupTurn(String(req.body?.employee || ""), text, req.body?.so_far, req.body?.history)); }
   catch (e) { console.error("hq/group-turn:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر" }); }
 });
+
+// ═══════════════════════════════════════════════════════════
+// 🔊 صوت الموظفين من السيرفر (بدل أصوات المتصفح اللي كثير أجهزة ما فيها عربي)
+// كل موظف إله صوت ثابت. بيستعمل نفس مفتاح الذكاء المربوط بالموقع.
+// لو التوليد فشل بيرجع 503 والواجهة بترجع لصوت المتصفح.
+// ═══════════════════════════════════════════════════════════
+const VOICES_NEW = { m: ["onyx", "ash", "echo", "verse", "ballad"], f: ["nova", "shimmer", "coral", "sage"] };
+const VOICES_OLD = { m: ["onyx", "echo", "fable", "alloy"], f: ["nova", "shimmer"] };
+const ttsCache = new Map();   // آخر 200 مقطع
+export function voiceOf(emp, set = VOICES_NEW) {
+  let h = 0; for (const c of String(emp.id)) h = (h * 31 + c.charCodeAt(0)) | 0; h = Math.abs(h);
+  const pool = emp.female ? set.f : set.m; return pool[h % pool.length];
+}
+async function openaiAudio(path, init) {
+  const { aiConfig } = await import("../bot/aiCore.js");
+  const c = await aiConfig();
+  if (!c.key) return { ok: false, status: 503, error: "الذكاء الاصطناعي مش مربوط (صفحة ربط الذكاء الاصطناعي)" };
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const r = await fetch(`${c.base}${path}`, { ...init, headers: { Authorization: `Bearer ${c.key}`, ...(init.headers || {}) }, signal: ctl.signal });
+    return { ok: r.ok, status: r.status, r };
+  } catch (e) { return { ok: false, status: 502, error: e && e.message }; } finally { clearTimeout(t); }
+}
+export async function synthesize(emp, text) {
+  text = String(text || "").replace(/[⚠️😟🙏💡✨✅🔴]/g, "").trim().slice(0, 900);
+  if (!text) return { ok: false, status: 400, error: "نص فاضي" };
+  const key = emp.id + "|" + text;
+  if (ttsCache.has(key)) return { ok: true, audio: ttsCache.get(key) };
+  const attempts = [
+    { model: "gpt-4o-mini-tts", voice: voiceOf(emp, VOICES_NEW), instructions: `احكِ بالعربي باللهجة الأردنية، بنبرة ${emp.female ? "موظفة" : "موظف"} مهني ودود وطبيعي، مش رسمي زيادة.` },
+    { model: "tts-1", voice: voiceOf(emp, VOICES_OLD) }
+  ];
+  let last = null;
+  for (const a of attempts) {
+    const res = await openaiAudio("/audio/speech", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: a.model, voice: a.voice, input: text, response_format: "mp3", ...(a.instructions ? { instructions: a.instructions } : {}) }) });
+    if (res.ok) {
+      const buf = Buffer.from(await res.r.arrayBuffer());
+      if (buf.length > 200) { ttsCache.set(key, buf); if (ttsCache.size > 200) ttsCache.delete(ttsCache.keys().next().value); return { ok: true, audio: buf, model: a.model, voice: a.voice }; }
+    }
+    last = res; if (res.status === 503) break;
+  }
+  let err = last && last.error; try { if (!err && last && last.r) { const j = await last.r.json(); err = j?.error?.message; } } catch {}
+  return { ok: false, status: last && last.status === 503 ? 503 : 502, error: err || "تعذّر توليد الصوت" };
+}
+router.post("/tts", async (req, res) => {
+  const emp = EMPLOYEES.find(e => e.id === String(req.body?.employee || ""));
+  if (!emp) return res.status(404).json({ ok: false, error: "موظف غير معروف" });
+  const out = await synthesize(emp, req.body?.text);
+  if (!out.ok) return res.status(out.status || 502).json({ ok: false, error: out.error });
+  res.set("Content-Type", "audio/mpeg").set("Cache-Control", "private, max-age=3600").send(out.audio);
+});
+
+// 🎤 تحويل الكلام لنص بالسيرفر (للمتصفحات اللي ما فيها تعرّف صوت: فايرفوكس/سفاري)
+router.post("/stt", express.raw({ type: ["audio/*", "application/octet-stream"], limit: "8mb" }), async (req, res) => {
+  const buf = req.body; if (!buf || !buf.length) return res.status(400).json({ ok: false, error: "ما وصل صوت" });
+  const type = String(req.headers["content-type"] || "audio/webm").split(";")[0];
+  const ext = /mp4|m4a|aac/.test(type) ? "mp4" : /ogg/.test(type) ? "ogg" : /wav/.test(type) ? "wav" : "webm";
+  for (const model of ["gpt-4o-mini-transcribe", "whisper-1"]) {
+    const fd = new FormData(); fd.append("model", model); fd.append("language", "ar"); fd.append("file", new Blob([buf], { type }), `speech.${ext}`);
+    const r = await openaiAudio("/audio/transcriptions", { method: "POST", body: fd });
+    if (r.status === 503) return res.status(503).json({ ok: false, error: r.error });
+    if (r.ok) { const j = await r.r.json().catch(() => ({})); return res.json({ ok: true, text: String(j.text || "").trim() }); }
+  }
+  res.status(502).json({ ok: false, error: "تعذّر تحويل الصوت لنص" });
+});
+router.get("/voice-status", async (req, res) => {
+  const { aiConfig } = await import("../bot/aiCore.js"); const c = await aiConfig();
+  res.json({ ok: true, server_voice: !!c.key });
+});

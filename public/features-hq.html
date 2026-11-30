@@ -355,10 +355,76 @@ $("chatInput").addEventListener("keyup", (e) => e.stopPropagation());
 function closePanel() { $("panel").classList.remove("open"); panel.mode = null; if (world) world.relock(); }
 $("pClose").onclick = closePanel;
 
-// ── الصوت (حيث يدعم المتصفح) ──
+
+// ═════════════ 🔊 محرّك الصوت ═════════════
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+// 1) صوت السيرفر (ذكاء اصطناعي — كل موظف إله صوت ثابت، شغّال على أي جهاز)
+// 2) لو مش متاح: صوت المتصفح العربي (إن وُجد)
+// 3) لو ولا واحد: بنحكي للمدير السبب بوضوح بدل السكوت
+const player = new Audio(); player.preload = "auto";
+let serverVoice = null, warnedNoVoice = false;
+function unlockAudio() { try { player.src = "data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAACAAABhgC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7//////////////////////////////////////////////////////////////////8AAAAATGF2YzU4LjEzAAAAAAAAAAAAAAAAJAAAAAAAAAAAAYYoRBqlAAAAAAD/+xBkAA/wAABpAAAACAAADSAAAAEAAAGkAAAAIAAANIAAAARMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV"; player.play().catch(() => {}); } catch {} try { speechSynthesis.getVoices(); } catch {} }
+["click", "keydown"].forEach(ev => addEventListener(ev, function once() { unlockAudio(); removeEventListener(ev, once, true); }, true));
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+async function serverSpeak(emp, text) {
+  if (serverVoice === false) return false;
+  try {
+    const r = await fetch(`${API}/tts`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, text }) });
+    if (!r.ok) { if (r.status === 503) serverVoice = false; return false; }
+    serverVoice = true;
+    const url = URL.createObjectURL(await r.blob());
+    await new Promise((res) => { player.onended = player.onerror = res; player.src = url; player.play().catch(res); });
+    URL.revokeObjectURL(url); return true;
+  } catch { return false; }
+}
+function browserSpeak(emp, text) {
+  return new Promise((res) => {
+    if (!("speechSynthesis" in window)) return res(false);
+    const vs = arVoices();
+    if (!vs.length) return res(false);
+    const u = new SpeechSynthesisUtterance(text); u.lang = vs[0].lang || "ar-SA";
+    const v = voiceFor(emp); if (v.voice) u.voice = v.voice; u.pitch = v.pitch; u.rate = v.rate;
+    let done = false; const fin = () => { if (!done) { done = true; res(true); } };
+    u.onend = u.onerror = fin; speechSynthesis.speak(u); setTimeout(fin, 5000 + text.length * 150);
+  });
+}
+async function speakEmp(emp, text) {
+  text = String(text || "").replace(/[⚠️😟🙏💡✨✅🔴]/g, "").trim(); if (!text || !emp) return;
+  if (await serverSpeak(emp, text)) return;
+  if (await browserSpeak(emp, text)) return;
+  if (!warnedNoVoice) { warnedNoVoice = true; toast("🔇 ما في صوت: الذكاء الاصطناعي مش مربوط بالموقع، وجهازك ما عليه صوت عربي. اربط الذكاء من «ربط الذكاء الاصطناعي» وبيشتغل الصوت على أي جهاز."); }
+}
+function stopSpeaking() { try { player.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} }
+
+// 🎤 الاستماع: تعرّف المتصفح (كروم/إيدج)، وإلا تسجيل وتحويل بالسيرفر
+function listenBrowser() {
+  return new Promise((res) => { const r = new SR(); r.lang = "ar-JO"; r.interimResults = false; let got = "", err = "";
+    r.onresult = (e) => { got = e.results[0][0].transcript; }; r.onerror = (e) => { err = e.error || "err"; }; r.onend = () => res({ text: got, err }); try { r.start(); } catch (e) { res({ text: "", err: "start" }); } });
+}
+let recStream = null;
+async function listenRecorder() {
+  if (!navigator.mediaDevices || !window.MediaRecorder) return "";
+  try { recStream = recStream || await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast("🎤 المتصفح ما أعطى إذن المايك — اسمح للمايك من أيقونة القفل جنب الرابط"); return ""; }
+  const ac = new (window.AudioContext || window.webkitAudioContext)(); const src = ac.createMediaStreamSource(recStream); const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
+  const buf = new Float32Array(an.fftSize); const chunks = []; const mr = new MediaRecorder(recStream); mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+  mr.start(250); const t0 = performance.now(); let spoke = false, lastLoud = 0;
+  await new Promise((done) => { const tick = () => { an.getFloatTimeDomainData(buf); let sum = 0; for (const v of buf) sum += v * v; const rms = Math.sqrt(sum / buf.length); const now = performance.now();
+      if (rms > 0.02) { spoke = true; lastLoud = now; }
+      if ((spoke && now - lastLoud > 1300) || now - t0 > 15000 || (!spoke && now - t0 > 8000)) return done(); requestAnimationFrame(tick); }; tick(); });
+  await new Promise(r => { mr.onstop = r; mr.stop(); }); ac.close();
+  if (!spoke) return "";
+  const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+  try { const r = await fetch(`${API}/stt`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": blob.type.split(";")[0] }, body: blob }); const j = await r.json(); if (!j.ok) { toast("🎤 " + (j.error || "تعذّر فهم الصوت")); return ""; } return j.text || ""; } catch { return ""; }
+}
+let useRecorder = !SR;
+async function listenOnce() {
+  if (!useRecorder) { const r = await listenBrowser(); if (r.err && /not-allowed|service-not-allowed|network|start/.test(r.err)) { useRecorder = true; return listenRecorder(); } return r.text; }
+  return listenRecorder();
+}
+
+// ── الصوت (حيث يدعم المتصفح) ──
 let tts = false;
-$("ttsBtn").onclick = () => { tts = !tts; $("ttsBtn").classList.toggle("on", tts); if (!tts) speechSynthesis.cancel(); };
+$("ttsBtn").onclick = () => { tts = !tts; $("ttsBtn").classList.toggle("on", tts); if (!tts) stopSpeaking(); };
 function arVoices() { return ("speechSynthesis" in window) ? speechSynthesis.getVoices().filter(v => /^ar/i.test(v.lang)) : []; }
 function speakAs(t, female, force) {
   return new Promise((res) => {
@@ -369,27 +435,24 @@ function speakAs(t, female, force) {
     u.pitch = female ? 1.15 : 0.9; u.rate = 1.0; u.onend = u.onerror = () => res(); speechSynthesis.speak(u);
   });
 }
-function speak(t) { const e = panel.emp; speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel(); return speakAs(t, e && e.female); }
-function listenOnce() {
-  return new Promise((res) => { if (!SR) return res(""); const r = new SR(); r.lang = "ar-JO"; r.interimResults = false; let got = ""; r.onresult = (e) => { got = e.results[0][0].transcript; }; r.onerror = () => res(""); r.onend = () => res(got); r.start(); });
-}
+function speak(t) { if (!tts) return; stopSpeaking(); return speakEmp(panel.emp, t); }
 let calling = false;
-if (!SR) { $("micBtn").style.display = "none"; $("callBtn").style.display = "none"; $("meetMic").style.display = "none"; }
+if (!SR && !(navigator.mediaDevices && window.MediaRecorder)) { $("micBtn").style.display = "none"; $("callBtn").style.display = "none"; $("meetMic").style.display = "none"; }
 $("callBtn").onclick = async () => {
-  if (calling) { calling = false; $("callBtn").classList.remove("on"); speechSynthesis.cancel(); return; }
+  if (calling) { calling = false; $("callBtn").classList.remove("on"); stopSpeaking(); return; }
   calling = true; $("callBtn").classList.add("on"); const was = tts; tts = true; $("ttsBtn").classList.add("on");
   toast(`📞 مكالمة مع ${panel.emp.name} — احكي، وكبسة 📞 ثانية بتنهي المكالمة`);
-  await speakAs(`أهلين، معك ${panel.emp.name}. تفضّل`, panel.emp.female, true);
+  await speakEmp(panel.emp, `أهلين، معك ${panel.emp.name}. تفضّل`);
   while (calling && panel.mode === "chat") {
     const heard = await listenOnce(); if (!calling) break;
     if (!heard) continue;
     if (/^(خلص|مع السلامة|باي|سكّر|اقفل)/.test(heard.trim())) break;
     await ask(heard); const last = hist()[hist().length - 1];
-    await speakAs(last && last.text, panel.emp.female, true);
+    await speakEmp(panel.emp, last && last.text);
   }
   calling = false; tts = was; $("callBtn").classList.remove("on"); $("ttsBtn").classList.toggle("on", tts);
 };
-if (SR) $("micBtn").onclick = () => { const r = new SR(); r.lang = "ar-JO"; r.interimResults = false; $("micBtn").classList.add("on"); r.onresult = (e) => { $("chatInput").value = e.results[0][0].transcript; ask($("chatInput").value); }; r.onend = () => $("micBtn").classList.remove("on"); r.start(); };
+$("micBtn").onclick = async () => { $("micBtn").classList.add("on"); const t = await listenOnce(); $("micBtn").classList.remove("on"); if (t) { $("chatInput").value = t; ask(t); } };
 
 
 // ═════════════ قاعة الاجتماعات ═════════════
@@ -420,7 +483,7 @@ async function startMeeting() {
   $("meetMin").href = `${API}/meeting/${j.id}`; $("meetMin").style.display = "";
   $("meetTo").innerHTML = `<option value="all">للكل</option>` + j.attendees.map(a => `<option value="${a.id}">${esc(a.name)} — ${esc(a.role)}</option>`).join("");
   $("meetBar").style.display = "flex"; renderMeeting();
-  if (meet.voice) for (const a of j.attendees) { highlight(a.id); await speakAs(`${a.name}: ${a.speech}`, a.female, true); if (!meet.voice || !$("meet").classList.contains("open")) break; }
+  if (meet.voice) for (const a of j.attendees) { highlight(a.id); await speakEmp(a, a.speech); if (!meet.voice || !$("meet").classList.contains("open")) break; }
   highlight(null);
 }
 function highlight(id) { $("meetBody").querySelectorAll(".mcard").forEach(c => c.classList.toggle("speaking", c.dataset.id === id)); if (world) world.speaking(id); }
@@ -461,12 +524,12 @@ async function meetingSay() {
   const j = await getJSON(`${API}/meeting/${meet.id}/say`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, to, attendees: meet.attendees.map(a => a.id) }) });
   for (const r of j.replies || []) { meet.feed.push({ name: r.name, speech: r.speech, female: r.female, id: r.id }); }
   renderMeeting(); $("meetBody").scrollTop = 1e6;
-  if (meet.voice) for (const r of j.replies || []) { highlight(r.id); await speakAs(`${r.name}: ${r.speech}`, r.female, true); }
+  if (meet.voice) for (const r of j.replies || []) { highlight(r.id); await speakEmp(r, r.speech); }
   highlight(null);
 }
 function closeMeeting(keepPanel) {
   if (meet.id) getJSON(`${API}/meeting/${meet.id}/end`, { method: "POST" }).catch(() => {});
-  meet.id = null; speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel();
+  meet.id = null; stopSpeaking();
   $("meet").classList.remove("open"); if (world) world.release();
   if (!keepPanel) { panel.mode = null; if (world) world.relock(); }
 }
@@ -474,7 +537,7 @@ $("meetClose").onclick = () => closeMeeting();
 $("meetSend").onclick = meetingSay;
 $("meetIn").addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") meetingSay(); });
 $("meetIn").addEventListener("keyup", e => e.stopPropagation());
-$("meetTts").onclick = () => { meet.voice = !meet.voice; $("meetTts").classList.toggle("on", meet.voice); if (!meet.voice) speechSynthesis.cancel(); };
+$("meetTts").onclick = () => { meet.voice = !meet.voice; $("meetTts").classList.toggle("on", meet.voice); if (!meet.voice) stopSpeaking(); };
 $("meetMic").onclick = async () => { $("meetMic").classList.add("on"); const t = await listenOnce(); $("meetMic").classList.remove("on"); if (t) { $("meetIn").value = t; meetingSay(); } };
 
 
@@ -522,15 +585,15 @@ async function roomRound(text) {
     if (!r || !r.ok || r.pass || !r.text) continue;
     const emp = people[i]; lines.push({ name: emp.name, text: r.text }); subs(lines);
     if (world) world.speaking(emp.id);
-    await sayAs(emp, r.text);
+    await speakEmp(emp, r.text);
   }
   if (world) world.speaking(null);
   if (soFar.length === 0) { lines.push({ name: "—", text: "ما حدا عنده إضافة على هالموضوع من بيانات قسمه." }); subs(lines); }
   H.push({ name: "المدير", text }, ...soFar); roomVoice.histories[id] = H.slice(-12);
 }
 async function toggleRoomVoice() {
-  if (!SR) { toast("المتصفح ما بيدعم التعرّف على الصوت — استخدم كروم أو إيدج"); return; }
-  if (roomVoice.on) { roomVoice.on = false; speechSynthesis.cancel(); $("roomMic").classList.remove("on", "listening"); $("roomMic").textContent = "🎙️ احكي مع الغرفة (V)"; subs(null); if (world) world.speaking(null); return; }
+  if (!SR && !(navigator.mediaDevices && window.MediaRecorder)) { toast("المتصفح ما بيدعم المايك"); return; }
+  if (roomVoice.on) { roomVoice.on = false; stopSpeaking(); $("roomMic").classList.remove("on", "listening"); $("roomMic").textContent = "🎙️ احكي مع الغرفة (V)"; subs(null); if (world) world.speaking(null); return; }
   const { people } = roomPeople();
   if (!people.length) { toast("ما في موظفين بهالمكان — ادخل غرفة قسم"); return; }
   roomVoice.on = true; $("roomMic").classList.add("on"); $("roomMic").textContent = `🔴 المايك مفتوح على: ${people.map(p => p.name).join("، ")} — V للإغلاق`;

@@ -42,6 +42,27 @@ reply = "PASS";
 r = await hq.groupTurn("suha", "شو وضع المخزون؟", []);
 ok(r.ok && r.pass, "«PASS» من الذكاء ⇒ الموظف بيسكت ما بيحكي إشي");
 ok(/ممنوع اختراع أرقام/.test(prompts[0]), "قاعدة منع اختراع الأرقام موجودة بالبرومبت");
+// 3) الصوت من السيرفر
+const calls = [];
+globalThis.fetch = async (url, opt) => { calls.push({ url: String(url), body: opt.body }); const b = typeof opt.body === "string" ? JSON.parse(opt.body) : {};
+  if (/audio\/speech/.test(url) && b.model === "gpt-4o-mini-tts") return { ok: false, status: 404, json: async () => ({ error: { message: "no model" } }) };
+  if (/audio\/speech/.test(url)) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(1000).buffer };
+  if (/audio\/transcriptions/.test(url)) return { ok: true, status: 200, json: async () => ({ text: "شو وضع المخزون" }) };
+  return { ok: false, status: 500, json: async () => ({}) }; };
+const khaledE = hq.EMPLOYEES.find(e => e.id === "khaled"), nourE = hq.EMPLOYEES.find(e => e.id === "nour");
+let a1 = await hq.synthesize(khaledE, "مرحبا");
+ok(a1.ok && a1.audio.length === 1000 && a1.model === "tts-1", "توليد الصوت: لو الموديل الجديد مش متاح بيرجع للقديم وبيطلع صوت");
+const v1 = JSON.parse(calls.filter(c => /speech/.test(c.url)).pop().body).voice;
+await hq.synthesize(khaledE, "مرة ثانية");
+const v2 = JSON.parse(calls.filter(c => /speech/.test(c.url)).pop().body).voice;
+ok(v1 === v2, `خالد إله نفس الصوت كل مرة (${v1})`);
+ok(["nova", "shimmer"].includes(hq.voiceOf(nourE, { m: ["onyx"], f: ["nova", "shimmer"] })), "نور (موظفة) بصوت نسائي");
+const n0 = calls.length; await hq.synthesize(khaledE, "مرحبا");
+ok(calls.length === n0, "نفس الجملة ما بتنطلب مرتين (مخزّنة)");
+delete process.env.OPENAI_API_KEY;
+const a3 = await hq.synthesize(khaledE, "بدون مفتاح");
+ok(!a3.ok && a3.status === 503 && /مش مربوط/.test(a3.error), "بدون ذكاء مربوط ⇒ رسالة واضحة (والواجهة بترجع لصوت المتصفح)");
+
 wipe();
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`);
 process.exit(fail ? 1 : 0);
