@@ -915,7 +915,15 @@ function buildWorld() {
   const scr = (x, cw, ch, title) => { x.fillStyle = "#0d1118"; x.fillRect(0, 0, cw, ch); x.fillStyle = "#1a2230"; x.fillRect(0, 0, cw, ch * 0.16); x.direction = "rtl"; x.textAlign = "right"; x.textBaseline = "middle"; x.fillStyle = "#d8b46a"; x.font = `600 ${Math.round(ch * 0.085)}px Segoe UI,Tahoma,Arial`; x.fillText(title, cw - 24, ch * 0.08); };
   const kv = (x, cw, ch, rows, top = 0.24) => { const lh = (1 - top - 0.04) / Math.max(rows.length, 1); rows.forEach(([k, v, col], i) => { const y = ch * (top + lh * i + lh / 2); x.textAlign = "right"; x.fillStyle = "#98a2b3"; x.font = `${Math.round(ch * Math.min(0.07, lh * 0.55))}px Segoe UI,Tahoma,Arial`; x.fillText(k, cw - 28, y); x.textAlign = "left"; x.fillStyle = col || "#eef1f6"; x.font = `700 ${Math.round(ch * Math.min(0.08, lh * 0.62))}px Segoe UI,Tahoma,Arial`; x.fillText(String(v), 28, y); }); };
   const wallScreen = (r, mat, w = 3, h = 1.7) => { const far = r.side > 0 ? r.z1 - 0.13 : r.z0 + 0.13; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set((r.x0 + r.x1) / 2, 1.95, far); m.rotation.y = r.side > 0 ? Math.PI : 0; scene.add(m); box(w + 0.12, h + 0.12, 0.04, M.black, m.position.x, 1.95, far + (r.side > 0 ? 0.03 : -0.03)); return m; };
-  async function refreshScreens() { for (const s of screens) { try { await s.draw(s.t.userData.ctx, s.t.userData.canvas.width, s.t.userData.canvas.height); s.t.needsUpdate = true; } catch {} } renderer.shadowMap.needsUpdate = true; }
+  // تحديث الشاشات الحيّة واحدة واحدة (مش كلهم بنفس الإطار)، والظلال بس لو محتوى المستودع/الشحن تغيّر
+  let shadowDirty = false;
+  async function refreshScreens() {
+    for (const s of screens) {
+      try { await s.draw(s.t.userData.ctx, s.t.userData.canvas.width, s.t.userData.canvas.height); if (s.t.isTexture) s.t.needsUpdate = true; } catch {}
+      await new Promise(r => setTimeout(r, 350));
+    }
+    if (shadowDirty) { shadowDirty = false; renderer.shadowMap.needsUpdate = true; }
+  }
 
   // ═════════ الشخصيات ═════════
   const SKIN = [0xc99a78, 0xb98563, 0xd8ad8a, 0xa8775a];
@@ -1054,7 +1062,7 @@ function buildWorld() {
         }
         const grp = new THREE.Group(); grp.userData.dynamic = true; scene.add(grp);
         screens.push({ t: { userData: { ctx: null, canvas: { width: 1, height: 1 } } }, draw: async () => {
-          const dd = await dept("warehouse"); grp.clear();
+          const dd = await dept("warehouse"); const sig = JSON.stringify(dd.items.map(i => [i.id, i.stock])) + dd.legacy.length; if (grp.userData.sig === sig) return; grp.userData.sig = sig; shadowDirty = true; grp.clear();
           const items = dd.items.length ? dd.items.map(i => ({ name: i.name, q: i.stock, st: i.status })) : dd.legacy.map(i => ({ name: i.product, q: Number(i.stock), st: i.status }));
           items.slice(0, slots.length).forEach((it, i) => { const s = slots[i]; const n = Math.max(0, Math.min(8, Math.ceil(it.q / 5)));
             for (let k = 0; k < n; k++) { const b = box(0.6, 0.42, 0.5, M.box, 0, 0, 0, { parent: grp }); b.position.set(s.x, s.y + 0.21 + Math.floor(k / 4) * 0.43, s.z - s.bay / 2 + 0.4 + (k % 4) * 0.55); }
@@ -1065,7 +1073,7 @@ function buildWorld() {
         const pz = side > 0 ? r.z1 - 2 : r.z0 + 2;
         box(4, 3.2, 0.1, new THREE.MeshStandardMaterial({ color: 0x8b8f94, metalness: .6, roughness: .4 }), cx, 1.6, side > 0 ? r.z1 - 0.1 : r.z0 + 0.1);
         const grp = new THREE.Group(); grp.userData.dynamic = true; scene.add(grp);
-        screens.push({ t: { userData: { ctx: null, canvas: { width: 1, height: 1 } } }, draw: async () => { const dd = await dept("shipping"); grp.clear(); dd.toShip.slice(0, 24).forEach((o, i) => { const b = box(0.45, 0.32, 0.35, M.box, 0, 0, 0, { parent: grp }); b.position.set(r.x0 + 1.5 + (i % 6) * 0.5, 0.16 + Math.floor(i / 12) * 0.33, pz + Math.floor((i % 12) / 6) * 0.45 * towardDoor); }); } });
+        screens.push({ t: { userData: { ctx: null, canvas: { width: 1, height: 1 } } }, draw: async () => { const dd = await dept("shipping"); const sig = String(dd.toShip.length); if (grp.userData.sig === sig) return; grp.userData.sig = sig; shadowDirty = true; grp.clear(); dd.toShip.slice(0, 24).forEach((o, i) => { const b = box(0.45, 0.32, 0.35, M.box, 0, 0, 0, { parent: grp }); b.position.set(r.x0 + 1.5 + (i % 6) * 0.5, 0.16 + Math.floor(i / 12) * 0.33, pz + Math.floor((i % 12) / 6) * 0.45 * towardDoor); }); } });
       }
       emps.forEach((e, i) => { const ex = r.x1 - 2.2, ez = (side > 0 ? r.z0 + 3.2 : r.z1 - 3.2) + i * 3 * -towardDoor; const cx2 = ex + 0.95; const st = officeStation(cx2, ez, -Math.PI / 2); if (st) { placeEmp(e, { x: cx2, z: ez, rot: -Math.PI / 2, seated: true }); workstation(e, st); } else { desk(ex, ez, 0.7, 1.4, M.oak); monitor(ex - 0.12, 0.76, ez, Math.PI / 2); placeEmp(e, { x: ex + 0.85, z: ez, rot: -Math.PI / 2 }); workstation(e, new THREE.Vector3(ex, 1, ez)); } });
       continue;
@@ -1130,11 +1138,11 @@ function buildWorld() {
     if (!emp.female && (dept === "warehouse" || dept === "shipping")) preset = "The Road Worker";
     const params = {
       carry: "none", hat: "none", weapon: "none",
-      caucasian: 0.6 + (h % 15) / 100, asian: 0.12 + ((h >> 4) % 10) / 100,
-      age: 0.38 + ((h >> 8) % 20) / 100,
+      caucasian: 0.6 + (h % 15) / 100, asian: 0.12 + ((h >>> 4) % 10) / 100,
+      age: 0.38 + ((h >>> 8) % 20) / 100,
       hairColor: pick(["#1a120d", "#24170f", "#2e1d12", "#140e0a"], h, 3),
       beardColor: "#1a120d",
-      height: emp.female ? 0.42 + ((h >> 6) % 8) / 100 : 0.46 + ((h >> 6) % 8) / 100
+      height: emp.female ? 0.42 + ((h >>> 6) % 8) / 100 : 0.46 + ((h >>> 6) % 8) / 100
     };
     params.african = Math.max(0, 1 - params.caucasian - params.asian);
     if (preset !== "The Road Worker" && preset !== "The Lab Scientist") params.accessories = [];
@@ -1171,6 +1179,7 @@ function buildWorld() {
     // إخفاء الشخصية القديمة (المبنية بالأشكال) والإبقاء على اسم الموظف
     p.g.children.forEach(c => { if (c !== p.tag) c.visible = false; });
     p.g.add(root); if (p.seated) root.position.z = 0.6;
+    try { if (renderer.compileAsync) renderer.compileAsync(root, camera, scene); } catch {}
     if (p.tag) p.tag.position.y = p.seated ? 1.55 : 2.05;
     p.av = { root, mixer, act, base, cur: base, morphs, head, neck, blinkT: 2 + Math.random() * 3, blink: 0, mouth: 0, lookY: 0 };
   }
@@ -1228,7 +1237,14 @@ function buildWorld() {
     renderer.shadowMap.needsUpdate = true;
   }
   let avatarStatus = ""; const avatarTimes = [];
-  setTimeout(() => loadAvatars(), 1500);
+  // 🚫 بلا تقطيع: الشخصيات بتنبنى وشيدرات الرسم بتتجهّز كلها قبل الدخول (شاشة التحميل)،
+  //    وبعدها ما في ولا بناء ولا تجميع أثناء المشي.
+  async function prewarm() {
+    try { scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) for (const k of ["map", "normalMap", "emissiveMap"]) if (m && m[k]) renderer.initTexture(m[k]); }); } catch {}
+    try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera); } catch {}
+    renderer.shadowMap.needsUpdate = true;
+  }
+  const ready = (async () => { await new Promise(r => setTimeout(r, 0)); await loadAvatars(); await prewarm(); loadDone = true; })();
 
   // ═════════ 🎨 خامات الذكاء الاصطناعي (لو متولّدة) ═════════
   const TEX_MAP = { floor_wood: ["oak", 6], carpet: ["carpet", 8], carpet_warm: ["carpet2", 8], marble: ["marble", 6], concrete: ["concrete", 6], wall: ["wall", 3], wall_dark: ["wallDark", 3], ceiling: ["ceiling", 20], desk: ["desk", 1], walnut: ["walnut", 1], leather: ["leather", 1], fabric: ["fabric", 1], steel: ["steel", 1], cardboard: ["box", 1], rack: ["rack", 1] };
@@ -1295,10 +1311,11 @@ function buildWorld() {
   $("mapBtn").onclick = toggleMap;
 
   let focus = null; const fwd = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const doorFocus = doors.map(d => ({ kind: "door", pos: d.pos, radius: 2.3, get label() { return d.target ? `أغلق باب ${d.name}` : `افتح باب ${d.name}`; }, action: () => { d.target = d.target ? 0 : 1; d.closeAt = performance.now() + 9000; } }));
   function findFocus() {
     const p = controls.getObject().position; camera.getWorldDirection(fwd);
     let best = null, bestScore = Infinity;
-    const doorItems = doors.map(d => ({ kind: "door", pos: d.pos, radius: 2.3, label: d.target ? `أغلق باب ${d.name}` : `افتح باب ${d.name}`, action: () => { d.target = d.target ? 0 : 1; d.closeAt = performance.now() + 9000; } }));
+    const doorItems = doorFocus;
     for (const it of [...interact, ...doorItems]) {
       if (sitting && it.kind === "door") continue;
       tmp.copy(it.pos).sub(p); const dist = Math.hypot(tmp.x, tmp.z); if (dist > it.radius) continue;
@@ -1318,7 +1335,7 @@ function buildWorld() {
   const right = new THREE.Vector3();
   // 🎯 دقة ديناميكية: بنثبّت الإطارات على معدل تحديث الشاشة (60 أو 120)،
   //    وبنخفّض/نرفع دقة الرسم تلقائياً بدل ما الحركة تتقطّع.
-  let fpsN = 0, fpsT = performance.now(), refresh = 60, measuredRefresh = false, curFps = 0, lastDraw = 0;
+  let fpsN = 0, fpsT = performance.now(), refresh = 60, measuredRefresh = false, curFps = 0, lastDraw = 0, lowSecs = 0, lastDprChange = 0, loadDone = false;
   let MAX_DPR = PRESET[QUALITY].dpr; const MIN_DPR = 0.5;
   let dpr = renderer.getPixelRatio();
   (function measureRefresh() { let n = 0, t0 = 0; const f = (t) => { if (!t0) t0 = t; n++; if (t - t0 < 1000) requestAnimationFrame(f); else { refresh = n >= 100 ? 120 : 60; measuredRefresh = true; } }; requestAnimationFrame(f); })();
@@ -1343,14 +1360,19 @@ function buildWorld() {
     if (document.hidden || $("pc").classList.contains("open") || $("meet").classList.contains("open")) { clock.getDelta(); fpsT = performance.now(); fpsN = 0; return; }
     const now = performance.now();
     // 🎚️ حد الإطارات اللي اختاره المدير (30/60/120)
-    if (FPS_CAP > 0 && now - lastDraw < 1000 / FPS_CAP - 1) return;
-    lastDraw = now; fpsN++;
+    // إيقاع ثابت: لو الحد أقل من معدل الشاشة منرسم على فواصل منتظمة (بدون قفزات)
+    if (FPS_CAP > 0 && FPS_CAP < (measuredRefresh ? refresh : 60) - 2) {
+      const iv = 1000 / FPS_CAP; if (now - lastDraw < iv - 2) return;
+      lastDraw = now - lastDraw > iv * 3 ? now : lastDraw + iv;
+    } else lastDraw = now;
+    fpsN++;
     if (now - fpsT > 1000) {
       curFps = fpsN * 1000 / (now - fpsT); fpsN = 0; fpsT = now;
-      if (FPS_CAP === 0) {   // تلقائي: دقة ديناميكية تثبّت معدل الشاشة
-        const target = (measuredRefresh ? refresh : 60) * 0.95;
-        if (curFps < target && dpr > MIN_DPR) { dpr = Math.max(MIN_DPR, dpr * Math.max(0.6, curFps / target)); renderer.setPixelRatio(dpr); }
-        else if (curFps >= (measuredRefresh ? refresh : 60) - 2 && dpr < MAX_DPR) { dpr = Math.min(MAX_DPR, dpr * 1.08); renderer.setPixelRatio(dpr); }
+      // تلقائي: تغيير الدقة بيعمل وقفة، فمنغيّرها نادراً: بس لو الإطارات ضلّت واطية 3 ثواني متتالية، ومرة كل 10 ثواني كحد أقصى
+      if (FPS_CAP === 0 && loadDone) {
+        const target = (measuredRefresh ? refresh : 60);
+        lowSecs = curFps < target * 0.85 ? lowSecs + 1 : 0;
+        if (lowSecs >= 3 && dpr > MIN_DPR && now - lastDprChange > 10000) { dpr = Math.max(MIN_DPR, +(dpr * 0.85).toFixed(2)); renderer.setPixelRatio(dpr); lastDprChange = now; lowSecs = 0; }
       }
       const tgt = FPS_CAP > 0 ? FPS_CAP : FPS_CAP < 0 ? "بلا حد" : (measuredRefresh ? refresh : 60);
       fpsEl.textContent = `${Math.round(curFps)} FPS · هدف ${tgt} · جودة ${QNAME[QUALITY]} · دقة ${Math.round(dpr * 100)}%${avatarStatus && !avatarStatus.startsWith(String(Object.keys(empPeople).length) + "/") ? ` · شخصيات ${avatarStatus}` : ""}`;
@@ -1407,7 +1429,7 @@ function buildWorld() {
     },
     release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
     goTo(id) { const p = empPeople[id]; if (!p) return; const o = controls.getObject().position; o.set(p.g.position.x + Math.sin(p.g.rotation.y) * 2.3, EYE, p.g.position.z + Math.cos(p.g.rotation.y) * 2.3); camera.lookAt(p.g.position.x, 1.45, p.g.position.z); },
-    settings: () => ({ quality: QUALITY, fps: FPS_CAP, realistic: REALISTIC }), avatarStatus: () => avatarStatus, avatarTimes: () => avatarTimes, setRealistic: (v) => { try { localStorage.setItem("hq-realistic", v ? "1" : "0"); } catch {} location.reload(); }, applyQuality, applyFps, reloadTextures: loadAITextures,
+    ready, settings: () => ({ quality: QUALITY, fps: FPS_CAP, realistic: REALISTIC }), avatarStatus: () => avatarStatus, avatarTimes: () => avatarTimes, setRealistic: (v) => { try { localStorage.setItem("hq-realistic", v ? "1" : "0"); } catch {} location.reload(); }, applyQuality, applyFps, reloadTextures: loadAITextures,
     focusEmp() { return focus && focus.emp; },
     distTo(id) { const p = empPeople[id]; if (!p) return 0; const o = controls.getObject().position; return Math.hypot(o.x - p.g.position.x, o.z - p.g.position.z); },
     currentRoom() { const o = controls.getObject().position; return roomAt(o.x, o.z).id; },
@@ -1426,7 +1448,13 @@ function buildWorld() {
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/desk.glb`); window.__deskGLB = g.scene; } catch (e) { console.warn("desk model:", e && e.message); }
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/office-desk.glb`); window.__stationGLB = g.scene; } catch (e) { console.warn("office desk model:", e && e.message); }
   try { world = buildWorld(); window.__hq = world; } catch (e) { console.error(e); window.__hqError = String(e && e.stack || e); return fallback(); }
-  $("loading").style.display = "none";
+  // شاشة التحميل بتضل لحد ما يجهز كل إشي (عشان ما يصير تقطيع جوّا)، مع إمكانية الدخول فوراً
+  const total = Object.keys(EMPLOYEES).length;
+  $("loading").innerHTML = `<div style="text-align:center"><div id="ldTxt">تجهيز الموظفين والرسم…</div><div style="width:280px;height:6px;background:#1c2230;border-radius:4px;margin:14px auto"><div id="ldBar" style="height:100%;width:0;background:#d8b46a;border-radius:4px;transition:width .3s"></div></div><button class="btn ghost" id="ldSkip" style="font-size:12px;padding:6px 14px">ادخل الآن (ممكن يصير تقطيع لحد ما يكمّل)</button></div>`;
+  const tick = setInterval(() => { const st = world.avatarStatus(); const n = st ? +st.split("/")[0] : 0; $("ldTxt").textContent = st ? `تجهيز الموظفين ${n}/${total}…` : "تجهيز الرسم…"; $("ldBar").style.width = Math.round((n / Math.max(1, total)) * 100) + "%"; }, 300);
+  const finish = () => { clearInterval(tick); $("loading").style.display = "none"; };
+  $("ldSkip").onclick = finish;
+  world.ready.then(finish, finish);
   pollNotifs(); setInterval(pollNotifs, 30000);
 })();
 </script>

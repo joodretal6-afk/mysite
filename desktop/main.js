@@ -20,6 +20,17 @@ app.commandLine.appendSwitch("enable-gpu-rasterization");
 app.commandLine.appendSwitch("enable-zero-copy");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("force_high_performance_gpu");
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+app.commandLine.appendSwitch("enable-features", "CanvasOopRasterization");
+
+// ⚡ أولوية أعلى للرسم وكرت الشاشة عند ويندوز (فوق العادي، مش «حرجة» عشان الجهاز ما يعلق)
+const os = require("node:os");
+function boostPriority() {
+  try {
+    for (const m of app.getAppMetrics()) if (["GPU", "Tab", "Browser"].includes(m.type)) { try { os.setPriority(m.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch {} }
+  } catch {}
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -50,7 +61,8 @@ function createWindow() {
     title: "مقر الشركة", icon: path.join(__dirname, "build", "icon.png"), autoHideMenuBar: true,
     webPreferences: { partition: "persist:company-hq", contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, spellcheck: false }
   });
-  win.once("ready-to-show", () => { win.maximize(); win.show(); });
+  win.once("ready-to-show", () => { win.maximize(); win.show(); boostPriority(); });
+  win.webContents.on("did-finish-load", boostPriority);
 
   // روابط خارجية (ماسنجر، فيسبوك…) بتنفتح بالمتصفح؛ صفحات النظام بنافذة جوّا البرنامج
   win.webContents.setWindowOpenHandler(({ url }) => {
