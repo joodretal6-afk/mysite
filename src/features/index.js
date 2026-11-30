@@ -30,7 +30,9 @@ const SLUGS = [
   // ── EMPIRE INTELLIGENCE — الذكاء الاستراتيجي ──
   "empireai",
   // ── EMPIRE GLOBAL SEARCH — البحث الشامل ──
-  "empiresearch"
+  "empiresearch",
+  // ── مقر الشركة ثلاثي الأبعاد (محاكي الشركة، مربوط بالبيانات الحقيقية) ──
+  "hq"
 ];
 
 export async function loadFeatures() {

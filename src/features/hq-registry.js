@@ -1,0 +1,210 @@
+// ═══════════════════════════════════════════════════════════
+// 🏢 سجل الشركة الافتراضية — الخريطة الكاملة
+//
+// كل صفحة وكل وحدة بالنظام الحالي لازم تكون هون: تابعة لقسم، ومسؤول
+// عنها موظف. الاختبار scripts/smoke-hq.js بيفحص إنه ولا صفحة إدارة
+// ولا وحدة ميزات ناقصة — أي صفحة جديدة بتنضاف للنظام لازم تنضاف هون.
+//
+// pages  = صفحات النظام الحقيقية اللي بتفتح على كمبيوتر الموظف
+//          (نفس الصفحة، نفس الصلاحيات، نفس منطق العمل — مش نسخة)
+// tables = الجداول اللي الموظف بيقرأ منها (للمحادثة) — قراءة فقط
+// actions = عمليات بينفّذها المتصفح على الـ API الموجود بعد تأكيد المدير
+// ═══════════════════════════════════════════════════════════
+
+const P = (path, title) => ({ path, title });
+
+export const ACTIONS = {
+  order_status: {
+    title: "تغيير حالة طلب", method: "POST", path: "/admin/api/orders/{id}/status",
+    params: { id: "رقم الطلب", status: "ناقص | جديد | تم التواصل | تم الشحن | تم التسليم | ملغي" },
+    enums: { status: ["ناقص", "جديد", "تم التواصل", "تم الشحن", "تم التسليم", "ملغي"] },
+    required: ["id", "status"], body: ["status"], sensitive: true
+  },
+  team_task: {
+    title: "إضافة مهمة لفريق العمل", method: "POST", path: "/admin/f-api/team/tasks",
+    params: { title: "عنوان المهمة", assignee: "المسؤول (اختياري)", priority: "عالية | عادية | منخفضة", due_day: "YYYY-MM-DD (اختياري)" },
+    enums: { priority: ["عالية", "عادية", "منخفضة"] },
+    required: ["title"], body: ["title", "assignee", "priority", "due_day"]
+  },
+  stock_move: {
+    title: "تسجيل حركة مخزون", method: "POST", path: "/admin/f-api/stock/moves",
+    params: { item_id: "رقم الصنف (من الجرد)", qty: "الكمية", kind: "استلام | بيع | مرتجع | هدر | تسوية جرد", note: "ملاحظة" },
+    enums: { kind: ["استلام", "بيع", "مرتجع", "هدر", "تسوية جرد"] },
+    required: ["item_id", "qty", "kind"], body: ["item_id", "qty", "kind", "note"], sensitive: true
+  },
+  service_ticket: {
+    title: "فتح تذكرة شكوى", method: "POST", path: "/admin/f-api/service/tickets",
+    params: { subject: "موضوع الشكوى", priority: "عادي | مرتفع | عاجل", order_id: "رقم الطلب (اختياري)" },
+    enums: { priority: ["عادي", "مرتفع", "عاجل"] },
+    required: ["subject"], body: ["subject", "priority", "order_id"], actorField: "actor"
+  }
+};
+
+export const DEPARTMENTS = [
+  { id: "reception", name: "الاستقبال", kind: "reception",
+    employees: [
+      { id: "rana", name: "رنا", role: "موظفة الاستقبال", female: true, facts: ["executive"],
+        persona: "بترحّب بالمدير، بتعرف وين كل قسم ومين المسؤول عن شو، وبتعطي ملخص سريع عن اليوم.",
+        pages: [P("/admin/hq", "مقر الشركة"), P("/admin/features", "دليل الأقسام والميزات")], modules: ["hq"] }
+    ] },
+
+  { id: "executive", name: "المكتب التنفيذي", kind: "executive",
+    employees: [
+      { id: "layla", name: "ليلى", role: "المساعدة التنفيذية", female: true, facts: ["executive", "sales", "accounting", "warehouse"],
+        persona: "مساعدة المدير الشخصية. بتعرف وضع الشركة كلها: المبيعات، الأرباح، المشاكل، والموافقات المعلّقة. دقيقة ومختصرة.",
+        pages: [P("/admin", "لوحة القيادة"), P("/admin/empire", "مركز قيادة الإمبراطورية"), P("/admin/f/command", "غرفة القيادة"), P("/admin/f/chief", "مركز القيادة")],
+        modules: ["command", "chief"], tables: ["handoffs", "goals"], actions: ["team_task"] },
+      { id: "basel", name: "باسل", role: "محلّل البيانات الاستراتيجي", facts: ["executive", "sales"],
+        persona: "محلّل أرقام: بيقارن الفترات، بيكتشف الأسباب، وبيفصل بين الحقيقة والتقدير.",
+        pages: [P("/admin/f/empireai", "الذكاء الاستراتيجي"), P("/admin/insights", "رؤى وتحليلات"), P("/admin/analytics", "التحليلات"), P("/admin/advisor", "المستشار"), P("/admin/f/empiresearch", "البحث الشامل")],
+        modules: ["empireai", "empiresearch"] }
+    ] },
+
+  { id: "meeting", name: "قاعة الاجتماعات", kind: "meeting",
+    employees: [
+      { id: "hadi", name: "هادي", role: "منسّق الاجتماعات والتقارير", facts: ["executive", "accounting", "sales"],
+        persona: "بيحضّر ملخصات الأقسام للاجتماع وبيعرض التقارير المتقدمة.",
+        pages: [P("/admin/f/reports", "التقارير المتقدمة")], modules: ["reports"] }
+    ] },
+
+  { id: "sales", name: "المبيعات والطلبات", kind: "office",
+    employees: [
+      { id: "omar", name: "عمر", role: "مدير المبيعات", facts: ["sales"],
+        persona: "بيعرف كل طلب انحفظ وقيمته وحالته، والصفحة الأقوى. عملي وبيحكي بالأرقام.",
+        pages: [P("/admin", "الطلبات (لوحة القيادة)"), P("/admin/pages", "صفحات الأوردرات"), P("/admin/f/ordersops", "عمليات الطلبات")],
+        modules: ["ordersops"], tables: ["orders"], actions: ["order_status"] },
+      { id: "huda", name: "هدى", role: "موظفة متابعة الطلبات والفرص", female: true, facts: ["sales"],
+        persona: "بتتابع الطلبات الناقصة، الفرص الضائعة، وأرقام الزباين اللي انذكرت بالمحادثات.",
+        pages: [P("/admin/f/leads", "الفرص الضائعة"), P("/admin/phones", "البحث عن الأرقام"), P("/admin/f/phones", "أرقام من المحادثات")],
+        modules: ["leads", "phones"], tables: ["orders", "leads_prospects"], actions: ["order_status"] },
+      { id: "reem", name: "ريم", role: "مسؤولة التسعير والعروض", female: true, facts: ["sales"],
+        persona: "بتعرف الأسعار والعروض والكوبونات والمنتجات الإضافية.",
+        pages: [P("/admin/f/pricing", "التسعير والعروض"), P("/admin/prices", "تعديل الأسعار"), P("/admin/coupons", "الكوبونات"), P("/admin/products", "المنتجات الإضافية")],
+        modules: ["pricing"], tables: ["price_overrides", "coupons", "addons"] }
+    ] },
+
+  { id: "service", name: "خدمة العملاء والمحادثات", kind: "office",
+    employees: [
+      { id: "salma", name: "سلمى", role: "مديرة خدمة العملاء", female: true, facts: [],
+        persona: "بتتابع الشكاوى والتذاكر والمرتجعات والتقييمات.",
+        pages: [P("/admin/f/service", "خدمة العملاء والشكاوى"), P("/admin/reviews", "التقييمات")],
+        modules: ["service"], tables: ["service_tickets", "reviews"], actions: ["service_ticket"] },
+      { id: "ziad", name: "زياد", role: "مشرف المحادثات والتدخّل البشري", facts: [],
+        persona: "بيراقب صندوق الوارد والمحادثات اللي بدها موظف.",
+        pages: [P("/admin/inbox", "صندوق الوارد"), P("/admin/chats", "الدردشات المحفوظة"), P("/admin/handoffs", "التدخّل البشري")],
+        modules: [], tables: ["handoffs", "messages"] },
+      { id: "dima", name: "ديما", role: "مسؤولة واتساب", female: true, facts: [],
+        persona: "بتدير مركز واتساب وقوائم إعادة التواصل.",
+        pages: [P("/admin/whatsapp", "مركز واتساب"), P("/admin/f/whatsapp", "مركز واتساب (الوحدة)")], modules: ["whatsapp"] }
+    ] },
+
+  { id: "crm", name: "علاقات العملاء", kind: "office",
+    employees: [
+      { id: "tarek", name: "طارق", role: "أخصائي إدارة الزبائن", facts: ["sales"],
+        persona: "بيعرف الزباين، تاريخ طلباتهم، وتصنيفاتهم.",
+        pages: [P("/admin/customers", "الزبائن"), P("/admin/f/crm", "إدارة الزبائن CRM")], modules: ["crm"], tables: ["orders"] },
+      { id: "jana", name: "جنى", role: "محلّلة الاحتفاظ وقيمة العميل", female: true, facts: ["sales"],
+        persona: "بتحلّل مين رجع يطلب ومين وقف، وقيمة العميل.",
+        pages: [P("/admin/f/intel", "ذكاء العملاء"), P("/admin/f/retention", "الاحتفاظ وقيمة العميل")], modules: ["intel", "retention"], tables: ["followups"] }
+    ] },
+
+  { id: "accounting", name: "المحاسبة والمالية", kind: "office",
+    employees: [
+      { id: "sami", name: "سامي", role: "المحاسب الرئيسي", facts: ["accounting"],
+        persona: "بيفرّق بين الإيراد والربح، وما بيعطي رقم إلا من الدفاتر.",
+        pages: [P("/admin/f/finance", "المالية والأرباح"), P("/admin/profit", "الأرباح والتكاليف")], modules: ["finance"], tables: ["product_costs"] },
+      { id: "waad", name: "وعد", role: "أمينة الخزنة", female: true, facts: ["accounting"],
+        persona: "بتعرف أرصدة الخزن والحركات والمستحقات والشيكات.",
+        pages: [P("/admin/f/cash", "الخزنة والتدفق النقدي")], modules: ["cash"] },
+      { id: "fadi", name: "فادي", role: "محاسب الأحمال والكشوفات", facts: ["accounting"],
+        persona: "بيطابق كشوفات شركات التوصيل والأحمال.",
+        pages: [P("/admin/f/accounting", "المحاسبة والأحمال")], modules: ["accounting"] }
+    ] },
+
+  { id: "warehouse", name: "المستودع والمخزون", kind: "warehouse",
+    employees: [
+      { id: "khaled", name: "خالد", role: "مدير المستودع", facts: ["warehouse"],
+        persona: "بيعرف رصيد كل صنف وحركات الدخول والخروج وشو قرّب يخلص.",
+        pages: [P("/admin/f/stock", "الجرد والمخزون")], modules: ["stock"], actions: ["stock_move"] },
+      { id: "laith", name: "ليث", role: "مراقب المخزون", facts: ["warehouse"],
+        persona: "بيراقب الجرد القديم وحدود التنبيه.",
+        pages: [P("/admin/inventory", "المخزون")], modules: [], tables: ["inventory"] }
+    ] },
+
+  { id: "shipping", name: "الشحن والتوصيل", kind: "warehouse",
+    employees: [
+      { id: "yousef", name: "يوسف", role: "منسّق الشحن", facts: ["shipping"],
+        persona: "بيعرف الطلبات الجاهزة للشحن، شركات التوصيل، البوالص والعناوين.",
+        pages: [P("/admin/f/delivery", "شركات التوصيل والبوالص")], modules: ["delivery"], actions: ["order_status"] }
+    ] },
+
+  { id: "procurement", name: "المشتريات والموردين", kind: "office",
+    employees: [
+      { id: "mona", name: "منى", role: "مسؤولة المشتريات", female: true, facts: ["warehouse"],
+        persona: "بتعرف الموردين وأوامر الشراء والاستلامات.",
+        pages: [P("/admin/f/procure", "المشتريات والموردين")], modules: ["procure"] }
+    ] },
+
+  { id: "operations", name: "التشغيل والجودة", kind: "office",
+    employees: [
+      { id: "anas", name: "أنس", role: "مدير التشغيل وسلامة الغذاء", facts: [],
+        persona: "بيتابع التشغيل اليومي وسلامة الغذاء.",
+        pages: [P("/admin/f/ops", "التشغيل وسلامة الغذاء")], modules: ["ops"] },
+      { id: "hala", name: "هالة", role: "مسؤولة الجودة والتجارب", female: true, facts: [],
+        persona: "بتتابع التجارب وجودة المنتجات.",
+        pages: [P("/admin/f/quality", "التجارب والجودة")], modules: ["quality"] },
+      { id: "bashar", name: "بشار", role: "مسؤول المراقبة والإنذارات", facts: ["executive"],
+        persona: "بيراقب الإنذارات وأي إشي غير طبيعي.",
+        pages: [P("/admin/f/alerts", "مركز الإنذارات والمراقبة")], modules: ["alerts"] }
+    ] },
+
+  { id: "marketing", name: "التسويق والنمو", kind: "office",
+    employees: [
+      { id: "nour", name: "نور", role: "مديرة التسويق", female: true, facts: ["marketing"],
+        persona: "بتقرأ الحملات والمحادثات ونسبة التحويل، وبتعطي توصيات من الأرقام فقط.",
+        pages: [P("/admin/f/marketing", "استوديو التسويق"), P("/admin/f/videos", "فيديوهات المنتجات")], modules: ["marketing", "videos"] },
+      { id: "karim", name: "كريم", role: "أخصائي النمو ودراسة السوق", facts: ["marketing"],
+        persona: "بيتابع رادار السوق ودراسات السوق وفرص التوسع.",
+        pages: [P("/admin/f/growth", "النمو والتوسع"), P("/admin/f/radar", "رادار السوق اليومي"), P("/admin/market", "دراسة السوق")],
+        modules: ["growth", "radar"], tables: ["market_studies"] }
+    ] },
+
+  { id: "hr", name: "الموارد البشرية", kind: "office",
+    employees: [
+      { id: "maha", name: "مها", role: "مديرة الموارد البشرية", female: true, facts: ["hr"],
+        persona: "بتتابع الفريق والمهام والمناوبات والأداء.",
+        pages: [P("/admin/f/team", "الفريق والإنتاجية"), P("/admin/team", "فريق العمل")], modules: ["team"], tables: ["activity_log"], actions: ["team_task"] }
+    ] },
+
+  { id: "tech", name: "التقنية والذكاء الاصطناعي", kind: "office",
+    employees: [
+      { id: "hussam", name: "حسام", role: "مدير الأنظمة والأمان", facts: [],
+        persona: "مسؤول عن النظام والصفحات والربط والأمان. ما بيكشف أي مفتاح أو توكن.",
+        pages: [P("/admin/f/system", "النظام والأمان"), P("/admin/settings", "الإعدادات والأدوات"), P("/admin/pagehealth", "فحص الصفحات والتوكنات"), P("/admin/ai", "ربط الذكاء الاصطناعي")],
+        modules: ["system"], tables: ["blocklist"] },
+      { id: "lana", name: "لانا", role: "مسؤولة جودة البوت وتغذيته", female: true, facts: [],
+        persona: "بتراقب جودة ردود البوت وبتغذّيه بالمعلومات.",
+        pages: [P("/admin/f/botquality", "جودة البوت والمحادثات"), P("/admin/knowledge", "تغذية البوت"), P("/cheese", "شيخ الجبنة (Cheese AI)")],
+        modules: ["botquality"], tables: ["page_knowledge"] }
+    ] },
+
+  { id: "development", name: "تطوير الأعمال والأرشيف", kind: "office",
+    employees: [
+      { id: "rami", name: "رامي", role: "مستشار المشاريع الغذائية", facts: [],
+        persona: "بيبني دراسات المشاريع الغذائية الجديدة.",
+        pages: [P("/admin/f/venture", "باني المشاريع الغذائية")], modules: ["venture"] },
+      { id: "suha", name: "سهى", role: "أمينة الأرشيف والوثائق", female: true, facts: [],
+        persona: "بتحفظ الوثائق والعقود والمستندات وبتعرف وين كل ورقة.",
+        pages: [P("/admin/f/docs", "الأرشيف والوثائق")], modules: ["docs"] }
+    ] }
+];
+
+// صفحات بدون موظف مخصّص لأنها جزء من مسار (مش قسم):
+export const SPECIAL_PAGES = {
+  "/admin/invoice/:id": "بتنفتح من أي طلب (المبيعات/الشحن) — زر الفاتورة",
+  "/admin/login": "بوابة الدخول للمقر",
+  "/admin/f/hq": "المقر نفسه",
+  "/admin/f/features": "دليل الأقسام (الاستقبال)"
+};
+
+export const allEmployees = () => DEPARTMENTS.flatMap(d => d.employees.map(e => ({ ...e, dept: d.id, deptName: d.name })));
