@@ -747,7 +747,7 @@ router.post("/textures/generate", (req, res) => {
 });
 
 // 🪑 موديلات المقر المرفوعة من صاحب الشركة (مثل المكتب)
-const HQ_ASSETS = { "desk.glb": "model/gltf-binary" };
+const HQ_ASSETS = { "desk.glb": "model/gltf-binary", "office-desk.glb": "model/gltf-binary" };
 router.get("/asset/:name", (req, res) => {
   const n = String(req.params.name || ""); if (!HQ_ASSETS[n]) return res.status(404).end();
   res.set("Cache-Control", "private, max-age=604800").type(HQ_ASSETS[n]).sendFile(pathx.resolve("public/hq-assets", n));

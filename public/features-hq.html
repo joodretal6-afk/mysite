@@ -865,6 +865,40 @@ function buildWorld() {
     deskTpl = new THREE.Group(); deskTpl.add(src); deskSize = { depth: sz.x * k, width: sz.z * k };
     src.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   }
+
+  // 🖥️ محطة العمل الكاملة اللي رفعها المدير (مكتب + كرسي جلد + شاشة + هاتف + أدراج): كل الموظفين قاعدين عليها
+  // الملف الأصلي بالإنش (سطح المكتب على 30.3) ⇒ 2.54سم للوحدة. الموظف بيقعد على كرسي الموديل نفسه.
+  let stationTpl = null;
+  const ST = { k: 0.0254, chair: [4.75, -10.7], desk: [-1.1, 28.2], deskHalf: [44, 18], chairHalf: [16.2, 16.4], screen: { c: [33.25, 41.5, 30.0], w: 0.55, h: 0.30 } };
+  if (window.__stationGLB) {
+    const STMAT = {
+      "Material__25": M.leather, "wire_127127127-2": M.walnut, "wire_127127127": M.steel,
+      "01___Default": new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.25, metalness: 0.4 }),
+      "01___Default-2": new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.4, metalness: 0.6 }),
+      "Material__2": new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.6 }), "Material__2-2": new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.5 }),
+      "wire_000000000": new THREE.MeshStandardMaterial({ color: 0x2b2b2e, roughness: 0.7 }), "Material__3": M.steel,
+      "Material__0": new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.35 }),
+      "Material__1": new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.4 }), "Material__1-2": new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.4 })
+    };
+    const src = window.__stationGLB.clone(true);
+    src.traverse(o => { if (o.isMesh) { o.material = STMAT[o.material.name] || M.black; o.castShadow = true; o.receiveShadow = true; } });
+    src.scale.setScalar(ST.k);
+    src.position.set(-ST.chair[0] * ST.k, 0, -ST.chair[1] * ST.k);   // الأصل = مكان الكرسي
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(ST.screen.w, ST.screen.h), M.screenOn);
+    scr.position.set((ST.screen.c[0] - ST.chair[0]) * ST.k, ST.screen.c[1] * ST.k, (ST.screen.c[2] - ST.chair[1]) * ST.k - 0.004); scr.rotation.y = Math.PI;
+    stationTpl = new THREE.Group(); stationTpl.add(src, scr);
+  }
+  const rotXZ = (dx, dz, th) => [dx * Math.cos(th) + dz * Math.sin(th), -dx * Math.sin(th) + dz * Math.cos(th)];
+  // بيرجّع مكان نص المكتب (لنقطة التفاعل مع الكمبيوتر)، أو null لو الموديل مش محمّل
+  function officeStation(x, z, rot) {
+    if (!stationTpl) return null;
+    const g = stationTpl.clone(true); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+    const [ddx, ddz] = rotXZ((ST.desk[0] - ST.chair[0]) * ST.k, (ST.desk[1] - ST.chair[1]) * ST.k, rot);
+    const dhx = ST.deskHalf[0] * ST.k, dhz = ST.deskHalf[1] * ST.k, swap = Math.abs(Math.sin(rot)) > 0.5;
+    colliders.push({ minX: x + ddx - (swap ? dhz : dhx), maxX: x + ddx + (swap ? dhz : dhx), minZ: z + ddz - (swap ? dhx : dhz), maxZ: z + ddz + (swap ? dhx : dhz) });
+    return new THREE.Vector3(x + ddx, 1, z + ddz);
+  }
+
   // facing: اتجاه الموظف من المكتب (+1/−1 على محور z): الجهة المفتوحة بالجوارير بتكون لجهته
   const empDesk = (x, z, facing) => {
     if (!deskTpl) return desk(x, z);
@@ -992,7 +1026,7 @@ function buildWorld() {
       interact.push({ kind: "seat", pos: new THREE.Vector3(cx, 1, chairZ), radius: 1.6, label: "اجلس على مكتبك", action: () => sit(cx, chairZ, dz) });
       interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, dz), radius: 2.0, label: "شاشات المدير: لوحة القيادة", action: () => openPC({ name: "المدير", role: "الرئيس التنفيذي", pages: [{ path: "/admin", title: "لوحة القيادة" }, { path: "/admin/empire", title: "مركز القيادة" }, { path: "/admin/f/empireai", title: "الذكاء الاستراتيجي" }, { path: "/admin/f/reports", title: "التقارير" }] }) });
       sofa(r.x1 - 1.2, cx * 0 + (r.z0 + r.z1) / 2, Math.PI / 2 * -1, 2.4); shelfUnit(r.x1 - 0.35, side > 0 ? r.z1 - 2 : r.z0 + 2, -Math.PI / 2); plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6, 1.3);
-      emps.forEach((e, i) => { const ex = r.x0 + 2 + i * 2.4, ez = side > 0 ? r.z1 - 3 : r.z0 + 3; empDesk(ex, ez, -towardDoor); monitor(ex, 0.76, ez + towardDoor * 0.12, empRot + Math.PI); chair(ex, ez - towardDoor * 0.75, empRot); placeEmp(e, { x: ex, z: ez - towardDoor * 0.75, rot: empRot, seated: true }); workstation(e, new THREE.Vector3(ex, 1, ez)); });
+      emps.forEach((e, i) => { const ex = r.x0 + 2.2 + i * 2.9, ez = side > 0 ? r.z1 - 3 : r.z0 + 3; const cz = ez - towardDoor * 0.75; const st = officeStation(ex, cz, empRot); if (!st) { empDesk(ex, ez, -towardDoor); monitor(ex, 0.76, ez + towardDoor * 0.12, empRot + Math.PI); chair(ex, cz, empRot); } placeEmp(e, { x: ex, z: cz, rot: empRot, seated: true }); workstation(e, st || new THREE.Vector3(ex, 1, ez)); });
       continue;
     }
     if (d.id === "meeting") {
@@ -1033,7 +1067,7 @@ function buildWorld() {
         const grp = new THREE.Group(); grp.userData.dynamic = true; scene.add(grp);
         screens.push({ t: { userData: { ctx: null, canvas: { width: 1, height: 1 } } }, draw: async () => { const dd = await dept("shipping"); grp.clear(); dd.toShip.slice(0, 24).forEach((o, i) => { const b = box(0.45, 0.32, 0.35, M.box, 0, 0, 0, { parent: grp }); b.position.set(r.x0 + 1.5 + (i % 6) * 0.5, 0.16 + Math.floor(i / 12) * 0.33, pz + Math.floor((i % 12) / 6) * 0.45 * towardDoor); }); } });
       }
-      emps.forEach((e, i) => { const ex = r.x1 - 2.2, ez = (side > 0 ? r.z0 + 3 : r.z1 - 3) + i * 3 * -towardDoor; desk(ex, ez, 0.7, 1.4, M.oak); monitor(ex - 0.12, 0.76, ez, Math.PI / 2); placeEmp(e, { x: ex + 0.85, z: ez, rot: -Math.PI / 2 }); workstation(e, new THREE.Vector3(ex, 1, ez)); });
+      emps.forEach((e, i) => { const ex = r.x1 - 2.2, ez = (side > 0 ? r.z0 + 3.2 : r.z1 - 3.2) + i * 3 * -towardDoor; const cx2 = ex + 0.95; const st = officeStation(cx2, ez, -Math.PI / 2); if (st) { placeEmp(e, { x: cx2, z: ez, rot: -Math.PI / 2, seated: true }); workstation(e, st); } else { desk(ex, ez, 0.7, 1.4, M.oak); monitor(ex - 0.12, 0.76, ez, Math.PI / 2); placeEmp(e, { x: ex + 0.85, z: ez, rot: -Math.PI / 2 }); workstation(e, new THREE.Vector3(ex, 1, ez)); } });
       continue;
     }
     // ── مكتب قياسي: صف مكاتب للموظفين بيواجهوا الباب + أثاث ──
@@ -1041,10 +1075,10 @@ function buildWorld() {
     emps.forEach((e, i) => {
       const ex = r.x0 + (i + 1) * (w / (n + 1));
       const deskZ = ez + towardDoor * 0.9;
-      empDesk(ex, deskZ, -towardDoor); monitor(ex - 0.3, 0.76, deskZ + towardDoor * 0.12, empRot + Math.PI); monitor(ex + 0.3, 0.76, deskZ + towardDoor * 0.12, empRot + Math.PI);
-      chair(ex, ez, empRot);
+      const st = officeStation(ex, ez, empRot);
+      if (!st) { empDesk(ex, deskZ, -towardDoor); monitor(ex - 0.3, 0.76, deskZ + towardDoor * 0.12, empRot + Math.PI); monitor(ex + 0.3, 0.76, deskZ + towardDoor * 0.12, empRot + Math.PI); chair(ex, ez, empRot); }
       placeEmp(e, { x: ex, z: ez, rot: empRot, seated: true });
-      workstation(e, new THREE.Vector3(ex, 1, deskZ));
+      workstation(e, st || new THREE.Vector3(ex, 1, deskZ));
     });
     plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6); plant(r.x1 - 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6);
     shelfUnit(r.x1 - 0.35, (r.z0 + r.z1) / 2 + towardDoor * -2, -Math.PI / 2);
@@ -1136,7 +1170,7 @@ function buildWorld() {
     root.traverse(o => { if (o.morphTargetDictionary && o.morphTargetInfluences) morphs.push(o); if (o.isBone && o.name === "Head") head = o; if (o.isBone && o.name === "Neck") neck = o; });
     // إخفاء الشخصية القديمة (المبنية بالأشكال) والإبقاء على اسم الموظف
     p.g.children.forEach(c => { if (c !== p.tag) c.visible = false; });
-    p.g.add(root);
+    p.g.add(root); if (p.seated) root.position.z = 0.6;
     if (p.tag) p.tag.position.y = p.seated ? 1.55 : 2.05;
     p.av = { root, mixer, act, base, cur: base, morphs, head, neck, blinkT: 2 + Math.random() * 3, blink: 0, mouth: 0, lookY: 0 };
   }
@@ -1166,7 +1200,10 @@ function buildWorld() {
     for (const v of vis) setMorph(av, v, v === vis[vi] ? av.mouth : av.mouth * 0.2);
     setMorph(av, "jawOpen", av.mouth * 0.35); setMorph(av, "mouthSmile", near ? 0.25 : 0.1);
     const standTalk = p.seated && (talking || p.inConversation) && !p.inMeeting;
-    avatarPlay(av, p.seated && !standTalk ? "sit" : talking ? "talk" : "idle");
+    const seatedNow = p.seated && !standTalk;
+    avatarPlay(av, seatedNow ? "sit" : talking ? "talk" : "idle");
+    // حركة القعدة بتحط الورك ~55سم ورا أصل الشخصية ⇒ منقدّمها عشان تقعد على الكرسي نفسه (مقاسة على محطة العمل)
+    const tz = seatedNow ? 0.6 : p.seated ? 0.2 : 0; av.root.position.z += (tz - av.root.position.z) * Math.min(1, dt * 6);
     // الالتفات للمدير (بعد الحركة)
     if (av.head && near) {
       const wp = av.head.getWorldPosition(tmp2), cp = controls.getObject().position;
@@ -1387,6 +1424,7 @@ function buildWorld() {
   if (!webglOK()) return fallback();
   window.__hqUI = { startVoice: (id) => startVoice(EMPLOYEES.find(e => e.id === id)), stopVoice, voiceState: () => voice.emp && voice.emp.id, roomRound, roomPeople, setRoomVoice: (v) => roomVoice.on = v, openMeetingSetup, startMeeting, meetingSay, closeMeeting, openChat: (id) => openChat(EMPLOYEES.find(e => e.id === id)), openPC: (id, p) => openPC(EMPLOYEES.find(e => e.id === id), p), openDept, openApprovals, ask };
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/desk.glb`); window.__deskGLB = g.scene; } catch (e) { console.warn("desk model:", e && e.message); }
+  try { const g = await new GLTFLoader().loadAsync(`${API}/asset/office-desk.glb`); window.__stationGLB = g.scene; } catch (e) { console.warn("office desk model:", e && e.message); }
   try { world = buildWorld(); window.__hq = world; } catch (e) { console.error(e); window.__hqError = String(e && e.stack || e); return fallback(); }
   $("loading").style.display = "none";
   pollNotifs(); setInterval(pollNotifs, 30000);
