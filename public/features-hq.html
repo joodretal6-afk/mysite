@@ -370,7 +370,7 @@ async function serverSpeak(emp, text) {
   if (serverVoice === false) return false;
   try {
     const r = await fetch(`${API}/tts`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, text }) });
-    if (!r.ok) { if (r.status === 503) serverVoice = false; return false; }
+    if (!r.ok) { if (r.status === 503) serverVoice = false; if (!serverSpeak.warned) { serverSpeak.warned = true; const j = await r.json().catch(() => ({})); toast(`🔇 صوت السيرفر ما اشتغل: ${j.error || r.status}`); } return false; }
     serverVoice = true;
     const url = URL.createObjectURL(await r.blob());
     await new Promise((res) => { player.onended = player.onerror = res; player.src = url; player.play().catch(res); });
