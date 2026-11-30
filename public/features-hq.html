@@ -162,7 +162,9 @@
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "ara3d": "https://cdn.jsdelivr.net/npm/ara3d@0.22.0/dist/index.js"
 } }
 </script>
 <script type="module">
@@ -170,6 +172,7 @@ import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const API = "/admin/f-api/hq";
 const $ = (id) => document.getElementById(id);
@@ -360,12 +363,15 @@ async function openSettings() {
     <p style="color:var(--mute);font-size:12.5px">«تلقائي» بيخفّض الدقة لحاله عشان يثبّت الحركة. ما في متصفح بيرسم أسرع من معدل الشاشة (120 بده شاشة 120Hz).</p>
     <h3>جودة الرسوم</h3><div class="chips">${opt("q", "low", st.quality, "منخفضة")}${opt("q", "medium", st.quality, "متوسطة")}${opt("q", "high", st.quality, "عالية")}${opt("q", "ultra", st.quality, "فائقة")}</div>
     <p style="color:var(--mute);font-size:12.5px">منخفضة: أسرع شي بدون ظلال · عالية: ظلال ناعمة · فائقة: أعلى دقة وظلال مفصّلة وتفاصيل خامات كاملة (بدها كرت شاشة قوي).</p>
+    <h3>🧑‍💼 الشخصيات</h3><div class="chips">${opt("real", 1, st.realistic ? 1 : 0, "بشر واقعيين")}${opt("real", 0, st.realistic ? 1 : 0, "شكل مبسّط (أخف)")}</div>
+    <p style="color:var(--mute);font-size:12.5px">الشخصيات الواقعية بتنبنى أول مرة بالتدريج (الأقرب أول) وبتنحفظ بالمتصفح، فالمرات الجاية بتفتح فوراً. ${world && world.avatarStatus() ? "الجاهز: " + world.avatarStatus() : ""}</p>
     <h3>🎨 الخامات بالذكاء الاصطناعي</h3>
     <p style="color:var(--mute);font-size:12.5px">ChatGPT (gpt-image-1، بنفس مفتاح الموقع) بيولّد خامات حقيقية: خشب، رخام، جلد الكراسي، قماش، إسمنت، كراتين… كل خامة بتتولّد مرة وحدة وبتنحفظ. التوليد بيكلّف من رصيد مفتاحك (تقريباً سنتات قليلة لكل خامة) وبياخذ دقيقة لعدة دقائق.</p>
     <div id="texList" class="empty">جارِ التحميل…</div>
     <div class="chips" style="margin-top:10px"><button class="btn sm" id="texGen">ولّد الخامات الناقصة</button><button class="btn ghost sm" id="texRegen">أعد توليد الكل</button></div>`;
   $("pBody").querySelectorAll("[data-fps]").forEach(b => b.onclick = () => { world.applyFps(Number(b.dataset.fps)); openSettings(); });
   $("pBody").querySelectorAll("[data-q]").forEach(b => b.onclick = () => { world.applyQuality(b.dataset.q); openSettings(); });
+  $("pBody").querySelectorAll("[data-real]").forEach(b => b.onclick = () => { if ((b.dataset.real === "1") !== !!st.realistic) world.setRealistic(b.dataset.real === "1"); });
   $("texGen").onclick = () => startTex(false); $("texRegen").onclick = () => { if (confirm("إعادة توليد كل الخامات بتكلّف من رصيد المفتاح. متأكد؟")) startTex(true); };
   $("panel").classList.add("open"); refreshTex();
 }
@@ -668,7 +674,7 @@ $("roomMic").onclick = toggleRoomVoice;
 const voice = { emp: null, token: 0 };
 async function startVoice(emp) {
   if (!emp) return;
-  stopVoice(); const tok = ++voice.token; voice.emp = emp;
+  stopVoice(); const tok = ++voice.token; voice.emp = emp; if (world) world.conversing(emp.id);
   const H = (panel.histories[emp.id] ||= []);
   const lines = []; const say = (name, text) => { lines.push({ name, text }); subs(lines); };
   if (world) world.speaking(emp.id);
@@ -700,7 +706,7 @@ async function startVoice(emp) {
   if (voice.token === tok) stopVoice();
 }
 function stopVoice() {
-  if (!voice.emp) return; voice.emp = null; voice.token++; stopSpeaking();
+  if (!voice.emp) return; voice.emp = null; voice.token++; stopSpeaking(); if (world) world.conversing(null);
   if (world) world.speaking(null); setTimeout(() => { if (!voice.emp && !roomVoice.on) subs(null); }, 2500);
   $("roomMic").classList.remove("listening"); $("roomMic").textContent = "🎙️ احكي مع الغرفة (V)";
 }
@@ -849,6 +855,22 @@ function buildWorld() {
   // ── أثاث ──
   const chair = (x, z, rot = 0, mat = M.leather) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(0.5, 0.08, 0.5, mat, 0, 0.48, 0, { parent: g }); box(0.5, 0.6, 0.07, mat, 0, 0.82, -0.23, { parent: g }); box(0.05, 0.42, 0.05, M.steel, 0, 0.23, 0, { parent: g }); box(0.6, 0.03, 0.06, M.steel, 0, 0.03, 0, { parent: g }); box(0.06, 0.03, 0.6, M.steel, 0, 0.03, 0, { parent: g }); return g; };
   const monitor = (x, y, z, rot = 0, w = 0.62, h = 0.36, mat = M.screenOn) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); box(w + 0.03, h + 0.03, 0.03, M.black, 0, h / 2 + 0.12, 0, { parent: g }); const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); s.position.set(0, h / 2 + 0.12, 0.017); g.add(s); box(0.04, 0.12, 0.04, M.black, 0, 0.06, -0.02, { parent: g }); box(0.2, 0.01, 0.14, M.black, 0, 0.005, -0.02, { parent: g }); return g; };
+  // 🪑 مكتب الموظفين: الموديل اللي رفعه المدير (DESK WITH PC)، والمكتب المرسوم بديل لو ما تحمّل
+  let deskTpl = null, deskSize = null;
+  if (window.__deskGLB) {
+    const src = window.__deskGLB.clone(true), b0 = new THREE.Box3().setFromObject(src), sz = b0.getSize(new THREE.Vector3());
+    const k = 0.75 / sz.y; src.scale.setScalar(k);
+    const b1 = new THREE.Box3().setFromObject(src), c1 = b1.getCenter(new THREE.Vector3());
+    src.position.set(-c1.x, -b1.min.y, -c1.z);
+    deskTpl = new THREE.Group(); deskTpl.add(src); deskSize = { depth: sz.x * k, width: sz.z * k };
+    src.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  }
+  // facing: اتجاه الموظف من المكتب (+1/−1 على محور z): الجهة المفتوحة بالجوارير بتكون لجهته
+  const empDesk = (x, z, facing) => {
+    if (!deskTpl) return desk(x, z);
+    const d = deskTpl.clone(true); d.position.set(x, 0, z); d.rotation.y = facing > 0 ? -Math.PI / 2 : Math.PI / 2; scene.add(d);
+    colliders.push({ minX: x - deskSize.width / 2, maxX: x + deskSize.width / 2, minZ: z - deskSize.depth / 2, maxZ: z + deskSize.depth / 2 });
+  };
   const desk = (x, z, w = 1.6, d = 0.8, mat = M.desk) => { box(w, 0.04, d, mat, x, 0.74, z); box(0.04, 0.72, d - 0.05, M.steel, x - w / 2 + 0.05, 0.36, z); box(0.04, 0.72, d - 0.05, M.steel, x + w / 2 - 0.05, 0.36, z); box(0.36, 0.02, 0.12, M.black, x, 0.77, z); colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 }); };
   const plant = (x, z, s = 1) => { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); box(0.4 * s, 0.45 * s, 0.4 * s, M.pot, 0, 0.225 * s, 0, { parent: g }); for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 7, 5), M.plant); l.position.set((Math.random() - .5) * .35 * s, (0.6 + Math.random() * .6) * s, (Math.random() - .5) * .35 * s); l.scale.y = 1.4; l.castShadow = true; g.add(l); } colliders.push({ minX: x - .25, maxX: x + .25, minZ: z - .25, maxZ: z + .25 }); };
   const sofa = (x, z, rot = 0, w = 2.2) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(w, 0.42, 0.85, M.fabric, 0, 0.21, 0, { parent: g }); box(w, 0.5, 0.2, M.fabric, 0, 0.6, -0.33, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, -w / 2, 0.3, 0, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, w / 2, 0.3, 0, { parent: g }); const alongX = Math.abs(Math.sin(rot)) < 0.5; colliders.push(alongX ? { minX: x - w / 2 - .1, maxX: x + w / 2 + .1, minZ: z - .45, maxZ: z + .45 } : { minX: x - .45, maxX: x + .45, minZ: z - w / 2 - .1, maxZ: z + w / 2 + .1 }); };
@@ -898,7 +920,7 @@ function buildWorld() {
   const placeEmp = (emp, opt) => {
     const p = human({ ...opt, emp, female: !!emp.female });
     const it = { kind: "emp", pos: new THREE.Vector3(opt.x, 1.4, opt.z), radius: 2.5, label: `🎙️ احكي مع ${emp.name} بالصوت (${emp.role}) · T للكتابة`, action: () => startVoice(emp), emp };
-    interact.push(it); p.it = it; p.home = { x: opt.x, z: opt.z, rot: opt.rot || 0, seated: !!opt.seated }; empPeople[emp.id] = p;
+    interact.push(it); p.it = it; p.emp = emp; p.home = { x: opt.x, z: opt.z, rot: opt.rot || 0, seated: !!opt.seated }; empPeople[emp.id] = p;
     return p;
   };
   function setSeated(p, on) {
@@ -970,7 +992,7 @@ function buildWorld() {
       interact.push({ kind: "seat", pos: new THREE.Vector3(cx, 1, chairZ), radius: 1.6, label: "اجلس على مكتبك", action: () => sit(cx, chairZ, dz) });
       interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, dz), radius: 2.0, label: "شاشات المدير: لوحة القيادة", action: () => openPC({ name: "المدير", role: "الرئيس التنفيذي", pages: [{ path: "/admin", title: "لوحة القيادة" }, { path: "/admin/empire", title: "مركز القيادة" }, { path: "/admin/f/empireai", title: "الذكاء الاستراتيجي" }, { path: "/admin/f/reports", title: "التقارير" }] }) });
       sofa(r.x1 - 1.2, cx * 0 + (r.z0 + r.z1) / 2, Math.PI / 2 * -1, 2.4); shelfUnit(r.x1 - 0.35, side > 0 ? r.z1 - 2 : r.z0 + 2, -Math.PI / 2); plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6, 1.3);
-      emps.forEach((e, i) => { const ex = r.x0 + 2 + i * 2.4, ez = side > 0 ? r.z1 - 3 : r.z0 + 3; desk(ex, ez, 1.4, 0.7); monitor(ex, 0.76, ez + towardDoor * 0.12, empRot + Math.PI); chair(ex, ez - towardDoor * 0.75, empRot); placeEmp(e, { x: ex, z: ez - towardDoor * 0.75, rot: empRot, seated: true }); workstation(e, new THREE.Vector3(ex, 1, ez)); });
+      emps.forEach((e, i) => { const ex = r.x0 + 2 + i * 2.4, ez = side > 0 ? r.z1 - 3 : r.z0 + 3; empDesk(ex, ez, -towardDoor); monitor(ex, 0.76, ez + towardDoor * 0.12, empRot + Math.PI); chair(ex, ez - towardDoor * 0.75, empRot); placeEmp(e, { x: ex, z: ez - towardDoor * 0.75, rot: empRot, seated: true }); workstation(e, new THREE.Vector3(ex, 1, ez)); });
       continue;
     }
     if (d.id === "meeting") {
@@ -1019,7 +1041,7 @@ function buildWorld() {
     emps.forEach((e, i) => {
       const ex = r.x0 + (i + 1) * (w / (n + 1));
       const deskZ = ez + towardDoor * 0.9;
-      desk(ex, deskZ); monitor(ex - 0.3, 0.76, deskZ + towardDoor * 0.15, empRot + Math.PI); monitor(ex + 0.3, 0.76, deskZ + towardDoor * 0.15, empRot + Math.PI);
+      empDesk(ex, deskZ, -towardDoor); monitor(ex - 0.3, 0.76, deskZ + towardDoor * 0.12, empRot + Math.PI); monitor(ex + 0.3, 0.76, deskZ + towardDoor * 0.12, empRot + Math.PI);
       chair(ex, ez, empRot);
       placeEmp(e, { x: ex, z: ez, rot: empRot, seated: true });
       workstation(e, new THREE.Vector3(ex, 1, deskZ));
@@ -1058,6 +1080,118 @@ function buildWorld() {
   }
   renderer.shadowMap.needsUpdate = true;
 
+
+
+  // ═════════ 🧑‍💼 شخصيات بشرية واقعية (ara3d: أجسام MakeHuman CC0 + حركات موشن كابتشر CMU) ═════════
+  // كل موظف إله شكل ثابت (ملامح، لحية، شعر، لبس) مبني من اسمه. أول زيارة بتنبنى الشخصيات
+  // بالتدريج (الأقرب أول) وبتنحفظ بالمتصفح، والزيارات الجاية بتفتح فوراً من التخزين.
+  const AVATAR_VER = "ara-0.22.0-v1";
+  let REALISTIC = true; try { REALISTIC = localStorage.getItem("hq-realistic") !== "0"; } catch {}
+  const hashN = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const pick = (arr, h, salt = 0) => arr[(h >>> salt) % arr.length];
+  function avatarSpec(emp) {
+    const h = hashN(emp.id), dept = emp.dept;
+    let preset = emp.female ? (dept === "executive" ? "The Female Executive" : "Businesswoman") : "The Corporate High-Flier";
+    if (emp.id === "hala") preset = "The Lab Scientist";
+    if (!emp.female && (dept === "warehouse" || dept === "shipping")) preset = "The Road Worker";
+    const params = {
+      carry: "none", hat: "none", weapon: "none",
+      caucasian: 0.6 + (h % 15) / 100, asian: 0.12 + ((h >> 4) % 10) / 100,
+      age: 0.38 + ((h >> 8) % 20) / 100,
+      hairColor: pick(["#1a120d", "#24170f", "#2e1d12", "#140e0a"], h, 3),
+      beardColor: "#1a120d",
+      height: emp.female ? 0.42 + ((h >> 6) % 8) / 100 : 0.46 + ((h >> 6) % 8) / 100
+    };
+    params.african = Math.max(0, 1 - params.caucasian - params.asian);
+    if (preset !== "The Road Worker" && preset !== "The Lab Scientist") params.accessories = [];
+    if (!emp.female) params.facialHair = pick(["full_beard", "short_beard", "stubble", "mustache_stubble", "goatee", "none"], h, 5);
+    const colors = preset === "The Corporate High-Flier" ? { jacket: pick(["#22262e", "#2b3442", "#3a3f48", "#1f2a3a", "#46403a"], h, 2), bottom: pick(["#22262e", "#2b3442", "#3a3f48"], h, 7) }
+                 : preset === "Businesswoman" || preset === "The Female Executive" ? { outfit: pick(["#2b3442", "#5a3b47", "#e9e1d4", "#37474f", "#3f3a52"], h, 2) } : undefined;
+    return { input: { preset, params }, colors };
+  }
+  // تخزين المتصفح (IndexedDB) للشخصيات المبنية
+  const idb = (() => { let p; return () => p || (p = new Promise((res, rej) => { const r = indexedDB.open("hq-avatars", 1); r.onupgradeneeded = () => r.result.createObjectStore("glb"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); })();
+  const idbGet = async (k) => { try { const d = await idb(); return await new Promise(res => { const q = d.transaction("glb").objectStore("glb").get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } };
+  const idbPut = async (k, v) => { try { const d = await idb(); d.transaction("glb", "readwrite").objectStore("glb").put(v, k); } catch {} };
+  let ara = null;
+  const gltf = new GLTFLoader();
+  async function buildAvatar(emp) {
+    const spec = avatarSpec(emp), key = AVATAR_VER + ":" + JSON.stringify(spec);
+    const t0 = performance.now(); let bytes = await idbGet(key); const hit = !!bytes;
+    if (!bytes) {
+      ara = ara || await import("ara3d");
+      const c = await ara.createCharacter(spec.input, { animations: ["idle", "talk_gestures", "sit_idle", "wave"], detail: QUALITY === "ultra" ? "medium" : "low", colors: spec.colors });
+      bytes = c.glb; idbPut(key, bytes); c.dispose();
+    }
+    const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const g = await gltf.parseAsync(buf, ""); avatarTimes.push({ id: emp.id, hit, ms: Math.round(performance.now() - t0) }); return g;
+  }
+  function attachAvatar(p, g) {
+    const root = g.scene; root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = renderer.shadowMap.enabled; o.frustumCulled = false; } });
+    const mixer = new THREE.AnimationMixer(root);
+    const clip = (re) => g.animations.find(a => re.test(a.name));
+    const act = { idle: clip(/^Idle$/i), talk: clip(/Talk/i), sit: clip(/Sit idle/i), wave: clip(/Wave/i) };
+    const base = mixer.clipAction(p.seated ? act.sit : act.idle); base.play();
+    const morphs = []; let head = null, neck = null;
+    root.traverse(o => { if (o.morphTargetDictionary && o.morphTargetInfluences) morphs.push(o); if (o.isBone && o.name === "Head") head = o; if (o.isBone && o.name === "Neck") neck = o; });
+    // إخفاء الشخصية القديمة (المبنية بالأشكال) والإبقاء على اسم الموظف
+    p.g.children.forEach(c => { if (c !== p.tag) c.visible = false; });
+    p.g.add(root);
+    if (p.tag) p.tag.position.y = p.seated ? 1.55 : 2.05;
+    p.av = { root, mixer, act, base, cur: base, morphs, head, neck, blinkT: 2 + Math.random() * 3, blink: 0, mouth: 0, lookY: 0 };
+  }
+  function setMorph(av, name, v) { for (const m of av.morphs) { const i = m.morphTargetDictionary[name]; if (i != null) m.morphTargetInfluences[i] = v; } }
+  function avatarPlay(av, clipName) {
+    const c = av.act[clipName]; if (!c) return; const a = av.mixer.clipAction(c);
+    if (av.cur === a) return; a.reset().play(); av.cur.crossFadeTo(a, 0.4, false); av.cur = a;
+  }
+  // تحليل صوت الموظف لحركة الفم (من نفس مشغّل الصوت)
+  let mouthAn = null, mouthBuf = null;
+  function mouthLevel() {
+    if (!mouthAn) { try { const ac = new (window.AudioContext || window.webkitAudioContext)(); const src = ac.createMediaElementSource(player); mouthAn = ac.createAnalyser(); mouthAn.fftSize = 512; src.connect(mouthAn); mouthAn.connect(ac.destination); mouthBuf = new Float32Array(mouthAn.fftSize); document.addEventListener("click", () => ac.resume(), { once: true }); ac.resume(); } catch { mouthAn = false; } }
+    if (!mouthAn || player.paused) return 0;
+    mouthAn.getFloatTimeDomainData(mouthBuf); let sum = 0; for (const v of mouthBuf) sum += v * v; return Math.min(1, Math.sqrt(sum / mouthBuf.length) * 9);
+  }
+  function updateAvatar(p, dt, near) {
+    const av = p.av; if (!av) return;
+    av.mixer.update(dt);
+    // رمش طبيعي
+    av.blinkT -= dt; if (av.blinkT <= 0) { av.blink = 0.15; av.blinkT = 2 + Math.random() * 4; }
+    const b = av.blink > 0 ? Math.sin((1 - av.blink / 0.15) * Math.PI) : 0; av.blink = Math.max(0, av.blink - dt);
+    setMorph(av, "eyeBlinkLeft", b); setMorph(av, "eyeBlinkRight", b);
+    // الكلام: الفم مع الصوت + حركة إيدين للواقفين
+    const talking = !!p.speakingNow;
+    const target = talking ? mouthLevel() : 0; av.mouth += (target - av.mouth) * Math.min(1, dt * 18);
+    const vis = ["viseme_aa", "viseme_O", "viseme_E", "viseme_U"]; const vi = Math.floor(performance.now() / 120) % vis.length;
+    for (const v of vis) setMorph(av, v, v === vis[vi] ? av.mouth : av.mouth * 0.2);
+    setMorph(av, "jawOpen", av.mouth * 0.35); setMorph(av, "mouthSmile", near ? 0.25 : 0.1);
+    const standTalk = p.seated && (talking || p.inConversation) && !p.inMeeting;
+    avatarPlay(av, p.seated && !standTalk ? "sit" : talking ? "talk" : "idle");
+    // الالتفات للمدير (بعد الحركة)
+    if (av.head && near) {
+      const wp = av.head.getWorldPosition(tmp2), cp = controls.getObject().position;
+      let a = Math.atan2(cp.x - wp.x, cp.z - wp.z) - p.g.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); a = Math.max(-0.9, Math.min(0.9, a));
+      av.lookY += (a - av.lookY) * Math.min(1, dt * 4);
+    } else av.lookY *= 0.95;
+    if (av.head) av.head.rotation.y += av.lookY * 0.6; if (av.neck) av.neck.rotation.y += av.lookY * 0.4;
+  }
+  const tmp2 = new THREE.Vector3();
+  async function loadAvatars() {
+    if (!REALISTIC) return;
+    const queue = Object.values(empPeople);
+    const pos = () => controls.getObject().position;
+    let built = 0, failed = 0;
+    while (queue.length) {
+      queue.sort((a, b) => Math.hypot(a.g.position.x - pos().x, a.g.position.z - pos().z) - Math.hypot(b.g.position.x - pos().x, b.g.position.z - pos().z));
+      const p = queue.shift();
+      try { const g = await buildAvatar(p.emp); if (!p.av) attachAvatar(p, g); built++; if (built === 1) renderer.shadowMap.needsUpdate = true; }
+      catch (e) { failed++; console.warn("avatar:", p.emp && p.emp.id, e && e.message); if (failed >= 3 && !built) { toast("تعذّر تحميل الشخصيات الواقعية — بقينا على الشكل البسيط"); return; } }
+      avatarStatus = `${built}/${Object.keys(empPeople).length}`;
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
+  let avatarStatus = ""; const avatarTimes = [];
+  setTimeout(() => loadAvatars(), 1500);
 
   // ═════════ 🎨 خامات الذكاء الاصطناعي (لو متولّدة) ═════════
   const TEX_MAP = { floor_wood: ["oak", 6], carpet: ["carpet", 8], carpet_warm: ["carpet2", 8], marble: ["marble", 6], concrete: ["concrete", 6], wall: ["wall", 3], wall_dark: ["wallDark", 3], ceiling: ["ceiling", 20], desk: ["desk", 1], walnut: ["walnut", 1], leather: ["leather", 1], fabric: ["fabric", 1], steel: ["steel", 1], cardboard: ["box", 1], rack: ["rack", 1] };
@@ -1182,7 +1316,7 @@ function buildWorld() {
         else if (curFps >= (measuredRefresh ? refresh : 60) - 2 && dpr < MAX_DPR) { dpr = Math.min(MAX_DPR, dpr * 1.08); renderer.setPixelRatio(dpr); }
       }
       const tgt = FPS_CAP > 0 ? FPS_CAP : FPS_CAP < 0 ? "بلا حد" : (measuredRefresh ? refresh : 60);
-      fpsEl.textContent = `${Math.round(curFps)} FPS · هدف ${tgt} · جودة ${QNAME[QUALITY]} · دقة ${Math.round(dpr * 100)}%`;
+      fpsEl.textContent = `${Math.round(curFps)} FPS · هدف ${tgt} · جودة ${QNAME[QUALITY]} · دقة ${Math.round(dpr * 100)}%${avatarStatus && !avatarStatus.startsWith(String(Object.keys(empPeople).length) + "/") ? ` · شخصيات ${avatarStatus}` : ""}`;
     }
     const dt = Math.min(clock.getDelta(), 0.05);
     const obj = controls.getObject();
@@ -1204,7 +1338,8 @@ function buildWorld() {
     }
     const pp = obj.position;
     for (const p of people) {
-      const far = Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z) > 28; p.g.visible = !far; if (far && !p.walk) continue;
+      const dist0 = Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z), far = dist0 > 28; p.g.visible = !far; if (far && !p.walk) continue;
+      if (p.av) { updateAvatar(p, dt, dist0 < 6); if (p.tag) { p.tag.visible = dist0 < 10; if (p.tag.visible) p.tag.lookAt(pp.x, p.tag.getWorldPosition(tmp).y, pp.z); } continue; }
       p.phase += dt; p.torso.scale.y = 1 + Math.sin(p.phase * 1.6) * 0.008;
       if (p.typing) p.arms.forEach((a, i) => { a.el.rotation.x = -0.9 + Math.sin(p.phase * 11 + i * 2) * 0.06; });
       if (p.walk) { const w = p.walk; p.g.position.x += w.dir * w.speed * dt; if (p.g.position.x > w.to || p.g.position.x < w.from) w.dir *= -1; p.g.rotation.y = w.dir > 0 ? Math.PI / 2 : -Math.PI / 2; const s = Math.sin(p.phase * 6.5); p.legL.rotation.x = s * 0.45; p.legR.rotation.x = -s * 0.45; p.arms[0].sh.rotation.x = -s * 0.35; p.arms[1].sh.rotation.x = s * 0.35; p.hips.position.y = 0.95 + Math.abs(Math.cos(p.phase * 6.5)) * 0.03; }
@@ -1234,11 +1369,12 @@ function buildWorld() {
       if (meetSpot) { controls.getObject().position.set(meetSpot[0], EYE, meetSpot[1]); camera.rotation.set(0, meetSpot[2], 0); }
     },
     release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
-    goTo(id) { const p = empPeople[id]; if (!p) return; const o = controls.getObject().position; o.set(p.g.position.x + Math.sin(p.g.rotation.y) * 1.6, EYE, p.g.position.z + Math.cos(p.g.rotation.y) * 1.6); },
-    settings: () => ({ quality: QUALITY, fps: FPS_CAP }), applyQuality, applyFps, reloadTextures: loadAITextures,
+    goTo(id) { const p = empPeople[id]; if (!p) return; const o = controls.getObject().position; o.set(p.g.position.x + Math.sin(p.g.rotation.y) * 2.3, EYE, p.g.position.z + Math.cos(p.g.rotation.y) * 2.3); camera.lookAt(p.g.position.x, 1.45, p.g.position.z); },
+    settings: () => ({ quality: QUALITY, fps: FPS_CAP, realistic: REALISTIC }), avatarStatus: () => avatarStatus, avatarTimes: () => avatarTimes, setRealistic: (v) => { try { localStorage.setItem("hq-realistic", v ? "1" : "0"); } catch {} location.reload(); }, applyQuality, applyFps, reloadTextures: loadAITextures,
     focusEmp() { return focus && focus.emp; },
     distTo(id) { const p = empPeople[id]; if (!p) return 0; const o = controls.getObject().position; return Math.hypot(o.x - p.g.position.x, o.z - p.g.position.z); },
     currentRoom() { const o = controls.getObject().position; return roomAt(o.x, o.z).id; },
+    conversing(id) { for (const [k, p] of Object.entries(empPeople)) p.inConversation = k === id; },
     speaking(id) { for (const [k, p] of Object.entries(empPeople)) p.speakingNow = k === id; },
     teleport(id) { const s = spots[id]; if (s) { controls.getObject().position.set(s[0], EYE, s[1]); camera.rotation.set(0, s[2], 0); } },
     renderer, scene, camera, controls, rooms: ROOMS.map(r => r.id), focus: () => focus && focus.label,
@@ -1250,6 +1386,7 @@ function buildWorld() {
   try { REG = await getJSON(`${API}/registry`); EMPLOYEES = REG.departments.flatMap(d => d.employees); } catch {}
   if (!webglOK()) return fallback();
   window.__hqUI = { startVoice: (id) => startVoice(EMPLOYEES.find(e => e.id === id)), stopVoice, voiceState: () => voice.emp && voice.emp.id, roomRound, roomPeople, setRoomVoice: (v) => roomVoice.on = v, openMeetingSetup, startMeeting, meetingSay, closeMeeting, openChat: (id) => openChat(EMPLOYEES.find(e => e.id === id)), openPC: (id, p) => openPC(EMPLOYEES.find(e => e.id === id), p), openDept, openApprovals, ask };
+  try { const g = await new GLTFLoader().loadAsync(`${API}/asset/desk.glb`); window.__deskGLB = g.scene; } catch (e) { console.warn("desk model:", e && e.message); }
   try { world = buildWorld(); window.__hq = world; } catch (e) { console.error(e); window.__hqError = String(e && e.stack || e); return fallback(); }
   $("loading").style.display = "none";
   pollNotifs(); setInterval(pollNotifs, 30000);
