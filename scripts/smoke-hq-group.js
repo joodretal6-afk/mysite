@@ -73,6 +73,23 @@ ok(/ممنوع اختراعه/.test(pr2[0]), "حتى بالصوت: أرقام ا
 await hq.employeeAnswer("khaled", "كم عنا؟", [], "text");
 ok(!/وجهاً لوجه/.test(pr2[1]) && /3-8 أسطر/.test(pr2[1]), "الكتابة بتضل بأسلوب الكتابة");
 
+// 5) خامات الذكاء الاصطناعي
+process.env.OPENAI_API_KEY = "test-key";
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const imgCalls = [];
+globalThis.fetch = async (url, opt) => { imgCalls.push({ url: String(url), body: JSON.parse(opt.body) }); return { ok: true, status: 200, json: async () => ({ data: [{ b64_json: png.toString("base64") }] }) }; };
+ok(hq.texturesList().every(t => !t.ready), "بالبداية ولا خامة متولّدة");
+ok(Object.keys(hq.TEXTURES).length >= 12 && hq.TEXTURES.leather && hq.TEXTURES.floor_wood, `في ${Object.keys(hq.TEXTURES).length} خامة معرّفة (منها جلد الكراسي وأرضية الخشب)`);
+const gr = await hq.generateTexture("leather");
+ok(gr.model === "gpt-image-1" && imgCalls[0].url.endsWith("/images/generations"), "توليد خامة الجلد بـ gpt-image-1 عبر نفس مفتاح الموقع");
+ok(/Seamless tileable/.test(imgCalls[0].body.prompt) && /leather/.test(imgCalls[0].body.prompt), "البرومبت بيطلب خامة متكررة بدون حواف (seamless) للجلد");
+const li = hq.texturesList().find(t => t.key === "leather");
+ok(li.ready && /\/texture\/leather\.png\?v=/.test(li.url), "الخامة انحفظت على القرص وصار إلها رابط");
+delete process.env.OPENAI_API_KEY;
+let e503 = null; try { await hq.generateTexture("marble"); } catch (e) { e503 = e.message; }
+ok(e503 && /مش مربوط/.test(e503), "بدون مفتاح ⇒ رسالة واضحة، وما بينحفظ إشي");
+fs.rmSync("./data/hq-textures", { recursive: true, force: true });
+
 wipe();
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`);
 process.exit(fail ? 1 : 0);
