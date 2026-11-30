@@ -747,7 +747,10 @@ router.post("/textures/generate", (req, res) => {
 });
 
 // 🪑 موديلات المقر المرفوعة من صاحب الشركة (مثل المكتب)
-const HQ_ASSETS = { "desk.glb": "model/gltf-binary", "office-desk.glb": "model/gltf-binary", "decor-corridor.glb": "model/gltf-binary", "decor-living.glb": "model/gltf-binary", "decor-props.glb": "model/gltf-binary" };
+const HQ_ASSETS = { "desk.glb": "model/gltf-binary", "office-desk.glb": "model/gltf-binary", "decor-corridor.glb": "model/gltf-binary", "decor-living.glb": "model/gltf-binary", "decor-props.glb": "model/gltf-binary",
+  "pbr-wood-diff.jpg": "image/jpeg", "pbr-wood-nor.jpg": "image/jpeg", "pbr-wood-rough.jpg": "image/jpeg",
+  "pbr-tiles-diff.jpg": "image/jpeg", "pbr-tiles-nor.jpg": "image/jpeg", "pbr-tiles-rough.jpg": "image/jpeg",
+  "sky-sunset.hdr": "application/octet-stream" };
 router.get("/asset/:name", (req, res) => {
   const n = String(req.params.name || ""); if (!HQ_ASSETS[n]) return res.status(404).end();
   res.set("Cache-Control", "private, max-age=604800").type(HQ_ASSETS[n]).sendFile(pathx.resolve("public/hq-assets", n));
