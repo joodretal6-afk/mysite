@@ -111,7 +111,7 @@
 <div id="prompt" class="hud"></div>
 <div id="roomLabel" class="hud">—</div>
 <div id="topbar">
-  <button id="qBtn" title="جودة الرسوم">⚡ الجودة</button>
+  <button id="qBtn" title="الإعدادات (G)">⚙️ الإعدادات</button>
   <button id="mapBtn" title="انتقال سريع">🗺️ انتقال سريع</button>
   <a href="/admin">النظام التقليدي ↗</a>
 </div>
@@ -348,8 +348,48 @@ async function ask(q) {
   panel.busy = false; renderChat();
 }
 $("chatSend").onclick = () => ask($("chatInput").value);
-try { const q = localStorage.getItem("hq-quality"); $("qBtn").textContent = q === "low" ? "⚡ جودة خفيفة" : q === "high" ? "✨ جودة عالية" : "⚡ الجودة: تلقائي"; } catch {}
-$("qBtn").onclick = () => { let q = "high"; try { q = localStorage.getItem("hq-quality") === "low" ? "high" : "low"; localStorage.setItem("hq-quality", q); } catch {} location.reload(); };
+// ═════════════ ⚙️ الإعدادات: الإطارات، الجودة، خامات الذكاء الاصطناعي ═════════════
+let texPoll = null;
+async function openSettings() {
+  unlockForUI(); panel.mode = "settings"; $("chatbar").style.display = "none";
+  $("pTitle").textContent = "الإعدادات"; $("pSub").textContent = "التغييرات بتنطبق فوراً";
+  const st = world ? world.settings() : { quality: "high", fps: 0 };
+  const opt = (name, val, cur, label) => `<button class="chip" data-${name}="${val}" style="font-size:14px;padding:9px 14px;${String(val) === String(cur) ? "background:var(--gold);color:#111;border-color:var(--gold)" : ""}">${label}</button>`;
+  $("pBody").innerHTML = `
+    <h3>الإطارات بالثانية (FPS)</h3><div class="chips">${opt("fps", 30, st.fps, "30")}${opt("fps", 60, st.fps, "60")}${opt("fps", 120, st.fps, "120")}${opt("fps", -1, st.fps, "بلا حد")}${opt("fps", 0, st.fps, "تلقائي (حسب الشاشة)")}</div>
+    <p style="color:var(--mute);font-size:12.5px">«تلقائي» بيخفّض الدقة لحاله عشان يثبّت الحركة. ما في متصفح بيرسم أسرع من معدل الشاشة (120 بده شاشة 120Hz).</p>
+    <h3>جودة الرسوم</h3><div class="chips">${opt("q", "low", st.quality, "منخفضة")}${opt("q", "medium", st.quality, "متوسطة")}${opt("q", "high", st.quality, "عالية")}${opt("q", "ultra", st.quality, "فائقة")}</div>
+    <p style="color:var(--mute);font-size:12.5px">منخفضة: أسرع شي بدون ظلال · عالية: ظلال ناعمة · فائقة: أعلى دقة وظلال مفصّلة وتفاصيل خامات كاملة (بدها كرت شاشة قوي).</p>
+    <h3>🎨 الخامات بالذكاء الاصطناعي</h3>
+    <p style="color:var(--mute);font-size:12.5px">ChatGPT (gpt-image-1، بنفس مفتاح الموقع) بيولّد خامات حقيقية: خشب، رخام، جلد الكراسي، قماش، إسمنت، كراتين… كل خامة بتتولّد مرة وحدة وبتنحفظ. التوليد بيكلّف من رصيد مفتاحك (تقريباً سنتات قليلة لكل خامة) وبياخذ دقيقة لعدة دقائق.</p>
+    <div id="texList" class="empty">جارِ التحميل…</div>
+    <div class="chips" style="margin-top:10px"><button class="btn sm" id="texGen">ولّد الخامات الناقصة</button><button class="btn ghost sm" id="texRegen">أعد توليد الكل</button></div>`;
+  $("pBody").querySelectorAll("[data-fps]").forEach(b => b.onclick = () => { world.applyFps(Number(b.dataset.fps)); openSettings(); });
+  $("pBody").querySelectorAll("[data-q]").forEach(b => b.onclick = () => { world.applyQuality(b.dataset.q); openSettings(); });
+  $("texGen").onclick = () => startTex(false); $("texRegen").onclick = () => { if (confirm("إعادة توليد كل الخامات بتكلّف من رصيد المفتاح. متأكد؟")) startTex(true); };
+  $("panel").classList.add("open"); refreshTex();
+}
+async function refreshTex() {
+  const j = await getJSON(`${API}/textures`).catch(() => null); if (!j || !$("texList")) return;
+  const job = j.job || {};
+  $("texList").className = ""; $("texList").innerHTML = table(j.items, [["الخامة", r => esc(r.title)], ["الحالة", r => job.current === r.key ? `<span class="tag warn">بتتولّد الآن…</span>` : job.failed && job.failed[r.key] ? `<span class="tag bad" title="${esc(job.failed[r.key])}">فشلت</span>` : r.ready ? `<span class="tag ok">جاهزة</span>` : `<span class="tag">مش متولّدة</span>`], ["", r => r.ready ? `<img src="${r.url}" style="width:38px;height:38px;border-radius:6px;object-fit:cover">` : ""]])
+    + (Object.keys(job.failed || {}).length ? `<div class="empty" style="margin-top:8px">سبب الفشل: ${esc(Object.values(job.failed)[0])}</div>` : "");
+  return job;
+}
+async function startTex(all) {
+  const r = await getJSON(`${API}/textures/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(all ? { keys: Object.keys({ floor_wood: 1, carpet: 1, carpet_warm: 1, marble: 1, concrete: 1, wall: 1, wall_dark: 1, ceiling: 1, desk: 1, walnut: 1, leather: 1, fabric: 1, steel: 1, cardboard: 1, rack: 1 }) } : {}) });
+  if (r.nothing) { toast("كل الخامات متولّدة أصلاً"); return; }
+  toast("🎨 بلّش التوليد — بتقدر تكمّل شغلك، وبتتركّب الخامات لحالها لما تخلص");
+  clearInterval(texPoll); let lastDone = 0;
+  texPoll = setInterval(async () => {
+    const j = await getJSON(`${API}/textures`).catch(() => null); if (!j) return;
+    if ($("texList") && panel.mode === "settings") refreshTex();
+    const done = (j.job.done || []).length;
+    if (done > lastDone && world) { lastDone = done; world.reloadTextures(); }
+    if (!j.job.running) { clearInterval(texPoll); if (world) world.reloadTextures(); const f = Object.keys(j.job.failed || {}).length; toast(f ? `⚠️ ${f} خامة فشلت: ${Object.values(j.job.failed)[0]}` : "✅ خلص توليد الخامات"); }
+  }, 4000);
+}
+$("qBtn").onclick = openSettings;
 $("chatInput").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") ask($("chatInput").value); if (e.key === "Escape") closePanel(); });
 $("chatInput").addEventListener("keyup", (e) => e.stopPropagation());
 function closePanel() { $("panel").classList.remove("open"); panel.mode = null; if (world) world.relock(); }
@@ -695,10 +735,13 @@ function noise(x, w, h, base, amp, n = 9000) { x.fillStyle = base; x.fillRect(0,
 
 function buildWorld() {
   // ⚡ جودة تلقائية: «عالية» للأجهزة القوية، و«خفيفة» تلقائياً لو الإطارات نزلت
-  let QUALITY = "high"; try { QUALITY = localStorage.getItem("hq-quality") || (navigator.hardwareConcurrency <= 4 || /Mobi/i.test(navigator.userAgent) ? "low" : "high"); } catch {}
-  const renderer = new THREE.WebGLRenderer({ antialias: QUALITY === "high" && devicePixelRatio < 1.5, powerPreference: "high-performance" });
-  renderer.setPixelRatio(QUALITY === "high" ? Math.min(devicePixelRatio, 1.25) : 0.8); renderer.setSize(innerWidth, innerHeight);
-  renderer.shadowMap.enabled = QUALITY === "high"; renderer.shadowMap.type = THREE.PCFShadowMap;
+  let QUALITY = "high", FPS_CAP = 0;   // 0 = تلقائي (حسب الشاشة مع دقة ديناميكية)، -1 = بلا حد
+  try { QUALITY = localStorage.getItem("hq-quality") || (navigator.hardwareConcurrency <= 4 || /Mobi/i.test(navigator.userAgent) ? "low" : "high"); FPS_CAP = Number(localStorage.getItem("hq-fps") || 0); } catch {}
+  if (!["low", "medium", "high", "ultra"].includes(QUALITY)) QUALITY = "high";
+  const renderer = new THREE.WebGLRenderer({ antialias: (QUALITY === "high" || QUALITY === "ultra") && devicePixelRatio < 1.5, powerPreference: "high-performance" });
+  const PRESET = { low: { dpr: 0.7, shadows: 0 }, medium: { dpr: 1, shadows: 0 }, high: { dpr: Math.min(devicePixelRatio, 1.25), shadows: 1024 }, ultra: { dpr: Math.min(devicePixelRatio, 2), shadows: 2048 } };
+  renderer.setPixelRatio(PRESET[QUALITY].dpr); renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = PRESET[QUALITY].shadows > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;   // الظلال ثابتة: بتنحسب مرة وحدة مش كل إطار
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
   $("scene").appendChild(renderer.domElement);
@@ -711,7 +754,7 @@ function buildWorld() {
 
   scene.add(new THREE.HemisphereLight(0xeef3ff, 0x6b5f53, 1.15)); scene.add(new THREE.AmbientLight(0xfff4e6, 0.35));
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.3); sun.position.set(10, 45, 30); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  sun.shadow.mapSize.set(PRESET[QUALITY].shadows || 1024, PRESET[QUALITY].shadows || 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 30, bottom: -30, near: 1, far: 140 }); sun.target.position.set(30, 0, 0); scene.add(sun, sun.target);
 
   const M = {
@@ -1011,10 +1054,39 @@ function buildWorld() {
   for (const v of victims) v.parent.remove(v);
   for (const { mat, cast, geos } of buckets.values()) {
     const merged = mergeGeometries(geos, false); if (!merged) continue;
-    const m = new THREE.Mesh(merged, mat); m.castShadow = cast && QUALITY === "high"; m.receiveShadow = QUALITY === "high"; m.matrixAutoUpdate = false; scene.add(m);
+    const m = new THREE.Mesh(merged, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
   }
-  if (QUALITY !== "high") scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   renderer.shadowMap.needsUpdate = true;
+
+
+  // ═════════ 🎨 خامات الذكاء الاصطناعي (لو متولّدة) ═════════
+  const TEX_MAP = { floor_wood: ["oak", 6], carpet: ["carpet", 8], carpet_warm: ["carpet2", 8], marble: ["marble", 6], concrete: ["concrete", 6], wall: ["wall", 3], wall_dark: ["wallDark", 3], ceiling: ["ceiling", 20], desk: ["desk", 1], walnut: ["walnut", 1], leather: ["leather", 1], fabric: ["fabric", 1], steel: ["steel", 1], cardboard: ["box", 1], rack: ["rack", 1] };
+  function heightToNormal(img, strength = 2.2) {
+    const W = 512, Hh = 512, c = document.createElement("canvas"); c.width = W; c.height = Hh; const x = c.getContext("2d"); x.drawImage(img, 0, 0, W, Hh);
+    const src = x.getImageData(0, 0, W, Hh).data, out = x.createImageData(W, Hh), d = out.data;
+    const L = (i, j) => { i = (i + W) % W; j = (j + Hh) % Hh; const k = (j * W + i) * 4; return (src[k] * 0.3 + src[k + 1] * 0.59 + src[k + 2] * 0.11) / 255; };
+    for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
+      const dx = (L(i + 1, j) - L(i - 1, j)) * strength, dy = (L(i, j + 1) - L(i, j - 1)) * strength;
+      const n = Math.hypot(dx, dy, 1), k = (j * W + i) * 4;
+      d[k] = (-dx / n * 0.5 + 0.5) * 255; d[k + 1] = (dy / n * 0.5 + 0.5) * 255; d[k + 2] = (1 / n * 0.5 + 0.5) * 255; d[k + 3] = 255;
+    }
+    x.putImageData(out, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+  }
+  async function loadAITextures() {
+    let list = []; try { list = (await getJSON(`${API}/textures`)).items || []; } catch { return 0; }
+    const loader = new THREE.TextureLoader(); let n = 0;
+    await Promise.all(list.filter(t => t.ready && TEX_MAP[t.key] && M[TEX_MAP[t.key][0]]).map(t => new Promise((res) => {
+      loader.load(t.url, (tx) => {
+        const [mk, rep] = TEX_MAP[t.key], m = M[mk];
+        tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(rep, rep); tx.anisotropy = QUALITY === "ultra" ? renderer.capabilities.getMaxAnisotropy() : 8;
+        const nm = heightToNormal(tx.image, /steel|desk|wall$|ceiling/.test(t.key) ? 0.8 : 2.4); nm.repeat.copy(tx.repeat); nm.anisotropy = tx.anisotropy;
+        if (m.map && m.map !== tx) m.map.dispose();
+        m.map = tx; m.normalMap = nm; m.color && m.color.set(0xffffff); m.needsUpdate = true; n++; res();
+      }, undefined, () => res());
+    })));
+    renderer.shadowMap.needsUpdate = true; return n;
+  }
+  loadAITextures().then(n => { if (n) toast(`🎨 تم تركيب ${n} خامة مولّدة بالذكاء الاصطناعي`); });
 
   // ═════════ التحكم ═════════
   camera.position.set(-20, EYE, 0); camera.rotation.set(0, -Math.PI / 2, 0);
@@ -1027,6 +1099,7 @@ function buildWorld() {
     if (e.code === "KeyT" && focus && focus.emp) { stopVoice(); openChat(focus.emp); }
     if (e.code === "KeyM") toggleMap();
     if (e.code === "KeyV") toggleRoomVoice();
+    if (e.code === "KeyG") openSettings();
     if (e.code === "Escape") { if ($("meet").classList.contains("open")) closeMeeting(); else if ($("pc").classList.contains("open")) closePC(); else if (panel.mode) closePanel(); }
   });
   addEventListener("keyup", (e) => { keys[e.code] = false; });
@@ -1074,24 +1147,42 @@ function buildWorld() {
   const right = new THREE.Vector3();
   // 🎯 دقة ديناميكية: بنثبّت الإطارات على معدل تحديث الشاشة (60 أو 120)،
   //    وبنخفّض/نرفع دقة الرسم تلقائياً بدل ما الحركة تتقطّع.
-  let fpsN = 0, fpsT = performance.now(), refresh = 60, measuredRefresh = false, curFps = 0;
-  const MAX_DPR = QUALITY === "high" ? Math.min(devicePixelRatio, 1.25) : 0.85, MIN_DPR = 0.5;
-  let dpr = renderer.getPixelRatio(), shadowsOff = !renderer.shadowMap.enabled;
+  let fpsN = 0, fpsT = performance.now(), refresh = 60, measuredRefresh = false, curFps = 0, lastDraw = 0;
+  let MAX_DPR = PRESET[QUALITY].dpr; const MIN_DPR = 0.5;
+  let dpr = renderer.getPixelRatio();
   (function measureRefresh() { let n = 0, t0 = 0; const f = (t) => { if (!t0) t0 = t; n++; if (t - t0 < 1000) requestAnimationFrame(f); else { refresh = n >= 100 ? 120 : 60; measuredRefresh = true; } }; requestAnimationFrame(f); })();
   const fpsEl = document.createElement("div"); fpsEl.className = "hud"; fpsEl.style.cssText = "top:16px;left:16px;font:12px monospace;color:#98a2b3;background:rgba(10,12,16,.6);padding:4px 8px;border-radius:8px"; document.body.appendChild(fpsEl);
+  const QNAME = { low: "منخفضة", medium: "متوسطة", high: "عالية", ultra: "فائقة" };
+  function setShadows(size) {
+    renderer.shadowMap.enabled = size > 0;
+    if (size > 0 && sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    scene.traverse(o => { if (o.isMesh && o.material) { o.receiveShadow = size > 0; o.material.needsUpdate = true; } });
+    renderer.shadowMap.needsUpdate = true;
+  }
+  function applyQuality(q) {
+    QUALITY = q; MAX_DPR = PRESET[q].dpr; dpr = MAX_DPR; renderer.setPixelRatio(dpr); setShadows(PRESET[q].shadows);
+    const aniso = q === "ultra" ? renderer.capabilities.getMaxAnisotropy() : q === "high" ? 8 : 2;
+    for (const m of Object.values(M)) for (const k of ["map", "normalMap"]) if (m[k]) { m[k].anisotropy = aniso; m[k].needsUpdate = true; }
+    try { localStorage.setItem("hq-quality", q); } catch {}
+  }
+  function applyFps(cap) { FPS_CAP = cap; try { localStorage.setItem("hq-fps", String(cap)); } catch {} if (cap !== 0) { dpr = MAX_DPR; renderer.setPixelRatio(dpr); } }
   function frame() {
     requestAnimationFrame(frame);
     // ⏸️ ما في داعي نرسم لما الشاشة مغطّاة (كمبيوتر/اجتماع) أو التبويب مخفي
     if (document.hidden || $("pc").classList.contains("open") || $("meet").classList.contains("open")) { clock.getDelta(); fpsT = performance.now(); fpsN = 0; return; }
-    fpsN++; const now = performance.now();
+    const now = performance.now();
+    // 🎚️ حد الإطارات اللي اختاره المدير (30/60/120)
+    if (FPS_CAP > 0 && now - lastDraw < 1000 / FPS_CAP - 1) return;
+    lastDraw = now; fpsN++;
     if (now - fpsT > 1000) {
       curFps = fpsN * 1000 / (now - fpsT); fpsN = 0; fpsT = now;
-      const target = (measuredRefresh ? refresh : 60) * 0.95;
-      if (curFps < target) {
-        if (!shadowsOff) { shadowsOff = true; renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.isMesh) o.receiveShadow = false; }); }
-        else if (dpr > MIN_DPR) { dpr = Math.max(MIN_DPR, dpr * Math.max(0.6, curFps / target)); renderer.setPixelRatio(dpr); }
-      } else if (curFps >= (measuredRefresh ? refresh : 60) - 2 && dpr < MAX_DPR) { dpr = Math.min(MAX_DPR, dpr * 1.08); renderer.setPixelRatio(dpr); }
-      fpsEl.textContent = `${Math.round(curFps)} FPS · هدف ${measuredRefresh ? refresh : 60} · دقة ${Math.round(dpr * 100)}%`;
+      if (FPS_CAP === 0) {   // تلقائي: دقة ديناميكية تثبّت معدل الشاشة
+        const target = (measuredRefresh ? refresh : 60) * 0.95;
+        if (curFps < target && dpr > MIN_DPR) { dpr = Math.max(MIN_DPR, dpr * Math.max(0.6, curFps / target)); renderer.setPixelRatio(dpr); }
+        else if (curFps >= (measuredRefresh ? refresh : 60) - 2 && dpr < MAX_DPR) { dpr = Math.min(MAX_DPR, dpr * 1.08); renderer.setPixelRatio(dpr); }
+      }
+      const tgt = FPS_CAP > 0 ? FPS_CAP : FPS_CAP < 0 ? "بلا حد" : (measuredRefresh ? refresh : 60);
+      fpsEl.textContent = `${Math.round(curFps)} FPS · هدف ${tgt} · جودة ${QNAME[QUALITY]} · دقة ${Math.round(dpr * 100)}%`;
     }
     const dt = Math.min(clock.getDelta(), 0.05);
     const obj = controls.getObject();
@@ -1144,6 +1235,7 @@ function buildWorld() {
     },
     release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
     goTo(id) { const p = empPeople[id]; if (!p) return; const o = controls.getObject().position; o.set(p.g.position.x + Math.sin(p.g.rotation.y) * 1.6, EYE, p.g.position.z + Math.cos(p.g.rotation.y) * 1.6); },
+    settings: () => ({ quality: QUALITY, fps: FPS_CAP }), applyQuality, applyFps, reloadTextures: loadAITextures,
     focusEmp() { return focus && focus.emp; },
     distTo(id) { const p = empPeople[id]; if (!p) return 0; const o = controls.getObject().position; return Math.hypot(o.x - p.g.position.x, o.z - p.g.position.z); },
     currentRoom() { const o = controls.getObject().position; return roomAt(o.x, o.z).id; },

@@ -657,3 +657,83 @@ router.get("/voice-status", async (req, res) => {
   const { aiConfig } = await import("../bot/aiCore.js"); const c = await aiConfig();
   res.json({ ok: true, server_voice: !!c.key });
 });
+
+// ═══════════════════════════════════════════════════════════
+// 🎨 خامات المقر بالذكاء الاصطناعي (gpt-image-1 بنفس مفتاح الموقع)
+// كل خامة بتتولّد مرة وحدة بس لما المدير يكبس «ولّد»، وبتنحفظ على القرص
+// جنب قاعدة البيانات (فبتضل بعد إعادة النشر)، وبعدين بتنخدم من هون.
+// ═══════════════════════════════════════════════════════════
+import fsx from "node:fs";
+import pathx from "node:path";
+import { WEB } from "../config.js";
+const TEX_DIR = pathx.join(pathx.dirname(WEB.DB_PATH || "./data/platform.db"), "hq-textures");
+const SEAMLESS = "Seamless tileable PBR albedo texture, flat orthographic top-down view, even diffuse studio lighting, no shadows, no perspective, no objects, no text, photorealistic, high detail, edges must tile perfectly:";
+export const TEXTURES = {
+  floor_wood:   { title: "أرضية خشب (المكتب التنفيذي)", prompt: "premium oak wood floor planks, warm natural tone, fine grain, subtle satin finish" },
+  carpet:       { title: "موكيت المكاتب", prompt: "commercial office carpet tile, dark blue-grey loop pile, subtle fiber texture" },
+  carpet_warm:  { title: "موكيت دافئ", prompt: "commercial office carpet tile, warm taupe-grey loop pile, subtle fiber texture" },
+  marble:       { title: "رخام الاستقبال والممرات", prompt: "polished white Carrara marble with soft grey veins, luxury lobby floor" },
+  concrete:     { title: "أرضية المستودع", prompt: "polished industrial warehouse concrete floor, light grey, subtle stains and trowel marks" },
+  wall:         { title: "دهان الجدران", prompt: "matte off-white painted plaster wall, very subtle roller texture" },
+  wall_dark:    { title: "جدار المستودع", prompt: "dark grey painted concrete block wall, industrial, subtle mortar lines" },
+  ceiling:      { title: "سقف مستعار", prompt: "white acoustic suspended ceiling tiles grid, 60cm squares, fine perforations" },
+  desk:         { title: "سطح المكاتب", prompt: "light grey-white high pressure laminate desk surface, very fine speckle" },
+  walnut:       { title: "خشب الجوز (الأثاث الفخم)", prompt: "dark walnut wood veneer, rich brown, straight elegant grain" },
+  leather:      { title: "جلد الكراسي", prompt: "black genuine leather upholstery, fine natural grain, slight sheen" },
+  fabric:       { title: "قماش الكنب", prompt: "grey woven upholstery fabric, tight tweed weave" },
+  steel:        { title: "معدن مصقول", prompt: "brushed stainless steel, fine horizontal brushing lines" },
+  cardboard:    { title: "كراتين المستودع", prompt: "corrugated brown cardboard box surface with packing tape strip" },
+  rack:         { title: "رفوف المستودع", prompt: "blue powder-coated steel, slightly textured industrial paint" }
+};
+const texFile = (k) => pathx.join(TEX_DIR, `${k}.png`);
+const texJob = { running: false, done: [], failed: {}, current: null, started: 0 };
+
+export async function generateTexture(key) {
+  const def = TEXTURES[key]; if (!def) throw new Error("خامة غير معروفة");
+  const prompt = `${SEAMLESS} ${def.prompt}.`;
+  const attempts = [
+    { model: "gpt-image-1", size: "1024x1024", quality: "medium" },
+    { model: "dall-e-3", size: "1024x1024", response_format: "b64_json" }
+  ];
+  let lastErr = "";
+  for (const a of attempts) {
+    const r = await openaiAudio("/images/generations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, n: 1, ...a }) });
+    if (r.status === 503) throw new Error(r.error);
+    if (r.ok) {
+      const j = await r.r.json().catch(() => ({})); const b64 = j?.data?.[0]?.b64_json;
+      if (b64) { fsx.mkdirSync(TEX_DIR, { recursive: true }); fsx.writeFileSync(texFile(key), Buffer.from(b64, "base64")); return { model: a.model }; }
+      lastErr = "ما رجعت صورة";
+    } else { try { const j = await r.r.json(); lastErr = j?.error?.message || `HTTP ${r.status}`; } catch { lastErr = r.error || `HTTP ${r.status}`; } }
+  }
+  throw new Error(lastErr || "تعذّر التوليد");
+}
+async function runTextureJob(keys) {
+  texJob.running = true; texJob.done = []; texJob.failed = {}; texJob.started = Date.now();
+  for (const k of keys) {
+    texJob.current = k;
+    try { await generateTexture(k); texJob.done.push(k); }
+    catch (e) { texJob.failed[k] = e && e.message; if (/مش مربوط/.test(texJob.failed[k])) break; }
+  }
+  texJob.current = null; texJob.running = false;
+}
+export function texturesList() {
+  return Object.entries(TEXTURES).map(([k, d]) => {
+    let mtime = 0; try { mtime = fsx.statSync(texFile(k)).mtimeMs | 0; } catch {}
+    return { key: k, title: d.title, ready: !!mtime, url: mtime ? `/admin/f-api/hq/texture/${k}.png?v=${mtime}` : null };
+  });
+}
+router.get("/textures", (req, res) => res.json({ ok: true, items: texturesList(), job: { ...texJob } }));
+router.get("/texture/:file", (req, res) => {
+  const k = String(req.params.file || "").replace(/\.png$/, "");
+  if (!TEXTURES[k] || !fsx.existsSync(texFile(k))) return res.status(404).end();
+  res.set("Cache-Control", "private, max-age=31536000, immutable").type("png").sendFile(pathx.resolve(texFile(k)));
+});
+router.post("/textures/generate", (req, res) => {
+  if (texJob.running) return res.json({ ok: true, already: true, job: { ...texJob } });
+  const want = Array.isArray(req.body?.keys) ? req.body.keys.filter(k => TEXTURES[k]) : [];
+  const onlyMissing = req.body?.only_missing !== false;
+  const keys = (want.length ? want : Object.keys(TEXTURES)).filter(k => !onlyMissing || want.length || !fsx.existsSync(texFile(k)));
+  if (!keys.length) return res.json({ ok: true, nothing: true, job: { ...texJob } });
+  runTextureJob(keys).catch(e => console.error("textures:", e && e.message));
+  res.json({ ok: true, started: keys.length });
+});
