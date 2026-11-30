@@ -198,15 +198,19 @@ function employeeFacts(emp) {
 }
 
 const RULES =
-  "قواعد صارمة:\n" +
-  "1) جاوب فقط من «البيانات» المعطاة. ممنوع اختراع أي رقم أو اسم أو طلب.\n" +
-  "2) لو المعلومة مش موجودة قل بوضوح: «هاي المعلومة مش مسجّلة عندي بالنظام».\n" +
+  "كيف تحكي:\n" +
+  "- أنت إنسان حقيقي بتشتغل بهالوظيفة، مش بوت. احكي بطبيعية ودفء ولهجة أردنية، وجاوب على أي سؤال بيسألك إياه المدير: عن شغلك، عن رأيك، نصيحة، فكرة، أو حتى سؤال عام — من خبرة ومنظور وظيفتك.\n" +
+  "- لو سألك عن إشي برّا اختصاصك، جاوب باللي بتعرفه كإنسان، واذكر الزميل المختص إذا الموضوع بده تفاصيله.\n" +
+  "قواعد صارمة بالأرقام والتنفيذ:\n" +
+  "1) أي رقم أو اسم أو طلب أو رصيد عن الشركة: من «البيانات» المعطاة فقط. ممنوع اختراعه. لو مش موجود قل «هاد مش مسجّل عندي بالنظام».\n" +
+  "2) الآراء والنصائح والأفكار مسموحة، بس وضّح إنها رأيك مش رقم من النظام.\n" +
   "3) ممنوع تقول إنك نفّذت أي إجراء. التنفيذ بيصير فقط لما المدير يضغط «تأكيد» على بطاقة العملية.\n" +
   "4) لو المدير طلب عملية من العمليات المسموحة لك، اكتب سطراً منفصلاً بالضبط بهالشكل في آخر ردّك:\n" +
   "   ACTION: {\"action\":\"<اسم العملية>\",\"params\":{...}}\n" +
   "   واشرح قبلها شو رح يصير. لو ناقصك معلومة (مثل رقم الطلب) اسأل عنها بدل التخمين.\n" +
-  "5) لو العملية مش من صلاحياتك، دلّ المدير على الزميل المختص أو على شاشة النظام عندك (الكمبيوتر).\n" +
-  "6) لهجة أردنية مهنية مختصرة (3-8 أسطر)، أرقام واضحة بالدينار، بلا Markdown.\n";
+  "5) لو العملية مش من صلاحياتك، دلّ المدير على الزميل المختص أو على شاشة النظام عندك (الكمبيوتر).\n";
+const STYLE_TEXT = "6) ردّ مختصر (3-8 أسطر)، أرقام واضحة بالدينار، بلا Markdown.\n";
+const STYLE_VOICE = "6) هاد حكي بالصوت وجهاً لوجه: ردّ زي ما بيحكي الإنسان — جملتين لأربع جمل قصيرة، بلا قوائم ولا رموز ولا Markdown، والأرقام بالكلام الطبيعي. وممكن تسأله سؤال قصير ترجع فيه الحديث إذا مناسب.\n";
 
 async function askAI(prompt) {
   try {
@@ -243,7 +247,7 @@ export function validateAction(emp, proposal) {
     sensitive: !!def.sensitive, summary: proposal.summary || def.title + ": " + JSON.stringify(body) } };
 }
 
-export async function employeeAnswer(empId, question, history = []) {
+export async function employeeAnswer(empId, question, history = [], mode = "text") {
   const emp = EMPLOYEES.find(e => e.id === empId);
   if (!emp) return { ok: false, error: "موظف غير معروف" };
   const st = employeeStatus(emp);
@@ -255,7 +259,7 @@ export async function employeeAnswer(empId, question, history = []) {
   const prompt =
     `أنت ${emp.name}، ${emp.role} في «${emp.deptName}» بشركة أجبان ومواد تنظيف أردنية تبيع عبر فيسبوك. ${emp.persona}\n` +
     `شاشات النظام على كمبيوترك: ${(emp.pages || []).map(p => p.title).join("، ")}.\n` +
-    `زملاؤك: ${colleagues}.\n${RULES}\nالعمليات المسموحة لك:\n${acts}\n\n` +
+    `زملاؤك: ${colleagues}.\n${RULES}${mode === "voice" ? STYLE_VOICE : STYLE_TEXT}\nالعمليات المسموحة لك:\n${acts}\n\n` +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts}\n\n` +
     (hist ? `المحادثة السابقة:\n${hist}\n\n` : "") +
     `كلام المدير: «${question}»\nردّ ${emp.name}:`;
@@ -338,7 +342,7 @@ router.get("/notifications", (req, res) => res.json({ ok: true, items: notificat
 router.post("/ask", async (req, res) => {
   const q = String(req.body?.question || "").trim().slice(0, 500);
   if (!q) return res.status(400).json({ ok: false, error: "اكتب سؤالك" });
-  try { res.json(await employeeAnswer(String(req.body?.employee || ""), q, req.body?.history)); }
+  try { res.json(await employeeAnswer(String(req.body?.employee || ""), q, req.body?.history, req.body?.mode === "voice" ? "voice" : "text")); }
   catch (e) { console.error("hq/ask:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر الرد" }); }
 });
 // تحقّق من عملية مكتوبة يدوياً (من بطاقة العمليات) قبل تأكيد المدير

@@ -63,6 +63,16 @@ delete process.env.OPENAI_API_KEY;
 const a3 = await hq.synthesize(khaledE, "بدون مفتاح");
 ok(!a3.ok && a3.status === 503 && /مش مربوط/.test(a3.error), "بدون ذكاء مربوط ⇒ رسالة واضحة (والواجهة بترجع لصوت المتصفح)");
 
+// 4) الحكي بالصوت: الموظف إنسان بيجاوب على أي سؤال من منظور وظيفته
+process.env.OPENAI_API_KEY = "test-key";
+const pr2 = []; globalThis.fetch = async (url, opt) => { pr2.push(opt.body); return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "والله رأيي نركّز على التوريد." }, finish_reason: "stop" }] }) }; };
+const va = await hq.employeeAnswer("khaled", "شو رأيك نوسّع المستودع؟", [], "voice");
+ok(va.ok && va.answer === "والله رأيي نركّز على التوريد.", "سؤال رأي عام بالصوت ⇒ بيجاوب كإنسان");
+ok(/أنت إنسان حقيقي/.test(pr2[0]) && /وجهاً لوجه/.test(pr2[0]), "برومبت الصوت: إنسان + أسلوب حكي قصير");
+ok(/ممنوع اختراعه/.test(pr2[0]), "حتى بالصوت: أرقام الشركة من النظام فقط");
+await hq.employeeAnswer("khaled", "كم عنا؟", [], "text");
+ok(!/وجهاً لوجه/.test(pr2[1]) && /3-8 أسطر/.test(pr2[1]), "الكتابة بتضل بأسلوب الكتابة");
+
 wipe();
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`);
 process.exit(fail ? 1 : 0);

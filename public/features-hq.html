@@ -397,12 +397,20 @@ async function speakEmp(emp, text) {
 function stopSpeaking() { try { player.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} }
 
 // 🎤 الاستماع: تعرّف المتصفح (كروم/إيدج)، وإلا تسجيل وتحويل بالسيرفر
-function listenBrowser() {
-  return new Promise((res) => { const r = new SR(); r.lang = "ar-JO"; r.interimResults = false; let got = "", err = "";
-    r.onresult = (e) => { got = e.results[0][0].transcript; }; r.onerror = (e) => { err = e.error || "err"; }; r.onend = () => res({ text: got, err }); try { r.start(); } catch (e) { res({ text: "", err: "start" }); } });
+const SR_ERRORS = { "not-allowed": "المتصفح مانع المايك — اسمح للمايك من أيقونة القفل جنب الرابط", "service-not-allowed": "المتصفح مانع خدمة التعرّف على الصوت", "audio-capture": "ما في مايك متصل بالجهاز", "network": "التعرّف على الصوت بالمتصفح بده إنترنت — بنحوّل للتسجيل بالسيرفر", "language-not-supported": "المتصفح ما بيدعم العربي — بنحوّل للتسجيل بالسيرفر" };
+let srWarned = {};
+function listenBrowser(onInterim) {
+  return new Promise((res) => {
+    const r = new SR(); r.lang = "ar-JO"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+    let got = "", err = "";
+    r.onresult = (e) => { let fin = "", tmp = ""; for (const x of e.results) { if (x.isFinal) fin += x[0].transcript; else tmp += x[0].transcript; } if (fin) got = fin; if (onInterim) onInterim(fin || tmp); };
+    r.onerror = (e) => { err = e.error || "err"; if (SR_ERRORS[err] && !srWarned[err]) { srWarned[err] = 1; toast("🎤 " + SR_ERRORS[err]); } };
+    r.onend = () => res({ text: got, err });
+    try { r.start(); } catch (e) { res({ text: "", err: "start" }); }
+  });
 }
 let recStream = null;
-async function listenRecorder() {
+async function listenRecorder(onInterim) {
   if (!navigator.mediaDevices || !window.MediaRecorder) return "";
   try { recStream = recStream || await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast("🎤 المتصفح ما أعطى إذن المايك — اسمح للمايك من أيقونة القفل جنب الرابط"); return ""; }
   const ac = new (window.AudioContext || window.webkitAudioContext)(); const src = ac.createMediaStreamSource(recStream); const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
@@ -413,14 +421,15 @@ async function listenRecorder() {
       if ((spoke && now - lastLoud > 1300) || now - t0 > 15000 || (!spoke && now - t0 > 8000)) return done(); requestAnimationFrame(tick); }; tick(); });
   await new Promise(r => { mr.onstop = r; mr.stop(); }); ac.close();
   if (!spoke) return "";
+  if (onInterim) onInterim("…(بحوّل كلامك لنص)");
   const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
   try { const r = await fetch(`${API}/stt`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": blob.type.split(";")[0] }, body: blob }); const j = await r.json(); if (!j.ok) { toast("🎤 " + (j.error || "تعذّر فهم الصوت")); return ""; } return j.text || ""; } catch { return ""; }
 }
 let useRecorder = !SR;
-async function listenOnce() {
+async function listenOnce(onInterim) {
   if (window.__hqTestListen) return window.__hqTestListen();
-  if (!useRecorder) { const r = await listenBrowser(); if (r.err && /not-allowed|service-not-allowed|network|start/.test(r.err)) { useRecorder = true; return listenRecorder(); } return r.text; }
-  return listenRecorder();
+  if (!useRecorder) { const r = await listenBrowser(onInterim); if (r.err && /not-allowed|service-not-allowed|network|start|language-not-supported|audio-capture/.test(r.err)) { useRecorder = true; if (r.err === "audio-capture") return ""; return listenRecorder(onInterim); } return r.text; }
+  return listenRecorder(onInterim);
 }
 
 // ── الصوت (حيث يدعم المتصفح) ──
@@ -601,7 +610,7 @@ async function toggleRoomVoice() {
   roomVoice.on = true; $("roomMic").classList.add("on"); $("roomMic").textContent = `🔴 المايك مفتوح على: ${people.map(p => p.name).join("، ")} — V للإغلاق`;
   while (roomVoice.on) {
     $("roomMic").classList.add("listening");
-    const heard = await listenOnce();
+    const heard = await listenOnce((t) => { if (t) subs([{ name: "أنت 🎤", text: t }]); });
     $("roomMic").classList.remove("listening");
     if (!roomVoice.on) break;
     if (!heard || !heard.trim()) continue;
@@ -627,8 +636,8 @@ async function startVoice(emp) {
   say(emp.name, hello); await speakEmp(emp, hello);
   if (world) world.speaking(null);
   while (voice.emp === emp && voice.token === tok) {
-    $("roomMic").classList.add("listening"); $("roomMic").textContent = `🎤 ${emp.name} بيسمعك…`;
-    const heard = (await listenOnce() || "").trim();
+    $("roomMic").classList.add("listening"); $("roomMic").textContent = `🎤 ${emp.name} بيسمعك… احكي`;
+    const heard = (await listenOnce((t) => { if (t) subs([...lines, { name: "أنت 🎤", text: t }]); }) || "").trim();
     $("roomMic").classList.remove("listening"); $("roomMic").textContent = "🎙️ احكي مع الغرفة (V)";
     if (voice.emp !== emp || voice.token !== tok) break;
     if (world && world.distTo(emp.id) > 6) { toast(`ابتعدت عن ${emp.name} — انتهت المحادثة`); break; }
@@ -636,8 +645,9 @@ async function startVoice(emp) {
     say("أنت", heard);
     if (/^(خلص|مع السلامة|باي|يعطيك العافية|شكراً|شكرا)(?:\s|$|[!.،؟])/.test(heard)) { const bye = "الله يسلمك، أنا هون إذا احتجت إشي."; say(emp.name, bye); if (world) world.speaking(emp.id); await speakEmp(emp, bye); break; }
     H.push({ role: "me", text: heard });
+    subs([...lines, { name: emp.name, text: "… بيفكّر" }]); if (world) world.speaking(emp.id);
     let j = null;
-    try { j = await getJSON(`${API}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, question: heard, history: H.slice(0, -1).map(h => ({ role: h.role, text: h.text })) }) }); } catch {}
+    try { j = await getJSON(`${API}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, question: heard, mode: "voice", history: H.slice(0, -1).map(h => ({ role: h.role, text: h.text })) }) }); } catch {}
     if (voice.emp !== emp || voice.token !== tok) break;
     let reply;
     if (j && j.answer) reply = j.answer;
