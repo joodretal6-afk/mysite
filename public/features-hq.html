@@ -907,9 +907,10 @@ function buildWorld() {
   }
   const rotXZ = (dx, dz, th) => [dx * Math.cos(th) + dz * Math.sin(th), -dx * Math.sin(th) + dz * Math.cos(th)];
   // بيرجّع مكان نص المكتب (لنقطة التفاعل مع الكمبيوتر)، أو null لو الموديل مش محمّل
+  const stationSpots = [];
   function officeStation(x, z, rot) {
     if (!stationTpl) return null;
-    const g = stationTpl.clone(true); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+    stationSpots.push({ x, z, rot });   // بترسم كلها مرة وحدة (Instancing) بعد بناء الغرف
     const [ddx, ddz] = rotXZ((ST.desk[0] - ST.chair[0]) * ST.k, (ST.desk[1] - ST.chair[1]) * ST.k, rot);
     const dhx = ST.deskHalf[0] * ST.k, dhz = ST.deskHalf[1] * ST.k, swap = Math.abs(Math.sin(rot)) > 0.5;
     colliders.push({ minX: x + ddx - (swap ? dhz : dhx), maxX: x + ddx + (swap ? dhz : dhx), minZ: z + ddz - (swap ? dhx : dhz), maxZ: z + ddz + (swap ? dhx : dhz) });
@@ -1108,6 +1109,20 @@ function buildWorld() {
     plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6); plant(r.x1 - 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6);
     shelfUnit(r.x1 - 0.35, (r.z0 + r.z1) / 2 + towardDoor * -2, -Math.PI / 2);
   }
+
+  // 🖥️ رسم كل محطات العمل كنسخ (Instanced): الموديل بيتحمّل على كرت الشاشة مرة وحدة بس
+  if (stationTpl && stationSpots.length) {
+    stationTpl.updateMatrixWorld(true);
+    const P = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1), V = new THREE.Vector3();
+    const places = stationSpots.map(sp => P.clone().compose(V.set(sp.x, 0, sp.z), Q.setFromAxisAngle(Y, sp.rot), ONE));
+    stationTpl.traverse(m => {
+      if (!m.isMesh) return;
+      const im = new THREE.InstancedMesh(m.geometry, m.material, places.length);
+      places.forEach((pl, i) => im.setMatrixAt(i, pl.clone().multiply(m.matrixWorld)));
+      im.instanceMatrix.needsUpdate = true; im.castShadow = true; im.receiveShadow = true; im.userData.dynamic = true; im.frustumCulled = false;
+      scene.add(im);
+    });
+  }
   // الاستراحات
   for (const L of ROOMS.filter(r => r.id.startsWith("lounge"))) { floor(L.x0, L.x1, L.z0, L.z1, M.oak); ceilingLights(L); wallZ(L.z0, L.z1, L.x0); sofa((L.x0 + L.x1) / 2, (L.z0 + L.z1) / 2, 0, 2.6); plant(L.x1 - 0.8, (L.z0 + L.z1) / 2); }
 
@@ -1185,8 +1200,59 @@ function buildWorld() {
     const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     const g = await gltf.parseAsync(buf, ""); avatarTimes.push({ id: emp.id, hit, ms: Math.round(performance.now() - t0) }); return g;
   }
+  // 🪶 تخفيف الشخصية قبل ما توصل لكرت الشاشة:
+  //  - تعابير الوجه: منخلي بس اللي بنستعمله (رمش + فم + ابتسامة) — كانت 5.4 غيغا للـ29
+  //  - الخامات: منصغّرها (الوجه/الجلد 512، الباقي 256) — كانت 2.1 غيغا
+  const KEEP_MORPHS = new Set(["eyeBlinkLeft", "eyeBlinkRight", "jawOpen", "mouthSmile", "viseme_aa", "viseme_O", "viseme_E", "viseme_U", "viseme_sil"]);
+  function shrinkTex(t, max) {
+    const im = t && t.image; if (!im || !im.width || (im.width <= max && im.height <= max)) return t;
+    const k = max / Math.max(im.width, im.height), c = document.createElement("canvas"); c.width = Math.max(4, Math.round(im.width * k)); c.height = Math.max(4, Math.round(im.height * k));
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+    const n = new THREE.CanvasTexture(c); n.flipY = t.flipY; n.colorSpace = t.colorSpace; n.wrapS = t.wrapS; n.wrapT = t.wrapT; n.repeat.copy(t.repeat); n.offset.copy(t.offset); n.channel = t.channel;
+    n.generateMipmaps = true; n.anisotropy = 4; t.dispose(); try { im.close && im.close(); } catch {} return n;
+  }
+  function slimAvatar(root) {
+    const texDone = new Map(), lim = QUALITY === "ultra" ? 1024 : 512;
+    // المرحلة 1: لكل جزء فيه تعابير، قديش من مثلثاته بتلمس نقاط الوجه اللي بتتحرك
+    const cands = [];
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      const g = o.geometry, dict = o.morphTargetDictionary, mp = g.morphAttributes && g.morphAttributes.position;
+      if (!mp || !dict) return;
+      const keep = Object.keys(dict).filter(n => KEEP_MORPHS.has(n) && mp[dict[n]]);
+      let touch = 0;
+      if (keep.length && g.index) {
+        const moved = new Uint8Array(g.attributes.position.count);
+        for (const n of keep) { const arr = mp[dict[n]].array; for (let v = 0; v < moved.length; v++) if (Math.abs(arr[v * 3]) + Math.abs(arr[v * 3 + 1]) + Math.abs(arr[v * 3 + 2]) > 3e-4) moved[v] = 1; }
+        const idx = g.index.array, st = g.drawRange.start || 0, en = Math.min(idx.length, st + (isFinite(g.drawRange.count) ? g.drawRange.count : idx.length));
+        for (let i = st; i < en; i++) if (moved[idx[i]]) touch++;
+      }
+      cands.push({ o, keep, touch });
+    });
+    // المرحلة 2: التعابير بتضل بس على الجزء الأكثر لمساً للوجه (جزء الوجه نفسه)
+    const best = cands.reduce((m, c) => (c.touch > (m ? m.touch : 0) ? c : m), null);
+    for (const c of cands) {
+      const g = c.o.geometry, dict = c.o.morphTargetDictionary;
+      delete g.morphAttributes.normal;
+      if (c !== best || !c.keep.length) { g.morphAttributes = {}; c.o.morphTargetDictionary = undefined; c.o.morphTargetInfluences = undefined; continue; }
+      g.morphAttributes = { position: c.keep.map(n => g.morphAttributes.position[dict[n]]) };
+      c.o.morphTargetDictionary = Object.fromEntries(c.keep.map((n, i) => [n, i])); c.o.morphTargetInfluences = c.keep.map(() => 0);
+    }
+    const faceMats = new Set(best ? [best.o.material].flat() : []);
+    // الخامات: الوجه بدقة كاملة، واللبس والباقي بربعها، والخرائط الثانوية بتنشال (إلا بالجودة الفائقة)
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      for (const m of [o.material].flat()) for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap"]) {
+        if (!m[k]) continue;
+        if (["roughnessMap", "metalnessMap", "aoMap"].includes(k) && QUALITY !== "ultra") { m[k] = null; m.needsUpdate = true; continue; }
+        const size = k === "map" ? (faceMats.has(m) ? lim : lim / 2) : lim / 4;
+        const key = m[k].uuid + ":" + size; if (!texDone.has(key)) texDone.set(key, shrinkTex(m[k], size));
+        m[k] = texDone.get(key); m.needsUpdate = true;
+      }
+    });
+  }
   function attachAvatar(p, g) {
-    const root = g.scene; root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = renderer.shadowMap.enabled; o.frustumCulled = false; } });
+    const root = g.scene; slimAvatar(root); root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = renderer.shadowMap.enabled; o.frustumCulled = false; } });
     const mixer = new THREE.AnimationMixer(root);
     const clip = (re) => g.animations.find(a => re.test(a.name));
     const act = { idle: clip(/^Idle$/i), talk: clip(/Talk/i), sit: clip(/Sit idle/i), wave: clip(/Wave/i) };
