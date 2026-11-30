@@ -104,6 +104,7 @@
 <div id="prompt" class="hud"></div>
 <div id="roomLabel" class="hud">—</div>
 <div id="topbar">
+  <button id="qBtn" title="جودة الرسوم">⚡ الجودة</button>
   <button id="mapBtn" title="انتقال سريع">🗺️ انتقال سريع</button>
   <a href="/admin">النظام التقليدي ↗</a>
 </div>
@@ -159,6 +160,7 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const API = "/admin/f-api/hq";
 const $ = (id) => document.getElementById(id);
@@ -337,6 +339,8 @@ async function ask(q) {
   panel.busy = false; renderChat();
 }
 $("chatSend").onclick = () => ask($("chatInput").value);
+try { const q = localStorage.getItem("hq-quality"); $("qBtn").textContent = q === "low" ? "⚡ جودة خفيفة" : q === "high" ? "✨ جودة عالية" : "⚡ الجودة: تلقائي"; } catch {}
+$("qBtn").onclick = () => { let q = "high"; try { q = localStorage.getItem("hq-quality") === "low" ? "high" : "low"; localStorage.setItem("hq-quality", q); } catch {} location.reload(); };
 $("chatInput").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") ask($("chatInput").value); if (e.key === "Escape") closePanel(); });
 $("chatInput").addEventListener("keyup", (e) => e.stopPropagation());
 function closePanel() { $("panel").classList.remove("open"); panel.mode = null; if (world) world.relock(); }
@@ -493,21 +497,24 @@ function canvasTex(w, h, draw, repeat) {
 function noise(x, w, h, base, amp, n = 9000) { x.fillStyle = base; x.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? "0,0,0" : "255,255,255"},${Math.random() * amp})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }
 
 function buildWorld() {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // ⚡ جودة تلقائية: «عالية» للأجهزة القوية، و«خفيفة» تلقائياً لو الإطارات نزلت
+  let QUALITY = "high"; try { QUALITY = localStorage.getItem("hq-quality") || (navigator.hardwareConcurrency <= 4 || /Mobi/i.test(navigator.userAgent) ? "low" : "high"); } catch {}
+  const renderer = new THREE.WebGLRenderer({ antialias: QUALITY === "high" && devicePixelRatio < 1.5, powerPreference: "high-performance" });
+  renderer.setPixelRatio(QUALITY === "high" ? Math.min(devicePixelRatio, 1.25) : 0.8); renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = QUALITY === "high"; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;   // الظلال ثابتة: بتنحسب مرة وحدة مش كل إطار
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
   $("scene").appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   scene.background = canvasTex(16, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#5d8fc9"); g.addColorStop(.55, "#b9d3ea"); g.addColorStop(1, "#e9efe9"); x.fillStyle = g; x.fillRect(0, 0, w, h); });
-  scene.fog = new THREE.Fog(0xcfdde8, 70, 200);
-  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 320);
+  scene.fog = new THREE.Fog(0xcfdde8, 40, 90);
+  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 95);
   const EYE = 1.65;
 
-  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x5b4f43, 0.6));
+  scene.add(new THREE.HemisphereLight(0xeef3ff, 0x6b5f53, 1.15)); scene.add(new THREE.AmbientLight(0xfff4e6, 0.35));
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.3); sun.position.set(10, 45, 30); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 30, bottom: -30, near: 1, far: 140 }); sun.target.position.set(30, 0, 0); scene.add(sun, sun.target);
 
   const M = {
@@ -587,7 +594,7 @@ function buildWorld() {
   const doors = [], interact = [], people = [], screens = [];
   const meetSeats = [], empPeople = {}; let meetSpot = null;
   const panelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e8, emissiveIntensity: 1.6 });
-  const ceilingLights = (r) => { for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 4.5) for (let z = r.z0 + 2.5; z < r.z1 - 1; z += 4.5) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), panelMat); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, z); scene.add(p); } const pl = new THREE.PointLight(0xfff1df, 12, 15, 1.6); pl.position.set((r.x0 + r.x1) / 2, H - 0.4, (r.z0 + r.z1) / 2); scene.add(pl); };
+  const ceilingLights = (r) => { for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 4.5) for (let z = r.z0 + 2.5; z < r.z1 - 1; z += 4.5) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), panelMat); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, z); scene.add(p); } };
 
   function addDoor(cx, z, width, name, facing) {
     const g = new THREE.Group(); g.position.set(cx, 0, z); scene.add(g);
@@ -603,7 +610,7 @@ function buildWorld() {
   const chair = (x, z, rot = 0, mat = M.leather) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(0.5, 0.08, 0.5, mat, 0, 0.48, 0, { parent: g }); box(0.5, 0.6, 0.07, mat, 0, 0.82, -0.23, { parent: g }); box(0.05, 0.42, 0.05, M.steel, 0, 0.23, 0, { parent: g }); box(0.6, 0.03, 0.06, M.steel, 0, 0.03, 0, { parent: g }); box(0.06, 0.03, 0.6, M.steel, 0, 0.03, 0, { parent: g }); return g; };
   const monitor = (x, y, z, rot = 0, w = 0.62, h = 0.36, mat = M.screenOn) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); box(w + 0.03, h + 0.03, 0.03, M.black, 0, h / 2 + 0.12, 0, { parent: g }); const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); s.position.set(0, h / 2 + 0.12, 0.017); g.add(s); box(0.04, 0.12, 0.04, M.black, 0, 0.06, -0.02, { parent: g }); box(0.2, 0.01, 0.14, M.black, 0, 0.005, -0.02, { parent: g }); return g; };
   const desk = (x, z, w = 1.6, d = 0.8, mat = M.desk) => { box(w, 0.04, d, mat, x, 0.74, z); box(0.04, 0.72, d - 0.05, M.steel, x - w / 2 + 0.05, 0.36, z); box(0.04, 0.72, d - 0.05, M.steel, x + w / 2 - 0.05, 0.36, z); box(0.36, 0.02, 0.12, M.black, x, 0.77, z); colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 }); };
-  const plant = (x, z, s = 1) => { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); box(0.4 * s, 0.45 * s, 0.4 * s, M.pot, 0, 0.225 * s, 0, { parent: g }); for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 10, 8), M.plant); l.position.set((Math.random() - .5) * .35 * s, (0.6 + Math.random() * .6) * s, (Math.random() - .5) * .35 * s); l.scale.y = 1.4; l.castShadow = true; g.add(l); } colliders.push({ minX: x - .25, maxX: x + .25, minZ: z - .25, maxZ: z + .25 }); };
+  const plant = (x, z, s = 1) => { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); box(0.4 * s, 0.45 * s, 0.4 * s, M.pot, 0, 0.225 * s, 0, { parent: g }); for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 7, 5), M.plant); l.position.set((Math.random() - .5) * .35 * s, (0.6 + Math.random() * .6) * s, (Math.random() - .5) * .35 * s); l.scale.y = 1.4; l.castShadow = true; g.add(l); } colliders.push({ minX: x - .25, maxX: x + .25, minZ: z - .25, maxZ: z + .25 }); };
   const sofa = (x, z, rot = 0, w = 2.2) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(w, 0.42, 0.85, M.fabric, 0, 0.21, 0, { parent: g }); box(w, 0.5, 0.2, M.fabric, 0, 0.6, -0.33, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, -w / 2, 0.3, 0, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, w / 2, 0.3, 0, { parent: g }); const alongX = Math.abs(Math.sin(rot)) < 0.5; colliders.push(alongX ? { minX: x - w / 2 - .1, maxX: x + w / 2 + .1, minZ: z - .45, maxZ: z + .45 } : { minX: x - .45, maxX: x + .45, minZ: z - w / 2 - .1, maxZ: z + w / 2 + .1 }); };
   const shelfUnit = (x, z, rot = 0) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(1.6, 2.2, 0.4, M.walnut, 0, 1.1, 0, { parent: g }); for (let i = 0; i < 5; i++) for (let k = 0; k < 6; k++) if (Math.random() > .25) box(0.08, 0.28, 0.25, new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(Math.random(), .3, .35 + Math.random() * .2), roughness: .8 }), -0.65 + k * 0.25, 0.25 + i * 0.42, 0.05, { parent: g }); };
 
@@ -612,7 +619,7 @@ function buildWorld() {
   const scr = (x, cw, ch, title) => { x.fillStyle = "#0d1118"; x.fillRect(0, 0, cw, ch); x.fillStyle = "#1a2230"; x.fillRect(0, 0, cw, ch * 0.16); x.direction = "rtl"; x.textAlign = "right"; x.textBaseline = "middle"; x.fillStyle = "#d8b46a"; x.font = `600 ${Math.round(ch * 0.085)}px Segoe UI,Tahoma,Arial`; x.fillText(title, cw - 24, ch * 0.08); };
   const kv = (x, cw, ch, rows, top = 0.24) => { const lh = (1 - top - 0.04) / Math.max(rows.length, 1); rows.forEach(([k, v, col], i) => { const y = ch * (top + lh * i + lh / 2); x.textAlign = "right"; x.fillStyle = "#98a2b3"; x.font = `${Math.round(ch * Math.min(0.07, lh * 0.55))}px Segoe UI,Tahoma,Arial`; x.fillText(k, cw - 28, y); x.textAlign = "left"; x.fillStyle = col || "#eef1f6"; x.font = `700 ${Math.round(ch * Math.min(0.08, lh * 0.62))}px Segoe UI,Tahoma,Arial`; x.fillText(String(v), 28, y); }); };
   const wallScreen = (r, mat, w = 3, h = 1.7) => { const far = r.side > 0 ? r.z1 - 0.13 : r.z0 + 0.13; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set((r.x0 + r.x1) / 2, 1.95, far); m.rotation.y = r.side > 0 ? Math.PI : 0; scene.add(m); box(w + 0.12, h + 0.12, 0.04, M.black, m.position.x, 1.95, far + (r.side > 0 ? 0.03 : -0.03)); return m; };
-  async function refreshScreens() { for (const s of screens) { try { await s.draw(s.t.userData.ctx, s.t.userData.canvas.width, s.t.userData.canvas.height); s.t.needsUpdate = true; } catch {} } }
+  async function refreshScreens() { for (const s of screens) { try { await s.draw(s.t.userData.ctx, s.t.userData.canvas.width, s.t.userData.canvas.height); s.t.needsUpdate = true; } catch {} } renderer.shadowMap.needsUpdate = true; }
 
   // ═════════ الشخصيات ═════════
   const SKIN = [0xc99a78, 0xb98563, 0xd8ad8a, 0xa8775a];
@@ -623,7 +630,7 @@ function buildWorld() {
     const skin = new THREE.MeshStandardMaterial({ color: SKIN[Math.floor(Math.random() * SKIN.length)], roughness: 0.6 });
     const cloth = new THREE.MeshStandardMaterial({ color: suit, roughness: 0.75 }), shirtM = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.7 });
     const pants = new THREE.MeshStandardMaterial({ color: female ? suit : 0x1b1e24, roughness: 0.8 }), hairM = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.85 });
-    const cap = (r, len, mat) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 12), mat); m.castShadow = true; return m; };
+    const cap = (r, len, mat) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 3, 8), mat); m.castShadow = true; return m; };
     const hips = new THREE.Group(); hips.position.y = seated ? 0.5 : 0.95; g.add(hips);
     const legL = new THREE.Group(), legR = new THREE.Group(); legL.position.x = 0.1; legR.position.x = -0.1; hips.add(legL, legR);
     for (const L of [legL, legR]) { const th = cap(0.075, 0.36, pants); th.position.y = -0.24; L.add(th); const knee = new THREE.Group(); knee.position.y = -0.46; L.add(knee); const sh = cap(0.06, 0.34, pants); sh.position.y = -0.22; knee.add(sh); const f = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.24), M.black); f.position.set(0, -0.44, 0.05); knee.add(f); L.userData.knee = knee; }
@@ -634,8 +641,8 @@ function buildWorld() {
     if (female) { const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.42, 16), cloth); sk.position.y = -0.12; sk.castShadow = true; torso.add(sk); }
     const neck = cap(0.045, 0.06, skin); neck.position.y = 0.6; torso.add(neck);
     const head = new THREE.Group(); head.position.y = 0.74; torso.add(head);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 24, 18), skin); skull.scale.set(0.9, 1.08, 0.98); skull.castShadow = true; head.add(skull);
-    const hm = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 18, 0, Math.PI * 2, 0, female ? Math.PI * 0.62 : Math.PI * 0.45), hairM); hm.scale.set(0.93, 1.1, 1.02); hm.position.y = 0.012; hm.rotation.x = -0.25; head.add(hm);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 10), skin); skull.scale.set(0.9, 1.08, 0.98); skull.castShadow = true; head.add(skull);
+    const hm = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 10, 0, Math.PI * 2, 0, female ? Math.PI * 0.62 : Math.PI * 0.45), hairM); hm.scale.set(0.93, 1.1, 1.02); hm.position.y = 0.012; hm.rotation.x = -0.25; head.add(hm);
     if (female) { const b = cap(0.09, 0.2, hairM); b.position.set(0, -0.06, -0.06); head.add(b); }
     const eyeM = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.3 });
     for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), eyeM); e.position.set(0.035 * s, 0.015, 0.093); head.add(e); }
@@ -749,7 +756,7 @@ function buildWorld() {
           colliders.push({ minX: rx - 0.55, maxX: rx + 0.55, minZ: zA - 0.1, maxZ: zB + 0.1 });
           for (let b = 0; b < 3; b++) for (let lv = 0; lv < 3; lv++) slots.push({ x: rx, y: 0.18 + lv * 1.05, z: zA + b * (len / 3) + len / 6, bay: len / 3 });
         }
-        const grp = new THREE.Group(); scene.add(grp);
+        const grp = new THREE.Group(); grp.userData.dynamic = true; scene.add(grp);
         screens.push({ t: { userData: { ctx: null, canvas: { width: 1, height: 1 } } }, draw: async () => {
           const dd = await dept("warehouse"); grp.clear();
           const items = dd.items.length ? dd.items.map(i => ({ name: i.name, q: i.stock, st: i.status })) : dd.legacy.map(i => ({ name: i.product, q: Number(i.stock), st: i.status }));
@@ -761,7 +768,7 @@ function buildWorld() {
       } else {
         const pz = side > 0 ? r.z1 - 2 : r.z0 + 2;
         box(4, 3.2, 0.1, new THREE.MeshStandardMaterial({ color: 0x8b8f94, metalness: .6, roughness: .4 }), cx, 1.6, side > 0 ? r.z1 - 0.1 : r.z0 + 0.1);
-        const grp = new THREE.Group(); scene.add(grp);
+        const grp = new THREE.Group(); grp.userData.dynamic = true; scene.add(grp);
         screens.push({ t: { userData: { ctx: null, canvas: { width: 1, height: 1 } } }, draw: async () => { const dd = await dept("shipping"); grp.clear(); dd.toShip.slice(0, 24).forEach((o, i) => { const b = box(0.45, 0.32, 0.35, M.box, 0, 0, 0, { parent: grp }); b.position.set(r.x0 + 1.5 + (i % 6) * 0.5, 0.16 + Math.floor(i / 12) * 0.33, pz + Math.floor((i % 12) / 6) * 0.45 * towardDoor); }); } });
       }
       emps.forEach((e, i) => { const ex = r.x1 - 2.2, ez = (side > 0 ? r.z0 + 3 : r.z1 - 3) + i * 3 * -towardDoor; desk(ex, ez, 0.7, 1.4, M.oak); monitor(ex - 0.12, 0.76, ez, Math.PI / 2); placeEmp(e, { x: ex + 0.85, z: ez, rot: -Math.PI / 2 }); workstation(e, new THREE.Vector3(ex, 1, ez)); });
@@ -786,6 +793,31 @@ function buildWorld() {
   // ── حياة بالممر ──
   const walker = human({ x: 0, z: 1.4, rot: Math.PI / 2 }); walker.walk = { from: X0 + 2, to: XEND - 2, speed: 1.2, dir: 1 };
   const walker2 = human({ x: 20, z: -1.4, rot: -Math.PI / 2, female: true }); walker2.walk = { from: X0 + 2, to: XEND - 2, speed: 1.0, dir: -1 };
+
+  // ═════════ ⚡ دمج الأجسام الثابتة (آلاف القطع ← عشرات) ═════════
+  const dynamicRoots = new Set([...people.map(p => p.g), ...doors.map(d => d.g)]);
+  scene.traverse(o => { if (o.userData && o.userData.dynamic) dynamicRoots.add(o); });
+  const isDynamic = (o) => { for (let q = o; q; q = q.parent) if (dynamicRoots.has(q)) return true; return false; };
+  const buckets = new Map(), victims = [];
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => {
+    if (!o.isMesh || isDynamic(o) || o.material.map && o.material.map.userData && o.material.map.userData.ctx && screens.some(s => s.t === o.material.map)) return;
+    if (o.material.transparent) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) return;
+    g.applyMatrix4(o.matrixWorld);
+    const key = o.material.uuid + (o.castShadow ? "s" : "") ;
+    if (!buckets.has(key)) buckets.set(key, { mat: o.material, cast: o.castShadow, geos: [] });
+    buckets.get(key).geos.push(g); victims.push(o);
+  });
+  for (const v of victims) v.parent.remove(v);
+  for (const { mat, cast, geos } of buckets.values()) {
+    const merged = mergeGeometries(geos, false); if (!merged) continue;
+    const m = new THREE.Mesh(merged, mat); m.castShadow = cast && QUALITY === "high"; m.receiveShadow = QUALITY === "high"; m.matrixAutoUpdate = false; scene.add(m);
+  }
+  if (QUALITY !== "high") scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  renderer.shadowMap.needsUpdate = true;
 
   // ═════════ التحكم ═════════
   camera.position.set(-20, EYE, 0); camera.rotation.set(0, -Math.PI / 2, 0);
@@ -841,7 +873,14 @@ function buildWorld() {
 
   const clock = new THREE.Clock(); let bob = 0, curRoom = "";
   const right = new THREE.Vector3();
+  let fpsN = 0, fpsT = performance.now(), downgraded = false;
   function frame() {
+    requestAnimationFrame(frame);
+    // ⏸️ ما في داعي نرسم لما الشاشة مغطّاة (كمبيوتر/اجتماع) أو التبويب مخفي
+    if (document.hidden || $("pc").classList.contains("open") || $("meet").classList.contains("open")) { clock.getDelta(); return; }
+    fpsN++; const now = performance.now();
+    if (now - fpsT > 4000) { const fps = fpsN * 1000 / (now - fpsT); fpsN = 0; fpsT = now;
+      if (fps < 24 && !downgraded) { downgraded = true; renderer.setPixelRatio(Math.max(0.6, renderer.getPixelRatio() * 0.7)); renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.isMesh) o.receiveShadow = false; }); toast("⚡ خفّفنا الجودة تلقائياً عشان الحركة تكون سلسة"); try { localStorage.setItem("hq-quality", "low"); } catch {} } }
     const dt = Math.min(clock.getDelta(), 0.05);
     const obj = controls.getObject();
     if (controls.isLocked && !sitting) {
@@ -862,6 +901,7 @@ function buildWorld() {
     }
     const pp = obj.position;
     for (const p of people) {
+      const far = Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z) > 28; p.g.visible = !far; if (far && !p.walk) continue;
       p.phase += dt; p.torso.scale.y = 1 + Math.sin(p.phase * 1.6) * 0.008;
       if (p.typing) p.arms.forEach((a, i) => { a.el.rotation.x = -0.9 + Math.sin(p.phase * 11 + i * 2) * 0.06; });
       if (p.walk) { const w = p.walk; p.g.position.x += w.dir * w.speed * dt; if (p.g.position.x > w.to || p.g.position.x < w.from) w.dir *= -1; p.g.rotation.y = w.dir > 0 ? Math.PI / 2 : -Math.PI / 2; const s = Math.sin(p.phase * 6.5); p.legL.rotation.x = s * 0.45; p.legR.rotation.x = -s * 0.45; p.arms[0].sh.rotation.x = -s * 0.35; p.arms[1].sh.rotation.x = s * 0.35; p.hips.position.y = 0.95 + Math.abs(Math.cos(p.phase * 6.5)) * 0.03; }
@@ -878,7 +918,7 @@ function buildWorld() {
       if (focus) { $("prompt").innerHTML = `<kbd>E</kbd>${esc(focus.label)}`; $("prompt").style.display = "block"; } else $("prompt").style.display = "none";
       const r = roomAt(obj.position.x, obj.position.z); if (r.id !== curRoom) { curRoom = r.id; $("roomLabel").textContent = r.name; }
     } else $("prompt").style.display = "none";
-    renderer.render(scene, camera); requestAnimationFrame(frame);
+    renderer.render(scene, camera);
   }
   addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
   frame(); refreshScreens(); setInterval(refreshScreens, 45000);
