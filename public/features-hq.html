@@ -751,6 +751,23 @@ function buildWorld() {
   renderer.shadowMap.autoUpdate = false;   // الظلال ثابتة: بتنحسب مرة وحدة مش كل إطار
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
   $("scene").appendChild(renderer.domElement);
+  // 🛟 لو كرت الشاشة فصل الرسم (الشاشة بتصير بيضا): منسترجعه لحاله، ولو ما رجع
+  //    منعيد تحميل الصفحة بجودة أخف تلقائياً بدل ما تضل الشاشة بيضا.
+  renderer.domElement.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    let n = 0; try { n = Number(sessionStorage.getItem("hq-ctxlost") || 0) + 1; sessionStorage.setItem("hq-ctxlost", String(n)); } catch {}
+    $("loading").style.display = "flex"; $("loading").textContent = "كرت الشاشة أعاد تشغيل الرسم… لحظة";
+    setTimeout(() => {
+      if (renderer.getContext().isContextLost()) {
+        try { const q = localStorage.getItem("hq-quality") || "high"; const down = { ultra: "high", high: "medium", medium: "low", low: "low" }[q]; localStorage.setItem("hq-quality", down); if (n >= 2) localStorage.setItem("hq-realistic", "0"); } catch {}
+        location.reload();
+      }
+    }, 4000);
+  }, false);
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    $("loading").style.display = "none"; renderer.shadowMap.needsUpdate = true;
+    toast("رجع الرسم ✅ — لو تكرر، خفّف الجودة من ⚙️");
+  }, false);
   const scene = new THREE.Scene();
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   scene.background = canvasTex(16, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#5d8fc9"); g.addColorStop(.55, "#b9d3ea"); g.addColorStop(1, "#e9efe9"); x.fillStyle = g; x.fillRect(0, 0, w, h); });

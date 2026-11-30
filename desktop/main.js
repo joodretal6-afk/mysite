@@ -15,14 +15,18 @@ let cfg = null, win = null;
 const origin = () => { try { return new URL(cfg.url).origin; } catch { return DEFAULT_URL; } };
 
 // أداء الرسوم ثلاثية الأبعاد: استعمال كرت الشاشة دايماً، وما في إبطاء بالخلفية
-app.commandLine.appendSwitch("ignore-gpu-blocklist");
-app.commandLine.appendSwitch("enable-gpu-rasterization");
-app.commandLine.appendSwitch("enable-zero-copy");
+// (شلنا enable-zero-copy و CanvasOopRasterization: بيعملوا شاشة بيضا مع بعض تعريفات كروت الشاشة)
+const bootCfg = (() => { try { return JSON.parse(fs.readFileSync(path.join(app.getPath("userData"), "config.json"), "utf8")); } catch { return {}; } })();
+if (bootCfg.gpuSafe) {
+  // وضع آمن بعد انهيارات متكررة لكرت الشاشة: بدون تجاوز القائمة السوداء للتعريفات
+  app.commandLine.appendSwitch("disable-gpu-rasterization");
+} else {
+  app.commandLine.appendSwitch("ignore-gpu-blocklist");
+  app.commandLine.appendSwitch("force_high_performance_gpu");
+}
 app.commandLine.appendSwitch("disable-background-timer-throttling");
-app.commandLine.appendSwitch("force_high_performance_gpu");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
-app.commandLine.appendSwitch("enable-features", "CanvasOopRasterization");
 
 // ⚡ أولوية أعلى للرسم وكرت الشاشة عند ويندوز (فوق العادي، مش «حرجة» عشان الجهاز ما يعلق)
 const os = require("node:os");
@@ -89,6 +93,7 @@ function createWindow() {
       { label: "إعادة تحميل", accelerator: "F5", click: () => win.webContents.reload() },
       { label: "ملء الشاشة", accelerator: "F11", click: () => win.setFullScreen(!win.isFullScreen()) },
       { label: "عنوان الموقع…", click: () => openSettings(win) },
+      { label: "وضع الرسم الآمن (لو الشاشة بتصير بيضا)", type: "checkbox", checked: !!cfg.gpuSafe, click: (it) => { cfg.gpuSafe = it.checked; saveCfg(cfg); app.relaunch(); app.exit(0); } },
       { label: "مسح البيانات المحفوظة (تسجيل خروج)", click: async () => { await ses.clearStorageData(); win.loadURL(cfg.url + "/admin/login"); } },
       { type: "separator" },
       { label: "خروج", role: "quit" }
@@ -97,6 +102,21 @@ function createWindow() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(tpl));
   win.loadURL(cfg.url + "/admin/hq");
 }
+
+// 🛟 لو انهار الرسم أو كرت الشاشة: منعيد تحميل النافذة بدل الشاشة البيضا،
+//    ولو تكرر 3 مرات خلال 10 دقائق منحوّل للوضع الآمن من التشغيل الجاي.
+const crashes = [];
+function onGpuTrouble(reason) {
+  const now = Date.now(); crashes.push(now); while (crashes.length && now - crashes[0] > 600000) crashes.shift();
+  if (crashes.length >= 3 && !cfg.gpuSafe) {
+    cfg.gpuSafe = true; saveCfg(cfg);
+    dialog.showMessageBox({ type: "warning", title: "كرت الشاشة", message: "كرت الشاشة انهار أكثر من مرة. البرنامج رح يعيد التشغيل بالوضع الآمن.", detail: String(reason || "") }).then(() => { app.relaunch(); app.exit(0); });
+    return;
+  }
+  if (win && !win.isDestroyed()) setTimeout(() => { try { win.webContents.reload(); } catch {} }, 800);
+}
+app.on("child-process-gone", (e, d) => { if (d.type === "GPU" && d.reason !== "clean-exit") onGpuTrouble("GPU: " + d.reason); });
+app.on("render-process-gone", (e, wc, d) => { if (d.reason !== "clean-exit") onGpuTrouble("Renderer: " + d.reason); });
 
 app.whenReady().then(() => { cfg = loadCfg(); createWindow(); });
 app.on("window-all-closed", () => app.quit());
