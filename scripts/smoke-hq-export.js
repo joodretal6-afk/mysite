@@ -29,6 +29,11 @@ ok(X.exportFromText("طلبات اجبان الرياض آخر اسبوع", now)
 const buf = await X.asXlsx(x.rows, "أجبان الرياض");
 ok(buf.length > 1000 && buf.slice(0, 2).toString() === "PK", "ملف إكسل حقيقي");
 ok(X.qtyOf("بدون أقواس") === null, "بلا كمية واضحة ⇒ فاضي، ما بنخترع");
+// updateOrder: تعديل جزئي ما بيمسح الطلب ولا بيرجّع الحالة «جديد»
+const { updateOrder, updateOrderStatus, db: DB } = await import("../src/db/database.js");
+updateOrderStatus(1, "تم التوصيل"); updateOrder(1, { phone: "0790000000" });
+const r1 = DB.prepare("SELECT * FROM orders WHERE id=1").get();
+ok(r1.status === "تم التوصيل" && Number(r1.total) === 30 && r1.order_string && r1.phone === "0790000000", "تعديل الرقم بس ⇒ الطلب والقيمة والحالة ما تغيّروا");
 wipe();
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`);
 process.exit(fail ? 1 : 0);

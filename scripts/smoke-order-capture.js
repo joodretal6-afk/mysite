@@ -98,18 +98,16 @@ if (isP(GAZA, "u8")) {
   ok(r.length === 1 && Number(r[0].total) === 30, "البوت موقوف (موظف ماسك) ⇒ الطلب انحفظ برضو");
 } else ok(false, "ما قدرت أوقف البوت للاختبار");
 
-// ── 🔁 زبون راجع بعد أيام ⇒ طلب جديد وفاتورة جديدة ──
+// ── 🔁 زبون قديم بيبعت أي رسالة ⇒ ما بنجدّد/ما بننشئ طلب تلقائياً (طلب المالك) ──
 await say(GAZA, "u9", "بدي نصيتين شخل لاربد الحصن جنب المدرسة رقمي 0791239999");
 { const k = `${GAZA}_u9`; const m = JSON.parse(await SESSIONS_KV.get(k));
   ok(m.sent === true, "الطلب الأول طلع فاتورة");
   m.sentAt = Date.now() - 3 * 24 * 3600 * 1000;
   db.prepare("UPDATE orders SET created_at=created_at-259200000, updated_at=COALESCE(updated_at,created_at)-259200000 WHERE sender_id='u9'").run();
   await SESSIONS_KV.put(k, JSON.stringify(m)); }
-await say(GAZA, "u9", "بدي نصية سوبر");
+for (const t of ["مرحبا", "وين الطلب؟", "شكرا الجبنة كانت طيبة", "بدي نصية سوبر"]) await say(GAZA, "u9", t);
 r = orders(GAZA, "u9");
-ok(r.length === 2 && Number(r[1].total) === 18, "رجع بعد 3 أيام وطلب ⇒ طلب جديد انحفظ بالموقع");
-{ const m = JSON.parse(await SESSIONS_KV.get(`${GAZA}_u9`));
-  ok(m.sent === true, "وطلعتله فاتورة جديدة مباشرة (رقمه وعنوانه محفوظين)"); }
+ok(r.length === 1, "زبون قديم بعت رسائل ⇒ ولا طلب جديد ولا تجديد تلقائي");
 
 // ── 🧾 الذكاء قال «طلبك ماشي» بدون فاتورة ⇒ الحارس بيطلّع فاتورة ويحفظ ──
 {
