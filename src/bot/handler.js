@@ -531,21 +531,6 @@ async function _handleEvent(event, env, ctx) {
     memory._editingExisting = !!memory.orderId;
   }
 
-  // 🔁 زبون راجع بعد فاتورة قديمة (6 ساعات+) وذكر صنف ⇒ طلب جديد تلقائياً
-  //    (كانت الجلسة تتذكر «انبعتت الفاتورة» شهر كامل فالطلب الجديد يضيع)
-  if (memory.sent && !NEW_ORDER_INTENT.test(userMsg)
-      && Date.now() - Number(memory.sentAt || 0) > 6 * 3600 * 1000) {
-    try {
-      const probe = { cart: {} };
-      parseMessage(probe, userMsg, effConfig, "probe:" + srcId);
-      if (Object.keys(probe.cart || {}).length) {
-        memory.sent = false; memory.orderId = null; memory.cart = {};
-        memory._newOrder = true; memory._editingExisting = false;
-        memory._addrAsked = false; memory.buyIntent = false;
-      }
-    } catch (e) { console.error("returning customer:", e && e.message); }
-  }
-
   // 🆕 طلب جديد صريح بعد فاتورة سابقة.
   if (memory.sent && NEW_ORDER_INTENT.test(userMsg)) {
     memory.sent = false;
@@ -769,7 +754,7 @@ async function _handleEvent(event, env, ctx) {
 
   // 🧺 السلة فاضية بس الزبون عطى رقم/عنوان ⇒ نعيد قراءة كل رسائله القديمة
   //    (الصنف ممكن يكون انذكر برسالة قبل وما انلقط)
-  if (!memory.sent && (memory.phone || memory.area) && !(memory.cart && Object.keys(memory.cart).length)) {
+  if (!memory.sent && !memory.sentAt && !memory.orderId && (memory.phone || memory.area) && !(memory.cart && Object.keys(memory.cart).length)) {
     try {
       const probe = { cart: {} };
       const msgs = (memory.history || []).filter(h => h.role === "user").map(h => String(h.content || ""));
@@ -983,7 +968,7 @@ async function _handleEvent(event, env, ctx) {
             memory.sent = true; memory.sentAt = Date.now();
             if (!memory.orderId && !memory._newOrder) memory.orderId = getRecentOpenOrderId(recipientId, senderId);
             const row = { order_string: o.orderString, total: o.total, area: memory.area, phone: memory.phone };
-            if (memory.orderId) { updateOrder(memory.orderId, row); try { updateOrderStatus(memory.orderId, "جديد"); } catch {} }
+            if (memory.orderId) updateOrder(memory.orderId, row);
             else memory.orderId = saveOrder({ page_id: recipientId, page_name: pageConfig.name, sender_id: senderId,
               session_key: sessionKey, ...row, status: "جديد", address_score: memory.addressScore ?? -1,
               address_level: memory.addressLevel || "", messenger_url: messengerUrl, created_at: Date.now() });

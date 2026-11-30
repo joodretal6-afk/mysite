@@ -495,16 +495,20 @@ export function orderExists(page_id, sender_id, order_string) {
 
 // تحديث أوردر موجود (للتحديث اللحظي أثناء المحادثة)
 export function updateOrder(id, f) {
+  // بس الحقول المبعوثة بتتعدّل — الحالة ما بترجع «جديد» لحالها، والطلب ما بينمسح
   const now = Date.now();
+  const cur = retryDb(() => db.prepare("SELECT order_string, total, area, phone, status FROM orders WHERE id = ?").get(Number(id)));
+  if (!cur) return;
+  const has = k => f[k] !== undefined && f[k] !== null && String(f[k]) !== "";
   const fp = String(f.source_fingerprint || "").trim();
   retryDb(() => db.prepare(
     "UPDATE orders SET order_string = ?, total = ?, area = ?, phone = ?, status = ?, updated_at = ?, source_fingerprint = CASE WHEN ? <> '' THEN ? ELSE source_fingerprint END WHERE id = ?"
   ).run(
-    String(f.order_string || ""),
-    Number(f.total) || 0,
-    String(f.area || ""),
-    String(f.phone || ""),
-    String(f.status || "جديد"),
+    has("order_string") ? String(f.order_string) : cur.order_string,
+    has("total") && Number(f.total) > 0 ? Number(f.total) : cur.total,
+    has("area") ? String(f.area) : cur.area,
+    has("phone") ? String(f.phone) : cur.phone,
+    has("status") ? String(f.status) : cur.status,
     now,
     fp, fp,
     Number(id)
