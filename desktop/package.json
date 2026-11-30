@@ -1,7 +1,7 @@
 {
   "name": "company-hq-desktop",
   "productName": "مقر الشركة",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "برنامج سطح المكتب لمقر الشركة — بيفتح نظامك الحقيقي بنافذة مستقلة",
   "main": "main.js",
   "author": "Company HQ",
