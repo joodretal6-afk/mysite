@@ -61,7 +61,7 @@
           body: JSON.stringify({ username: document.getElementById('u').value, password: document.getElementById('p').value })
         });
         const data = await res.json();
-        if (res.ok && data.ok) { location.href = '/admin'; }
+        if (res.ok && data.ok) { { const n = new URLSearchParams(location.search).get('next') || ''; location.href = /^\/admin(\/|$)/.test(n) && !n.startsWith('//') ? n : '/admin/hq'; } }
         else { err.textContent = data.error || 'فشل الدخول'; }
       } catch { err.textContent = 'خطأ في الاتصال'; }
       btn.disabled = false; btn.textContent = 'تسجيل الدخول';

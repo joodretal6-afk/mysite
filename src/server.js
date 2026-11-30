@@ -533,7 +533,7 @@ app.get("/brain-ui.css", (req, res) => res.sendFile(path.join(pwaDir, "brain-ui.
 app.get("/brain-ui.js", (req, res) => res.sendFile(path.join(pwaDir, "brain-ui.js")));
 
 // الصفحة الرئيسية → لوحة التحكم
-app.get("/", (req, res) => res.redirect("/admin"));
+app.get("/", (req, res) => res.redirect("/admin/hq"));
 
 // فحص صحة الخادم (عام — بدون كشف بيانات)
 app.get("/health", (req, res) => res.json({ ok: true, ts: Date.now() }));
