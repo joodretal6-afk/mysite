@@ -539,3 +539,47 @@ router.post("/meeting/:id/say", async (req, res) => {
 router.get("/meetings", (req, res) => res.json({ ok: true, items: all(`SELECT id, topic, created_at, ended_at FROM hq_meetings ORDER BY id DESC LIMIT 30`) }));
 router.get("/meeting/:id", (req, res) => { const m = one(`SELECT * FROM hq_meetings WHERE id=?`, Number(req.params.id)); m ? res.json({ ok: true, ...m, minutes: JSON.parse(m.minutes || "[]") }) : res.status(404).json({ ok: false }); });
 router.post("/meeting/:id/end", (req, res) => { db.prepare(`UPDATE hq_meetings SET ended_at=? WHERE id=?`).run(Date.now(), Number(req.params.id)); res.json({ ok: true }); });
+
+// ═══════════════════════════════════════════════════════════
+// 🎙️ محادثة جماعية بالغرفة: المدير بيحكي، وكل موظف بالغرفة بياخذ دوره
+// وبيشوف شو حكوا زملاؤه قبله بنفس الجولة — بيكمّل عليهم، ما بيكرّر.
+// ═══════════════════════════════════════════════════════════
+const GROUP_RULES =
+  "أنت بمحادثة صوتية جماعية مع المدير وزملائك بنفس الغرفة. ردّك رح ينقرأ بصوت، فخليه:\n" +
+  "- جملتين إلى أربع جمل قصيرة، لهجة أردنية طبيعية، بلا رموز ولا قوائم ولا Markdown.\n" +
+  "- من «البيانات» و«بنود وضعك» فقط؛ ممنوع اختراع أرقام.\n" +
+  "- لا تكرر كلام زميل سبقك؛ كمّل عليه أو صحّحه أو أضف من اختصاصك، وممكن تخاطبه باسمه.\n" +
+  "- لو السؤال مش من اختصاصك وما عندك إضافة حقيقية، اكتب كلمة PASS فقط.\n" +
+  "- ما تدّعي إنك نفّذت أي إجراء.\n";
+
+export async function groupTurn(empId, text, soFar = [], history = []) {
+  const emp = EMPLOYEES.find(e => e.id === empId);
+  if (!emp) return { ok: false, error: "موظف غير معروف" };
+  const st = employeeStatus(emp);
+  const bullets = st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") || "- لا بنود.";
+  const prev = (Array.isArray(soFar) ? soFar : []).slice(-6).map(r => `${String(r.name || "").slice(0, 30)}: ${String(r.text || "").slice(0, 400)}`).join("\n");
+  const hist = (Array.isArray(history) ? history : []).slice(-8).map(h => `${String(h.name || "المدير").slice(0, 30)}: ${String(h.text || "").slice(0, 300)}`).join("\n");
+  const prompt = `أنت ${emp.name}، ${emp.role} (${emp.deptName}). ${emp.persona}\n${GROUP_RULES}\n` +
+    `بنود وضعك:\n${bullets}\n\nالبيانات:\n${employeeFacts(emp).slice(0, 3000)}\n\n` +
+    (hist ? `ما قيل سابقاً بالغرفة:\n${hist}\n\n` : "") +
+    `المدير قال الآن: «${text}»\n` + (prev ? `زملاؤك ردّوا قبلك بهالجولة:\n${prev}\n` : "أنت أول واحد بيرد.\n") +
+    `ردّ ${emp.name}:`;
+  const ai = await askAI(prompt);
+  if (ai) {
+    const clean = ai.replace(/^\s*[^:\n]{1,20}:\s*/, "").trim();
+    if (/^PASS\b/i.test(clean) || !clean) return { ok: true, id: emp.id, name: emp.name, female: !!emp.female, pass: true, ai: true };
+    return { ok: true, id: emp.id, name: emp.name, female: !!emp.female, text: clean, ai: true };
+  }
+  // بدون ذكاء: أهم بندين من وضعه، وبس إذا ما حكاهم زميل
+  const said = (Array.isArray(soFar) ? soFar : []).map(r => String(r.text || "")).join(" ");
+  const lines = st.items.filter(i => i.type !== "good" && !said.includes(i.text)).slice(0, 2).map(i => i.text);
+  if (!lines.length) return { ok: true, id: emp.id, name: emp.name, female: !!emp.female, pass: true, ai: false };
+  return { ok: true, id: emp.id, name: emp.name, female: !!emp.female, text: lines.join(" "), ai: false };
+}
+
+router.post("/group-turn", async (req, res) => {
+  const text = String(req.body?.text || "").trim().slice(0, 500);
+  if (!text) return res.status(400).json({ ok: false, error: "ما في كلام" });
+  try { res.json(await groupTurn(String(req.body?.employee || ""), text, req.body?.so_far, req.body?.history)); }
+  catch (e) { console.error("hq/group-turn:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر" }); }
+});

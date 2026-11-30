@@ -95,6 +95,13 @@
   #meetBar input { flex:1; }
   .depts { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
   .depts label { border:1px solid var(--line); border-radius:20px; padding:6px 12px; font-size:13px; cursor:pointer; }
+  #subs { left:50%; bottom:88px; transform:translateX(-50%); max-width:min(820px,calc(100vw - 32px)); text-align:center; display:none; }
+  #subs .line { background:rgba(10,12,16,.82); border:1px solid var(--line); border-radius:12px; padding:9px 14px; font-size:15px; line-height:1.7; margin-top:6px; }
+  #subs .line b { color:var(--gold); margin-left:6px; }
+  #roomMic { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:6; background:rgba(14,17,24,.85); color:var(--text); border:1px solid var(--line); border-radius:30px; padding:10px 18px; font-size:14px; cursor:pointer; font-family:inherit; }
+  #roomMic.on { background:#b8322a; border-color:#b8322a; color:#fff; animation:pulse 1.4s infinite; }
+  #roomMic.listening { background:var(--gold); color:#111; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 8px rgba(184,50,42,.25); } }
 </style>
 </head>
 <body>
@@ -109,6 +116,8 @@
   <a href="/admin">النظام التقليدي ↗</a>
 </div>
 <div id="toasts"></div>
+<div id="subs" class="hud"></div>
+<button id="roomMic" title="V">🎙️ احكي مع الغرفة (V)</button>
 
 <div id="overlay">
   <div class="card">
@@ -118,7 +127,7 @@
       <div><b>W A S D</b> للمشي</div><div><b>الماوس</b> للنظر</div>
       <div><b>Shift</b> للجري</div><div><b>E</b> موظف · كمبيوتر · باب · كرسي</div>
       <div><b>Esc</b> لتحرير الماوس</div><div><b>M</b> انتقال سريع للأقسام</div>
-      <div><b>📞</b> مكالمة صوتية مع أي موظف</div><div><b>قاعة الاجتماعات</b> اجتمع بكل الموظفين</div>
+      <div><b>V</b> 🎙️ احكي بالصوت مع كل اللي بالغرفة</div><div><b>📞</b> مكالمة صوتية مع موظف واحد</div><div><b>قاعة الاجتماعات</b> اجتمع بكل الموظفين</div>
     </div>
     <button class="btn" id="enterBtn">ادخل المقر</button>
     <p style="margin-top:14px"><a class="link" href="/admin">أو افتح النظام التقليدي</a></p>
@@ -467,6 +476,76 @@ $("meetIn").addEventListener("keydown", e => { e.stopPropagation(); if (e.key ==
 $("meetIn").addEventListener("keyup", e => e.stopPropagation());
 $("meetTts").onclick = () => { meet.voice = !meet.voice; $("meetTts").classList.toggle("on", meet.voice); if (!meet.voice) speechSynthesis.cancel(); };
 $("meetMic").onclick = async () => { $("meetMic").classList.add("on"); const t = await listenOnce(); $("meetMic").classList.remove("on"); if (t) { $("meetIn").value = t; meetingSay(); } };
+
+
+// ═════════════ 🎙️ محادثة صوتية جماعية بالغرفة ═════════════
+// بتفتح المايك مرة وحدة، وكل موظف بالغرفة بيرد بصوته — واحد ورا الثاني،
+// وكل واحد بيعرف شو حكى اللي قبله فبيكمّل عليه.
+const roomVoice = { on: false, histories: {} };
+function hashStr(t) { let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
+function voiceFor(emp) {
+  const vs = arVoices(), h = hashStr(emp.id);
+  const fem = vs.filter(v => /female|zeina|hoda|salma|laila|mariam|zariyah|amina|fatima|noura|sana|rana/i.test(v.name));
+  const mal = vs.filter(v => !fem.includes(v));
+  const pool = (emp.female ? fem : mal).length ? (emp.female ? fem : mal) : vs;
+  return { voice: pool.length ? pool[h % pool.length] : null, pitch: (emp.female ? 1.05 : 0.82) + (h % 5) * 0.05, rate: 0.95 + (h % 3) * 0.05 };
+}
+function sayAs(emp, text) {
+  return new Promise((res) => {
+    if (!("speechSynthesis" in window) || !text) return res();
+    const u = new SpeechSynthesisUtterance(String(text).replace(/[⚠️😟🙏💡✨✅]/g, "")); u.lang = "ar-SA";
+    const v = voiceFor(emp); if (v.voice) u.voice = v.voice; u.pitch = v.pitch; u.rate = v.rate;
+    u.onend = u.onerror = () => res(); speechSynthesis.speak(u);
+    setTimeout(res, 4000 + String(text).length * 140);   // حماية لو المتصفح ما بعث onend
+  });
+}
+function subs(lines) {
+  const el = $("subs"); if (!lines || !lines.length) { el.style.display = "none"; return; }
+  el.style.display = "block"; el.innerHTML = lines.slice(-3).map(l => `<div class="line"><b>${esc(l.name)}:</b> ${esc(l.text)}</div>`).join("");
+}
+function roomPeople() {
+  const id = world && world.currentRoom ? world.currentRoom() : null;
+  return { id, people: EMPLOYEES.filter(e => e.dept === id) };
+}
+async function roomRound(text) {
+  const { id, people } = roomPeople();
+  if (!people.length) { toast("ما في موظفين بهالمكان — ادخل غرفة قسم"); return; }
+  const H = (roomVoice.histories[id] ||= []);
+  const lines = [{ name: "أنت", text }]; subs(lines);
+  const soFar = [];
+  let next = getJSON(`${API}/group-turn`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: people[0].id, text, so_far: [], history: H }) });
+  for (let i = 0; i < people.length && roomVoice.on; i++) {
+    const r = await next.catch(() => null);
+    if (r && r.ok && !r.pass && r.text) soFar.push({ name: r.name, text: r.text });
+    // نطلب دور الزميل اللي بعده وهو هاد بيحكي (توفير وقت)
+    if (i + 1 < people.length) next = getJSON(`${API}/group-turn`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: people[i + 1].id, text, so_far: soFar, history: H }) });
+    if (!r || !r.ok || r.pass || !r.text) continue;
+    const emp = people[i]; lines.push({ name: emp.name, text: r.text }); subs(lines);
+    if (world) world.speaking(emp.id);
+    await sayAs(emp, r.text);
+  }
+  if (world) world.speaking(null);
+  if (soFar.length === 0) { lines.push({ name: "—", text: "ما حدا عنده إضافة على هالموضوع من بيانات قسمه." }); subs(lines); }
+  H.push({ name: "المدير", text }, ...soFar); roomVoice.histories[id] = H.slice(-12);
+}
+async function toggleRoomVoice() {
+  if (!SR) { toast("المتصفح ما بيدعم التعرّف على الصوت — استخدم كروم أو إيدج"); return; }
+  if (roomVoice.on) { roomVoice.on = false; speechSynthesis.cancel(); $("roomMic").classList.remove("on", "listening"); $("roomMic").textContent = "🎙️ احكي مع الغرفة (V)"; subs(null); if (world) world.speaking(null); return; }
+  const { people } = roomPeople();
+  if (!people.length) { toast("ما في موظفين بهالمكان — ادخل غرفة قسم"); return; }
+  roomVoice.on = true; $("roomMic").classList.add("on"); $("roomMic").textContent = `🔴 المايك مفتوح على: ${people.map(p => p.name).join("، ")} — V للإغلاق`;
+  while (roomVoice.on) {
+    $("roomMic").classList.add("listening");
+    const heard = await listenOnce();
+    $("roomMic").classList.remove("listening");
+    if (!roomVoice.on) break;
+    if (!heard || !heard.trim()) continue;
+    if (/^(خلص|مع السلامة|باي|سكّر|اقفل)/.test(heard.trim())) break;
+    await roomRound(heard.trim());
+  }
+  if (roomVoice.on) toggleRoomVoice();
+}
+$("roomMic").onclick = toggleRoomVoice;
 
 // ═════════════ الإشعارات ═════════════
 let lastNotif = Date.now() - 6 * 3600 * 1000; const seen = new Set();
@@ -828,6 +907,7 @@ function buildWorld() {
     keys[e.code] = true;
     if (e.code === "KeyE") onInteract();
     if (e.code === "KeyM") toggleMap();
+    if (e.code === "KeyV") toggleRoomVoice();
     if (e.code === "Escape") { if ($("meet").classList.contains("open")) closeMeeting(); else if ($("pc").classList.contains("open")) closePC(); else if (panel.mode) closePanel(); }
   });
   addEventListener("keyup", (e) => { keys[e.code] = false; });
@@ -943,6 +1023,7 @@ function buildWorld() {
       if (meetSpot) { controls.getObject().position.set(meetSpot[0], EYE, meetSpot[1]); camera.rotation.set(0, meetSpot[2], 0); }
     },
     release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
+    currentRoom() { const o = controls.getObject().position; return roomAt(o.x, o.z).id; },
     speaking(id) { for (const [k, p] of Object.entries(empPeople)) p.speakingNow = k === id; },
     teleport(id) { const s = spots[id]; if (s) { controls.getObject().position.set(s[0], EYE, s[1]); camera.rotation.set(0, s[2], 0); } },
     renderer, scene, camera, controls, rooms: ROOMS.map(r => r.id), focus: () => focus && focus.label,
@@ -953,7 +1034,7 @@ function buildWorld() {
 (async () => {
   try { REG = await getJSON(`${API}/registry`); EMPLOYEES = REG.departments.flatMap(d => d.employees); } catch {}
   if (!webglOK()) return fallback();
-  window.__hqUI = { openMeetingSetup, startMeeting, meetingSay, closeMeeting, openChat: (id) => openChat(EMPLOYEES.find(e => e.id === id)), openPC: (id, p) => openPC(EMPLOYEES.find(e => e.id === id), p), openDept, openApprovals, ask };
+  window.__hqUI = { roomRound, roomPeople, setRoomVoice: (v) => roomVoice.on = v, openMeetingSetup, startMeeting, meetingSay, closeMeeting, openChat: (id) => openChat(EMPLOYEES.find(e => e.id === id)), openPC: (id, p) => openPC(EMPLOYEES.find(e => e.id === id), p), openDept, openApprovals, ask };
   try { world = buildWorld(); window.__hq = world; } catch (e) { console.error(e); window.__hqError = String(e && e.stack || e); return fallback(); }
   $("loading").style.display = "none";
   pollNotifs(); setInterval(pollNotifs, 30000);
