@@ -157,7 +157,7 @@
     <div class="keys">
       <div><b>W A S D</b> للمشي</div><div><b>الماوس</b> للنظر</div>
       <div><b>Shift</b> للجري</div><div><b>E</b> عند الموظف: احكي معه بالصوت</div><div><b>T</b> عند الموظف: محادثة كتابة</div><div><b>E</b> كمبيوتر · باب · كرسي</div>
-      <div><b>Esc</b> لتحرير الماوس</div><div><b>M</b> انتقال سريع للأقسام</div>
+      <div><b>Esc</b> لتحرير الماوس</div><div><b>Tab</b> 🛰️ منظر علوي للشركة كلها</div><div><b>M</b> انتقال سريع للأقسام</div>
       <div><b>V</b> 🎙️ احكي بالصوت مع كل اللي بالغرفة</div><div><b>P</b> 📱 التلفون: واتساب الشركة والاتصال بأي موظف</div><div><b>B</b> 🔔 استدعاء السكرتيرة لمكتبك</div><div><b>📞</b> مكالمة صوتية مع موظف واحد</div><div><b>قاعة الاجتماعات</b> اجتمع بكل الموظفين</div>
     </div>
     <button class="btn" id="enterBtn">ادخل المقر</button>
@@ -411,6 +411,7 @@ async function openSettings() {
     <p style="color:var(--mute);font-size:12.5px">«تلقائي» بيخفّض الدقة لحاله عشان يثبّت الحركة. ما في متصفح بيرسم أسرع من معدل الشاشة (120 بده شاشة 120Hz).</p>
     <h3>جودة الرسوم</h3><div class="chips">${opt("q", "low", st.quality, "منخفضة")}${opt("q", "medium", st.quality, "متوسطة")}${opt("q", "high", st.quality, "عالية")}${opt("q", "ultra", st.quality, "فائقة")}</div>
     <p style="color:var(--mute);font-size:12.5px">منخفضة: أسرع شي بدون ظلال · عالية: ظلال ناعمة · فائقة: أعلى دقة وظلال مفصّلة وتفاصيل خامات كاملة (بدها كرت شاشة قوي).</p>
+    <h3>🌈 ألوان المكان</h3><div class="chips">${opt("theme", "lux", st.theme, "فخم كلاسيكي")}${opt("theme", "fresh", st.theme, "منعش (ألوان فاتحة)")}${opt("theme", "ocean", st.theme, "بحري هادئ")}</div>
     <h3>🧑‍💼 الشخصيات</h3><div class="chips">${opt("real", 1, st.realistic ? 1 : 0, "بشر واقعيين")}${opt("real", 0, st.realistic ? 1 : 0, "شكل مبسّط (أخف)")}</div>
     <p style="color:var(--mute);font-size:12.5px">الشخصيات الواقعية بتنبنى أول مرة بالتدريج (الأقرب أول) وبتنحفظ بالمتصفح، فالمرات الجاية بتفتح فوراً. ${world && world.avatarStatus() ? "الجاهز: " + world.avatarStatus() : ""}</p>
     <h3>🎨 الخامات بالذكاء الاصطناعي</h3>
@@ -419,6 +420,7 @@ async function openSettings() {
     <div class="chips" style="margin-top:10px"><button class="btn sm" id="texGen">ولّد الخامات الناقصة</button><button class="btn ghost sm" id="texRegen">أعد توليد الكل</button></div>`;
   $("pBody").querySelectorAll("[data-fps]").forEach(b => b.onclick = () => { world.applyFps(Number(b.dataset.fps)); openSettings(); });
   $("pBody").querySelectorAll("[data-q]").forEach(b => b.onclick = () => { world.applyQuality(b.dataset.q); openSettings(); });
+  $("pBody").querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { world.applyTheme(b.dataset.theme); openSettings(); });
   $("pBody").querySelectorAll("[data-real]").forEach(b => b.onclick = () => { if ((b.dataset.real === "1") !== !!st.realistic) world.setRealistic(b.dataset.real === "1"); });
   $("texGen").onclick = () => startTex(false); $("texRegen").onclick = () => { if (confirm("إعادة توليد كل الخامات بتكلّف من رصيد المفتاح. متأكد؟")) startTex(true); };
   $("panel").classList.add("open"); refreshTex();
@@ -1730,6 +1732,7 @@ function buildWorld() {
     if (e.code === "KeyM") toggleMap();
     if (e.code === "KeyV") toggleRoomVoice();
     if (e.code === "KeyG") openSettings();
+    if (e.code === "Tab") { e.preventDefault(); setTopView(); }
     if (e.code === "KeyP") phoneOpen();
     if (e.code === "KeyB") summonSecretary();
     if (e.code === "Escape") { if ($("meet").classList.contains("open")) closeMeeting(); else if ($("pc").classList.contains("open")) closePC(); else if (panel.mode) closePanel(); }
@@ -1801,6 +1804,45 @@ function buildWorld() {
     try { localStorage.setItem("hq-quality", q); } catch {}
   }
   function applyFps(cap) { FPS_CAP = cap; try { localStorage.setItem("hq-fps", String(cap)); } catch {} if (cap !== 0) { dpr = MAX_DPR; renderer.setPixelRatio(dpr); } }
+  // 🌈 ثيمات الألوان (بتتغير فوراً لأن الأجسام المدموجة بتشارك نفس المواد)
+  const THEMES = {
+    lux: { wall: 0xe8e5df, carpet: 0xffffff, carpet2: 0xffffff, fabric: 0x5b6470, desk: 0xf2f0ec, hemi: 0xeef3ff, amb: 0xfff4e6 },
+    fresh: { wall: 0xf3fbf6, carpet: 0x9fe3cf, carpet2: 0xffd9a8, fabric: 0x2fb39a, desk: 0xffffff, hemi: 0xf4fff9, amb: 0xfffaf0 },
+    ocean: { wall: 0xeef6fb, carpet: 0x8fc3e8, carpet2: 0xb9d8ee, fabric: 0x2e6f9e, desk: 0xf7fbff, hemi: 0xe9f6ff, amb: 0xf2f8ff }
+  };
+  let THEME = "lux"; try { THEME = localStorage.getItem("hq-theme") || "lux"; } catch {}
+  const hemiL = scene.children.find(o => o.isHemisphereLight), ambL = scene.children.find(o => o.isAmbientLight);
+  function applyTheme(name) {
+    const t = THEMES[name] || THEMES.lux; THEME = THEMES[name] ? name : "lux"; try { localStorage.setItem("hq-theme", THEME); } catch {}
+    M.wall.color.setHex(t.wall); M.carpet.color.setHex(t.carpet); M.carpet2.color.setHex(t.carpet2); M.fabric.color.setHex(t.fabric); M.desk.color.setHex(t.desk);
+    if (hemiL) hemiL.color.setHex(t.hemi); if (ambL) ambL.color.setHex(t.amb);
+    renderer.shadowMap.needsUpdate = true;
+  }
+  if (THEME !== "lux") applyTheme(THEME);
+  // 🛰️ المنظر العلوي (Tab): الشركة من فوق بلا سقف — سحب بالماوس للتحريك، يمين للتدوير، العجلة للتقريب، كبسة على موظف للانتقال له
+  const top = { on: false, cx: (XEND - 26) / 2, cz: 0, h: 70, yaw: 0, saved: null, drag: null };
+  function placeTop() { camera.position.set(top.cx + Math.sin(top.yaw) * top.h * 0.35, top.h, top.cz + Math.cos(top.yaw) * top.h * 0.35); camera.lookAt(top.cx, 0, top.cz); }
+  function setTopView(on = !top.on) {
+    if (on === top.on) return; top.on = on;
+    const o = controls.getObject();
+    if (on) { top.saved = { p: o.position.clone(), q: camera.quaternion.clone(), sitting }; sitting = false; lockedForUI = true; controls.unlock(); $("overlay").style.display = "none";
+      M.ceiling.visible = false; panelMat.visible = false; top.cx = o.position.x; top.cz = o.position.z; placeTop(); toast("🛰️ منظر علوي — اسحب للتحريك · يمين للتدوير · العجلة للتقريب · كبسة على موظف · Tab للرجوع"); }
+    else { M.ceiling.visible = true; panelMat.visible = true; if (top.saved) { o.position.copy(top.saved.p); camera.quaternion.copy(top.saved.q); sitting = top.saved.sitting; } controls.lock(); }
+  }
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPl = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
+  renderer.domElement.addEventListener("mousedown", (e) => { if (!top.on) return; top.drag = { x: e.clientX, y: e.clientY, b: e.button, moved: 0 }; });
+  addEventListener("mousemove", (e) => { if (!top.on || !top.drag) return; const dx = e.clientX - top.drag.x, dy = e.clientY - top.drag.y; top.drag.x = e.clientX; top.drag.y = e.clientY; top.drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (top.drag.b === 2) top.yaw -= dx * 0.008; else { const k = top.h / 600, c = Math.cos(top.yaw), sn = Math.sin(top.yaw); top.cx -= (dx * c + dy * sn) * k; top.cz -= (-dx * sn + dy * c) * k; } placeTop(); });
+  addEventListener("mouseup", (e) => {
+    if (!top.on || !top.drag) return; const click = top.drag.moved < 5 && top.drag.b === 0; top.drag = null; if (!click) return;
+    ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+    if (!ray.ray.intersectPlane(groundPl, hitP)) return;
+    let best = null, bd = 2.2; for (const [id, p] of Object.entries(empPeople)) { const d = Math.hypot(p.g.position.x - hitP.x, p.g.position.z - hitP.z); if (d < bd) { bd = d; best = id; } }
+    if (best) { const p = empPeople[best]; top.saved = null; setTopView(false); world.goTo(best); toast(`عند ${p.emp.name} — E للحكي بالصوت · T للكتابة`); }
+  });
+  renderer.domElement.addEventListener("contextmenu", (e) => { if (top.on) e.preventDefault(); });
+  addEventListener("wheel", (e) => { if (!top.on) return; top.h = Math.max(12, Math.min(220, top.h * (e.deltaY > 0 ? 1.12 : 0.89))); placeTop(); }, { passive: true });
+
   function frame() {
     requestAnimationFrame(frame);
     // ⏸️ ما في داعي نرسم لما الشاشة مغطّاة (كمبيوتر/اجتماع) أو التبويب مخفي
@@ -1826,6 +1868,7 @@ function buildWorld() {
     }
     const dt = Math.min(clock.getDelta(), 0.05);
     const obj = controls.getObject();
+    if (top.on) { const k = top.h * 0.8 * dt, c = Math.cos(top.yaw), sn = Math.sin(top.yaw); const mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0); if (mx || mz) { top.cx += (mx * c + mz * sn) * k; top.cz += (-mx * sn + mz * c) * k; placeTop(); } }
     if (controls.isLocked && !sitting) {
       const spd = keys.ShiftLeft || keys.ShiftRight ? 5.4 : 3.0, sp = spd * dt;
       let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), mz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
@@ -1890,7 +1933,7 @@ function buildWorld() {
     goTo(id, d = 2.3, y = EYE) { const p = empPeople[id]; if (!p) return; const o = controls.getObject().position; o.set(p.g.position.x + Math.sin(p.g.rotation.y) * d, y, p.g.position.z + Math.cos(p.g.rotation.y) * d); camera.lookAt(p.g.position.x, y - (d < 1.5 ? 0.05 : 0.2), p.g.position.z); },
     lookAtScreen: (id, dist = 0.7) => { const m = (deptScreenMeshes[id] || [])[0]; if (!m) return false; const n = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion); const o = controls.getObject().position; o.copy(m.position).addScaledVector(n, dist); camera.lookAt(m.position); return { ver: m.material.map.version, isTex: !!m.material.map.isTexture, sameCanvas: m.material.map.image === deptScreens[id].map.userData.canvas, sameMat: m.material === deptScreens[id] }; },
     refreshStat: () => ({ ...refreshStat, total: screens.length }),
-    deptScreenPng: (id) => deptScreens[id] && deptScreens[id].map.userData.canvas.toDataURL(), doors, roomsInfo: () => ROOMS.map(r => ({ id: r.id, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 })), ready, settings: () => ({ quality: QUALITY, fps: FPS_CAP, realistic: REALISTIC }), avatarStatus: () => avatarStatus, avatarTimes: () => avatarTimes, setRealistic: (v) => { try { localStorage.setItem("hq-realistic", v ? "1" : "0"); } catch {} location.reload(); }, applyQuality, applyFps, reloadTextures: loadAITextures,
+    deptScreenPng: (id) => deptScreens[id] && deptScreens[id].map.userData.canvas.toDataURL(), doors, roomsInfo: () => ROOMS.map(r => ({ id: r.id, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 })), ready, settings: () => ({ quality: QUALITY, fps: FPS_CAP, realistic: REALISTIC, theme: THEME }), applyTheme, topView: (on) => setTopView(on), avatarStatus: () => avatarStatus, avatarTimes: () => avatarTimes, setRealistic: (v) => { try { localStorage.setItem("hq-realistic", v ? "1" : "0"); } catch {} location.reload(); }, applyQuality, applyFps, reloadTextures: loadAITextures,
     focusEmp() { return focus && focus.emp; },
     distTo(id) { const p = empPeople[id]; if (!p) return 0; const o = controls.getObject().position; return Math.hypot(o.x - p.g.position.x, o.z - p.g.position.z); },
     currentRoom() { const o = controls.getObject().position; return roomAt(o.x, o.z).id; },
