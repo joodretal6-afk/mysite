@@ -272,7 +272,12 @@ ok(expTxt.split("\r\n").length === 3, "سطر عناوين + تذكرتين");
 
 // (10) التقرير الشهري
 ok((await call("GET", "/report/monthly?month=2025")).error.includes("YYYY-MM"), "شهر بصيغة غلط بينرفض");
-const mstr = new Date(now + 10800000).toISOString().slice(0, 7);
+// الشهر حسب تاريخ فتح التذاكر نفسها (توقيت الأردن) — مش «اليوم»، عشان بأول أيام الشهر
+// التذاكر المفتوحة قبل كم يوم بتكون بالشهر الماضي والفحص كان يفشل غلط
+const firstOpened = db.prepare("SELECT MIN(opened_at) t FROM service_tickets").get().t;
+// التعويضات تتسجّل "الآن" وممكن تقع بشهر غير شهر التذاكر عند حدود الشهر ⇒ نثبّتها بعد فتح التذكرة بشوي
+db.prepare("UPDATE service_comps SET at = ? + 60000").run(Number(firstOpened));
+const mstr = new Date(Number(firstOpened) + 10800000).toISOString().slice(0, 7);
 const rep = await call("GET", "/report/monthly?month=" + mstr);
 ok(rep.ok && rep.tickets === 2, "التقرير الشهري بيعدّ تذاكر الشهر");
 ok(rep.compensation.total === 4.25, "التقرير فيه كلفة التعويضات");
