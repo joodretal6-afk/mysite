@@ -1,0 +1,33 @@
+# 🖥️ بناء برنامج «مقر الشركة» لويندوز (مثبّت + نسخة محمولة)
+# التشغيل: من تبويب Actions ← Desktop app ← Run workflow، أو تلقائياً لما يتعدّل مجلد desktop/
+name: Desktop app (Windows)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - run: npm ci
+      - run: npx electron-builder --win nsis portable --x64 -c.win.signAndEditExecutable=true --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CompanyHQ-Windows
+          path: |
+            desktop/dist/*.exe
+          if-no-files-found: error
+      - name: نشر نسخة للتحميل (Release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v${{ github.run_number }}
+          name: مقر الشركة — برنامج ويندوز (نسخة ${{ github.run_number }})
+          body: "حمّل CompanyHQ-Setup للتثبيت، أو CompanyHQ-portable للتشغيل بدون تثبيت."
+          files: desktop/dist/*.exe

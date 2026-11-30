@@ -1,0 +1,55 @@
+{
+  "name": "company-hq-desktop",
+  "productName": "مقر الشركة",
+  "version": "1.0.0",
+  "description": "برنامج سطح المكتب لمقر الشركة — بيفتح نظامك الحقيقي بنافذة مستقلة",
+  "main": "main.js",
+  "author": "Company HQ",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable --x64",
+    "dist:zip": "electron-builder --win zip --x64"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.companyhq.desktop",
+    "productName": "مقر الشركة",
+    "executableName": "CompanyHQ",
+    "artifactName": "CompanyHQ-${version}-win-x64.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "offline.html",
+      "settings.html",
+      "build/icon.png"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "مقر الشركة",
+      "installerLanguages": [
+        "ar_SA",
+        "en_US"
+      ],
+      "language": "1025",
+      "artifactName": "CompanyHQ-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "CompanyHQ-${version}-portable.exe"
+    },
+    "publish": null
+  }
+}
