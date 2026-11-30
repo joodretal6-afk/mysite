@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مقر الشركة 3D</title>
+<style>
+  :root { --bg:#0b0d12; --panel:rgba(14,17,24,.94); --line:rgba(255,255,255,.09); --text:#eef1f6; --mute:#98a2b3; --gold:#d8b46a; --ok:#3fb27f; --warn:#e0a63b; --bad:#e2574c; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:"Segoe UI",Tahoma,Arial,sans-serif; overflow:hidden; }
+  #scene { position:fixed; inset:0; }
+  .hud { position:fixed; pointer-events:none; z-index:5; }
+  #crosshair { left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:rgba(255,255,255,.75); box-shadow:0 0 0 2px rgba(0,0,0,.35); }
+  #prompt { left:50%; top:58%; transform:translateX(-50%); background:rgba(10,12,16,.78); border:1px solid var(--line); padding:8px 14px; border-radius:10px; font-size:15px; display:none; white-space:nowrap; }
+  #prompt kbd { background:var(--gold); color:#111; border-radius:5px; padding:1px 7px; font-weight:700; margin-left:6px; }
+  #roomLabel { top:16px; left:50%; transform:translateX(-50%); font-size:13px; letter-spacing:.5px; color:var(--mute); background:rgba(10,12,16,.6); padding:5px 12px; border-radius:20px; border:1px solid var(--line); }
+  #topbar { position:fixed; top:12px; right:12px; z-index:6; display:flex; gap:8px; }
+  #topbar a, #topbar button { pointer-events:auto; background:rgba(14,17,24,.8); color:var(--text); border:1px solid var(--line); padding:7px 12px; border-radius:9px; font-size:13px; text-decoration:none; cursor:pointer; font-family:inherit; }
+  #toasts { position:fixed; left:14px; bottom:14px; z-index:7; display:flex; flex-direction:column; gap:8px; width:330px; max-width:calc(100vw - 28px); }
+  .toast { background:var(--panel); border:1px solid var(--line); border-right:3px solid var(--gold); padding:10px 12px; border-radius:10px; font-size:13px; animation:in .3s ease; }
+  @keyframes in { from { opacity:0; transform:translateY(8px);} to { opacity:1; transform:none; } }
+  #overlay { position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center; background:radial-gradient(ellipse at center, rgba(10,12,18,.55), rgba(5,6,9,.92)); }
+  #overlay .card { width:min(560px, calc(100vw - 32px)); background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px; text-align:center; }
+  #overlay h1 { margin:0 0 6px; font-size:24px; color:var(--gold); font-weight:600; }
+  #overlay p { color:var(--mute); line-height:1.8; margin:8px 0; font-size:14px; }
+  .keys { display:grid; grid-template-columns:repeat(2,1fr); gap:6px 14px; text-align:right; margin:14px 0 18px; font-size:13px; color:var(--mute); }
+  .keys b { color:var(--text); }
+  .btn { background:var(--gold); color:#14110a; border:0; padding:11px 22px; border-radius:10px; font-size:15px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .btn.ghost { background:transparent; color:var(--text); border:1px solid var(--line); font-weight:500; }
+  #panel { position:fixed; top:0; bottom:0; left:0; width:min(620px, 100vw); z-index:9; background:var(--panel); border-right:1px solid var(--line); transform:translateX(-102%); transition:transform .28s ease; display:flex; flex-direction:column; backdrop-filter:blur(10px); }
+  #panel.open { transform:none; }
+  #panel header { display:flex; align-items:center; gap:10px; padding:16px 18px; border-bottom:1px solid var(--line); }
+  #panel header h2 { margin:0; font-size:18px; flex:1; font-weight:600; }
+  #panel header small { color:var(--mute); display:block; font-size:12px; margin-top:2px; }
+  #panel .body { flex:1; overflow:auto; padding:14px 18px 18px; }
+  #panel .close { background:transparent; border:1px solid var(--line); color:var(--text); border-radius:8px; padding:6px 10px; cursor:pointer; font-family:inherit; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin-bottom:14px; }
+  .kpi { border:1px solid var(--line); border-radius:10px; padding:10px; background:rgba(255,255,255,.02); }
+  .kpi .v { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .kpi .l { font-size:12px; color:var(--mute); }
+  h3 { font-size:14px; color:var(--gold); margin:16px 0 8px; font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { text-align:right; padding:6px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mute); font-weight:500; }
+  td.num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .tag { font-size:11px; padding:2px 7px; border-radius:20px; border:1px solid var(--line); white-space:nowrap; }
+  .tag.ok { color:var(--ok); border-color:rgba(63,178,127,.4); } .tag.warn { color:var(--warn); border-color:rgba(224,166,59,.4);} .tag.bad { color:var(--bad); border-color:rgba(226,87,76,.4);}
+  .empty { color:var(--mute); font-size:13px; padding:10px; border:1px dashed var(--line); border-radius:10px; }
+  .chat { display:flex; flex-direction:column; gap:10px; }
+  .msg { padding:10px 12px; border-radius:12px; line-height:1.75; font-size:14px; white-space:pre-wrap; max-width:92%; }
+  .msg.me { align-self:flex-start; background:rgba(216,180,106,.14); border:1px solid rgba(216,180,106,.25); }
+  .msg.them { align-self:flex-end; background:rgba(255,255,255,.04); border:1px solid var(--line); }
+  .msg .facts { margin-top:8px; font-size:12px; color:var(--mute); border-top:1px solid var(--line); padding-top:6px; }
+  .chatbar { display:flex; gap:8px; padding:12px 18px; border-top:1px solid var(--line); }
+  .chatbar input { flex:1; background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--text); border-radius:10px; padding:10px 12px; font-family:inherit; font-size:14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .chip { font-size:12px; border:1px solid var(--line); background:transparent; color:var(--text); border-radius:20px; padding:5px 10px; cursor:pointer; font-family:inherit; }
+  a.link { color:var(--gold); }
+  #fallback { display:none; padding:24px; overflow:auto; height:100%; }
+  #fallback .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-top:14px; }
+  #fallback .grid button { text-align:right; background:var(--panel); border:1px solid var(--line); color:var(--text); padding:16px; border-radius:12px; cursor:pointer; font-family:inherit; font-size:15px; }
+  #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:20; background:var(--bg); color:var(--mute); font-size:14px; }
+  #pc { position:fixed; inset:3vh 3vw; z-index:11; background:#0f1218; border:1px solid var(--line); border-radius:14px; display:none; flex-direction:column; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.6); }
+  #pc.open { display:flex; }
+  #pc .bar { display:flex; align-items:center; gap:6px; padding:8px 10px; background:#161b24; border-bottom:1px solid var(--line); overflow-x:auto; }
+  #pc .bar .who { color:var(--gold); font-size:13px; margin-left:10px; white-space:nowrap; }
+  #pc .tab { background:transparent; color:var(--mute); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12.5px; cursor:pointer; white-space:nowrap; font-family:inherit; }
+  #pc .tab.on { color:#111; background:var(--gold); border-color:var(--gold); }
+  #pc iframe { flex:1; border:0; width:100%; background:#fff; }
+  .actcard { border:1px solid rgba(216,180,106,.45); background:rgba(216,180,106,.07); border-radius:12px; padding:10px 12px; margin-top:8px; font-size:13px; }
+  .actcard .row { display:flex; gap:8px; margin-top:8px; }
+  .actform { display:grid; gap:6px; margin-top:8px; }
+  .actform input, .actform select { background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:7px 9px; font-family:inherit; }
+  .btn.sm { padding:7px 12px; font-size:13px; }
+  .iconbtn { background:transparent; border:1px solid var(--line); color:var(--text); border-radius:10px; padding:0 12px; cursor:pointer; font-size:16px; }
+  .iconbtn.on { background:var(--gold); color:#111; }
+  .appr { display:flex; justify-content:space-between; align-items:center; border:1px solid var(--line); border-radius:10px; padding:9px 12px; margin-bottom:6px; }
+  #meet { position:fixed; inset:0; z-index:12; background:rgba(8,10,14,.96); display:none; flex-direction:column; }
+  #meet.open { display:flex; }
+  #meet header { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); }
+  #meet header h2 { margin:0; font-size:18px; color:var(--gold); font-weight:600; flex:1; }
+  #meetBody { flex:1; overflow:auto; padding:16px 18px; }
+  .mgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
+  .mcard { border:1px solid var(--line); border-radius:12px; padding:12px; background:rgba(255,255,255,.02); }
+  .mcard.speaking { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold); }
+  .mcard .who { font-weight:600; } .mcard .who small { color:var(--mute); font-weight:400; }
+  .mcard .speech { margin:8px 0; line-height:1.75; font-size:13.5px; white-space:pre-wrap; }
+  .it { display:flex; gap:6px; align-items:flex-start; font-size:12.5px; margin-top:5px; }
+  .it .k { font-size:11px; border-radius:20px; padding:1px 7px; white-space:nowrap; border:1px solid var(--line); }
+  .k.problem { color:var(--bad); } .k.complaint { color:#e07a5f; } .k.request { color:var(--warn); } .k.suggestion, .k.idea { color:#7fb3ff; } .k.good { color:var(--ok); }
+  .it button { margin-right:auto; font-size:11px; padding:2px 8px; }
+  .feed { margin-top:16px; display:flex; flex-direction:column; gap:8px; }
+  #meetBar { display:flex; gap:8px; padding:12px 18px; border-top:1px solid var(--line); }
+  #meetBar input, #meetBar select { background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--text); border-radius:10px; padding:10px 12px; font-family:inherit; font-size:14px; }
+  #meetBar input { flex:1; }
+  .depts { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+  .depts label { border:1px solid var(--line); border-radius:20px; padding:6px 12px; font-size:13px; cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="loading">جارِ بناء المقر…</div>
+<div id="scene"></div>
+<div id="crosshair" class="hud"></div>
+<div id="prompt" class="hud"></div>
+<div id="roomLabel" class="hud">—</div>
+<div id="topbar">
+  <button id="mapBtn" title="انتقال سريع">🗺️ انتقال سريع</button>
+  <a href="/admin">النظام التقليدي ↗</a>
+</div>
+<div id="toasts"></div>
+
+<div id="overlay">
+  <div class="card">
+    <h1>مقر الشركة</h1>
+    <p>امشِ داخل شركتك. كل قسم وكل موظف وكل كمبيوتر هنا مربوط بالنظام الحقيقي: نفس الطلبات، نفس الحسابات، نفس الصلاحيات — بدون أرقام وهمية.</p>
+    <div class="keys">
+      <div><b>W A S D</b> للمشي</div><div><b>الماوس</b> للنظر</div>
+      <div><b>Shift</b> للجري</div><div><b>E</b> موظف · كمبيوتر · باب · كرسي</div>
+      <div><b>Esc</b> لتحرير الماوس</div><div><b>M</b> انتقال سريع للأقسام</div>
+      <div><b>📞</b> مكالمة صوتية مع أي موظف</div><div><b>قاعة الاجتماعات</b> اجتمع بكل الموظفين</div>
+    </div>
+    <button class="btn" id="enterBtn">ادخل المقر</button>
+    <p style="margin-top:14px"><a class="link" href="/admin">أو افتح النظام التقليدي</a></p>
+  </div>
+</div>
+
+<aside id="panel">
+  <header>
+    <div style="flex:1"><h2 id="pTitle">—</h2><small id="pSub"></small></div>
+    <button class="close" id="pClose">رجوع للمقر (Esc)</button>
+  </header>
+  <div class="body" id="pBody"></div>
+  <div class="chatbar" id="chatbar" style="display:none">
+    <input id="chatInput" placeholder="اسأل…" autocomplete="off">
+    <button class="iconbtn" id="callBtn" title="مكالمة صوتية متواصلة">📞</button>
+    <button class="iconbtn" id="micBtn" title="تكلّم (إن كان المتصفح يدعم)">🎤</button>
+    <button class="iconbtn" id="ttsBtn" title="قراءة الردود بصوت">🔊</button>
+    <button class="btn" id="chatSend">إرسال</button>
+  </div>
+</aside>
+
+<div id="pc"><div class="bar"><span class="who" id="pcWho"></span><span id="pcTabs" style="display:flex;gap:6px"></span><span style="flex:1"></span><a class="tab" id="pcPop" target="_blank">فتح بنافذة ↗</a><button class="tab" id="pcClose">إغلاق الكمبيوتر (Esc)</button></div><iframe id="pcFrame" title="شاشة النظام"></iframe></div>
+<div id="meet"><header><h2 id="meetTitle">قاعة الاجتماعات</h2><button class="iconbtn" id="meetTts" title="قراءة كلام الموظفين بصوت">🔊</button><a class="tab" id="meetMin" target="_blank" style="display:none">المحضر</a><button class="close" id="meetClose" style="background:transparent;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 10px;cursor:pointer;font-family:inherit">إنهاء الاجتماع</button></header>
+<div id="meetBody"></div>
+<div id="meetBar" style="display:none"><select id="meetTo"></select><input id="meetIn" placeholder="احكي للكل أو لموظف معيّن…"><button class="iconbtn" id="meetMic">🎤</button><button class="btn" id="meetSend">إرسال</button></div></div>
+<div id="fallback">
+  <h1 style="color:var(--gold);font-weight:600">مقر الشركة — الوضع المبسّط</h1>
+  <p style="color:var(--mute)">متصفحك ما بيدعم العرض ثلاثي الأبعاد (WebGL). نفس الأقسام والموظفين متاحين هنا.</p>
+  <div class="grid" id="fbGrid"></div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const API = "/admin/f-api/hq";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const n2 = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-US");
+async function getJSON(u, opt) {
+  const r = await fetch(u, { credentials: "same-origin", headers: { Accept: "application/json", ...(opt && opt.headers) }, ...opt });
+  if (r.status === 401) { location.href = "/admin/login"; throw new Error("auth"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && !j.error) j.error = "HTTP " + r.status;
+  j.__status = r.status; return j;
+}
+
+let REG = { departments: [], actions: {} }, EMPLOYEES = [];
+const CORE = { executive: 1, sales: 1, accounting: 1, warehouse: 1, shipping: 1, marketing: 1, hr: 1 };
+
+// ═════════════ بيانات حيّة ═════════════
+const cache = {};
+async function dept(name, force) {
+  if (!force && cache[name] && Date.now() - cache[name].t < 30000) return cache[name].d;
+  const j = await getJSON(`${API}/dept/${name}`);
+  const d = j.data || j.overview; cache[name] = { t: Date.now(), d }; return d;
+}
+
+// ═════════════ عرض اللوحات ═════════════
+const statusTag = (s) => { const cls = /نفد|ملغي|منتهي/.test(s) ? "bad" : /تحت|ناقص|قرب/.test(s) ? "warn" : "ok"; return `<span class="tag ${cls}">${esc(s)}</span>`; };
+const table = (rows, cols) => rows && rows.length
+  ? `<table><tr>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>${rows.map(r => `<tr>${cols.map(c => `<td class="${c[2]||""}">${c[1](r)}</td>`).join("")}</tr>`).join("")}</table>`
+  : `<div class="empty">لا توجد بيانات مسجّلة في النظام لهذا الجزء.</div>`;
+const kpis = (arr) => `<div class="kpis">${arr.map(([l, v]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("")}</div>`;
+const tm = (t) => t ? new Date(Number(t)).toLocaleString("en-GB", { hour12:false, day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" }) : "";
+const RENDER = {
+  sales(d) { const s = d.summary || { today:{}, week:{}, month:{} };
+    return kpis([["مبيعات اليوم", n2(s.today.s)+" د"], ["طلبات اليوم", s.today.c ?? 0], ["آخر 7 أيام", n2(s.week.s)+" د"], ["آخر 30 يوم", n2(s.month.s)+" د"]])
+      + `<h3>طلبات اليوم</h3>` + table(d.today, [["#", r => r.id, "num"], ["الصفحة", r => esc(r.page_name)], ["الطلب", r => esc(r.order_string)], ["القيمة", r => n2(r.total), "num"], ["العنوان", r => esc(r.area || "—")], ["الحالة", r => statusTag(r.status)], ["", r => `<a class="link" target="_blank" href="/admin/invoice/${r.id}">فاتورة</a>${r.messenger_url ? ` · <a class="link" target="_blank" href="${esc(r.messenger_url)}">المحادثة</a>` : ""}`]])
+      + `<h3>هذا الشهر حسب الحالة</h3>` + table(d.byStatus, [["الحالة", r => statusTag(r.status)], ["العدد", r => r.c, "num"], ["القيمة", r => n2(r.s), "num"]])
+      + `<h3>الصفحات</h3>` + table(d.pages, [["الصفحة", r => esc(r.page_name)], ["الطلبات", r => r.count, "num"], ["القيمة", r => n2(r.sum), "num"]]); },
+  accounting(d) { const c = d.current || {}, p = d.previous || {};
+    return kpis([["إيراد الشهر", n2(c.revenue)+" د"], ["تكلفة البضاعة", n2(c.cost)+" د"], ["صافي الربح", n2(c.profit)+" د"], ["صافي الشهر الماضي", n2(p.profit)+" د"]])
+      + (d.flow ? kpis([["داخل الصندوق (الشهر)", n2(d.flow.inflow)+" د"], ["خارج الصندوق (الشهر)", n2(d.flow.outflow)+" د"]]) : "")
+      + `<h3>الحسابات النقدية</h3>` + table(d.accounts, [["الحساب", r => esc(r.name)], ["الرصيد", r => n2(r.balance), "num"]])
+      + `<h3>المصاريف هذا الشهر</h3>` + table(d.expenses, [["البند", r => esc(r.category || "غير مصنّف")], ["المبلغ", r => n2(r.s), "num"]])
+      + `<h3>مستحقات عند شركات التوصيل</h3>` + table(d.dues, [["الشركة", r => esc(r.courier)], ["المبلغ", r => n2(r.s), "num"], ["القيود", r => r.c, "num"]]); },
+  warehouse(d) { const low = d.items.filter(i => i.status !== "سليم").length;
+    return kpis([["أصناف فعّالة", d.items.length], ["تحت الحد / نافد", low]])
+      + `<h3>الأصناف والأرصدة</h3>` + table(d.items, [["#", r => r.id, "num"], ["الصنف", r => esc(r.name)], ["الرصيد", r => `${n2(r.stock)} ${esc(r.unit||"")}`, "num"], ["حد الطلب", r => r.reorder_point || "—", "num"], ["الحالة", r => statusTag(r.status)]])
+      + (d.legacy.length ? `<h3>الجرد القديم</h3>` + table(d.legacy, [["الصنف", r => esc(r.product)], ["الكمية", r => n2(r.stock), "num"], ["الحالة", r => statusTag(r.status)]]) : "")
+      + `<h3>آخر الحركات</h3>` + table(d.moves, [["الصنف", r => esc(r.name || "؟")], ["الكمية", r => (r.qty > 0 ? "+" : "") + n2(r.qty), "num"], ["النوع", r => esc(r.kind)], ["الوقت", r => tm(r.at), "num"]]); },
+  shipping(d) { return kpis([["بانتظار التجهيز", d.toShip.length], ["بوالص مسجّلة", d.waybills.length], ["شركات توصيل", d.couriers.length]])
+      + `<h3>طلبات جاهزة للتجهيز والشحن</h3>` + table(d.toShip, [["#", r => r.id, "num"], ["الطلب", r => esc(r.order_string)], ["العنوان", r => esc(r.area || "—")], ["الرقم", r => esc(r.phone || "—"), "num"], ["القيمة", r => n2(r.total), "num"], ["الحالة", r => statusTag(r.status)]])
+      + `<h3>البوالص</h3>` + table(d.waybills, [["التتبع", r => esc(r.tracking)], ["الشركة", r => esc(r.courier || "—")], ["المنطقة", r => esc(r.area)], ["الحالة", r => statusTag(r.status)], ["الأجرة", r => r.fee != null ? n2(r.fee) : "—", "num"]]); },
+  marketing(d) { const sn = d.conversations ? d.conversations.senders : 0, oc = d.ordersMonth ? d.ordersMonth.c : 0;
+    return kpis([["زبائن راسلوا (الشهر)", sn], ["طلبات الشهر", oc], ["تحويل تقريبي", sn ? Math.round(oc / sn * 100) + "%" : "—"]])
+      + `<h3>الحملات المسجّلة</h3>` + table(d.campaigns, [["الحملة", r => esc(r.name)], ["المنتج", r => esc(r.product || "—")], ["الميزانية", r => n2(r.budget), "num"], ["طلبات", r => r.orders_gained, "num"], ["الحكم", r => esc(r.verdict || "—")]])
+      + `<div class="empty" style="margin-top:12px">إنفاق إعلانات فيسبوك الفعلي غير مربوط بالنظام — المعروض الحملات المسجّلة فقط.</div>`; },
+  hr(d) { return kpis([["مستخدمو النظام", d.users.length], ["مهام مسجّلة", d.tasks.length]])
+      + `<h3>المهام</h3>` + table(d.tasks, [["المهمة", r => esc(r.title)], ["المسؤول", r => esc(r.assignee || "—")], ["الحالة", r => statusTag(r.status)], ["الموعد", r => esc(r.due_day || "—")]]); },
+  overview(d) { return `<h3>سجلات القسم في النظام</h3>` + table(d.tables, [["الجدول", r => esc(r.table)], ["عدد السجلات", r => r.count, "num"]])
+      + `<h3>الموظفين</h3>` + table(d.employees, [["الاسم", r => esc(r.name)], ["الوظيفة", r => esc(r.role)]]); }
+};
+
+// ═════════════ اللوحة الجانبية ═════════════
+const panel = { mode: null, emp: null, histories: {} };
+const deptOf = (id) => REG.departments.find(d => d.id === id);
+async function openDept(id) {
+  unlockForUI(); panel.mode = "dept"; $("chatbar").style.display = "none";
+  const d = deptOf(id); $("pTitle").textContent = d ? d.name : id;
+  $("pSub").textContent = "بيانات حيّة من قاعدة البيانات";
+  $("pBody").innerHTML = `<div class="empty">جارِ التحميل…</div>`; $("panel").classList.add("open");
+  try {
+    let html = "";
+    if (CORE[id]) html = RENDER[id](await dept(id, true));
+    const ov = (await getJSON(`${API}/overview/${id}`)); if (ov.ok) html += RENDER.overview(ov);
+    if (d) html += `<h3>شاشات القسم (النظام الحقيقي)</h3><div class="chips">${d.employees.flatMap(e => e.pages.map(p => `<button class="chip" data-emp="${e.id}" data-path="${esc(p.path)}">${esc(p.title)}</button>`)).join("")}</div>`;
+    $("pBody").innerHTML = html;
+    $("pBody").querySelectorAll("[data-path]").forEach(b => b.onclick = () => openPC(EMPLOYEES.find(e => e.id === b.dataset.emp), b.dataset.path));
+  } catch { $("pBody").innerHTML = `<div class="empty">تعذّر تحميل البيانات.</div>`; }
+}
+async function openApprovals() {
+  unlockForUI(); panel.mode = "dept"; $("chatbar").style.display = "none";
+  $("pTitle").textContent = "الموافقات والقضايا المعلّقة"; $("pSub").textContent = "من النظام الحقيقي — اضغط للانتقال";
+  $("panel").classList.add("open");
+  const j = await getJSON(`${API}/approvals`);
+  $("pBody").innerHTML = (j.items || []).length ? j.items.map(a => `<div class="appr"><span>${esc(a.label)}</span><span><b>${a.count}</b> · <a class="link" href="#" data-l="${esc(a.link)}">افتح</a></span></div>`).join("") : `<div class="empty">ما في إشي معلّق حالياً.</div>`;
+  $("pBody").querySelectorAll("[data-l]").forEach(a => a.onclick = (e) => { e.preventDefault(); openPC(null, a.dataset.l); });
+}
+
+// ═════════════ كمبيوتر الموظف: النظام الحقيقي نفسه ═════════════
+function openPC(emp, path) {
+  unlockForUI(); $("panel").classList.remove("open"); panel.mode = "pc";
+  const pages = emp ? emp.pages : [{ path, title: "النظام" }];
+  $("pcWho").textContent = emp ? `كمبيوتر ${emp.name} — ${emp.role}` : "شاشة النظام";
+  const go = (p) => { $("pcFrame").src = p; $("pcPop").href = p; $("pcTabs").querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.p === p)); };
+  $("pcTabs").innerHTML = pages.map(p => `<button class="tab" data-p="${esc(p.path)}">${esc(p.title)}</button>`).join("");
+  $("pcTabs").querySelectorAll(".tab").forEach(t => t.onclick = () => go(t.dataset.p));
+  $("pc").classList.add("open"); go(path || pages[0].path);
+}
+function closePC() { $("pc").classList.remove("open"); $("pcFrame").src = "about:blank"; panel.mode = null; if (world) world.relock(); }
+$("pcClose").onclick = closePC;
+
+// ═════════════ محادثة الموظف + العمليات ═════════════
+const QUICK = {
+  rana:["شو وضع الشركة اليوم؟","مين المسؤول عن الشكاوى؟"], layla:["لخّصلي أهم إشي لازم أعرفه اليوم","شو الموافقات المعلّقة؟"], basel:["ليش تغيّرت المبيعات هالأسبوع؟"],
+  omar:["فرجيني طلبات اليوم","أي صفحة الأقوى؟"], huda:["في طلبات ناقصة؟"], reem:["شو الكوبونات الفعّالة؟"], sami:["كم ربحنا هذا الشهر؟","قارن مع الشهر الماضي"],
+  waad:["كم رصيد الخزن؟"], khaled:["كم عنا جبنة بالمستودع؟","شو قرّب يخلص؟"], yousef:["شو الطلبات الجاهزة للشحن؟"], nour:["كيف أداء الحملات؟"], maha:["شو المهام المفتوحة؟"],
+  salma:["كم شكوى مفتوحة؟"], ziad:["في محادثات بتستنى موظف؟"], hussam:["شو وضع النظام؟"]
+};
+function openChat(emp) {
+  unlockForUI(); panel.mode = "chat"; panel.emp = emp;
+  $("pTitle").textContent = `${emp.name} — ${emp.role}`;
+  $("pSub").innerHTML = `${esc(emp.deptName)} · بيجاوب من بيانات النظام فقط · <a class="link" href="#" id="toPC">افتح كمبيوتره</a>`;
+  $("chatbar").style.display = "flex"; renderChat(); $("panel").classList.add("open");
+  $("toPC").onclick = (e) => { e.preventDefault(); openPC(emp); };
+  setTimeout(() => $("chatInput").focus(), 300);
+}
+const hist = () => (panel.histories[panel.emp.id] ||= []);
+function renderChat() {
+  const emp = panel.emp, H = hist();
+  const actBtns = (emp.actions || []).map(a => `<button class="chip" data-act="${a.id}">⚙️ ${esc(a.title)}</button>`).join("");
+  const chips = `<div class="chips">${(QUICK[emp.id] || []).map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}${actBtns}</div>`;
+  $("pBody").innerHTML = chips + `<div class="chat"><div class="msg them">أهلاً. أنا ${esc(emp.name)}، ${esc(emp.role)}. ${emp.actions && emp.actions.length ? "بقدر أجهّزلك عمليات على النظام وبتنفّذ بعد تأكيدك." : "بقدر أشرحلك وضع قسمي من بيانات النظام."}</div>${H.map((h, i) =>
+    `<div class="msg ${h.role === "me" ? "me" : "them"}">${esc(h.text)}${h.facts ? `<div class="facts">${esc(h.facts)}</div>` : ""}${h.action ? actionCard(h, i) : ""}</div>`).join("")}</div>`;
+  $("pBody").querySelectorAll("[data-q]").forEach(b => b.onclick = () => ask(b.dataset.q));
+  $("pBody").querySelectorAll("[data-act]").forEach(b => b.onclick = () => actionForm(b.dataset.act));
+  $("pBody").querySelectorAll("[data-run]").forEach(b => b.onclick = () => runAction(Number(b.dataset.run)));
+  $("pBody").querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { hist()[Number(b.dataset.cancel)].actionState = "cancelled"; renderChat(); });
+  $("pBody").scrollTop = 1e6;
+}
+function actionCard(h, i) {
+  const a = h.action, st = h.actionState;
+  if (st === "done") return `<div class="actcard">✅ تم التنفيذ فعلياً على النظام: ${esc(a.summary)}${h.actionResult ? `<div class="facts">${esc(h.actionResult)}</div>` : ""}</div>`;
+  if (st === "failed") return `<div class="actcard">❌ النظام رفض العملية: ${esc(h.actionResult)}</div>`;
+  if (st === "cancelled") return `<div class="actcard">أُلغيت — ما انعمل أي تغيير.</div>`;
+  if (st === "running") return `<div class="actcard">جارِ التنفيذ على النظام…</div>`;
+  return `<div class="actcard"><b>${esc(a.title)}</b><div>${esc(a.summary)}</div><div class="facts">${esc(a.method)} ${esc(a.path)}</div><div class="row"><button class="btn sm" data-run="${i}">تأكيد وتنفيذ</button><button class="btn ghost sm" data-cancel="${i}">إلغاء</button></div></div>`;
+}
+async function runAction(i) {
+  const h = hist()[i], a = h.action;
+  if (a.sensitive && !confirm(`تأكيد نهائي:\n${a.summary}\n\nهاي عملية حقيقية على النظام.`)) return;
+  h.actionState = "running"; renderChat();
+  const body = { ...a.body }; if (a.actorField) body[a.actorField] = "المدير (من المقر)";
+  try {
+    const j = await getJSON(a.path, { method: a.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (j.ok || (j.__status >= 200 && j.__status < 300 && !j.error)) { h.actionState = "done"; h.actionResult = j.id ? `رقم السجل: ${j.id}` : ""; cache.sales = cache.warehouse = cache.shipping = cache.executive = null; toast("✅ " + a.summary); }
+    else { h.actionState = "failed"; h.actionResult = j.error || "خطأ غير معروف"; }
+  } catch (e) { h.actionState = "failed"; h.actionResult = "تعذّر الاتصال بالنظام"; }
+  renderChat();
+}
+function actionForm(actId) {
+  const def = REG.actions[actId];
+  const fields = Object.entries(def.params).map(([k, lbl]) => def.enums && def.enums[k]
+    ? `<label>${esc(lbl.split("|")[0].includes(":") ? lbl : k)}<select data-k="${k}">${def.enums[k].map(v => `<option>${esc(v)}</option>`).join("")}</select></label>`
+    : `<input data-k="${k}" placeholder="${esc(lbl)}">`).join("");
+  hist().push({ role: "them", text: `جهّزلي تفاصيل «${def.title}» وبعرضها عليك للتأكيد:`, form: actId });
+  renderChat();
+  const last = $("pBody").querySelectorAll(".msg.them"); const box = last[last.length - 1];
+  box.insertAdjacentHTML("beforeend", `<div class="actform">${fields}<button class="btn sm" id="fsend">جهّز العملية</button><div class="facts" id="ferr"></div></div>`);
+  box.querySelectorAll("input,select").forEach(el => { el.addEventListener("keydown", e => e.stopPropagation()); el.addEventListener("keyup", e => e.stopPropagation()); });
+  box.querySelector("#fsend").onclick = async () => {
+    const params = {}; box.querySelectorAll("[data-k]").forEach(el => { if (el.value !== "") params[el.dataset.k] = el.value; });
+    const v = await getJSON(`${API}/validate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: panel.emp.id, proposal: { action: actId, params } }) });
+    if (!v.ok) { box.querySelector("#ferr").textContent = "⚠️ " + v.error; return; }
+    hist().push({ role: "them", text: "هاي العملية جاهزة. راجعها وأكّد:", action: v.action }); renderChat();
+  };
+}
+async function ask(q) {
+  q = String(q || "").trim(); if (!q || panel.busy) return;
+  panel.busy = true; $("chatInput").value = ""; const H = hist();
+  H.push({ role: "me", text: q }); H.push({ role: "them", text: "…" }); renderChat();
+  try {
+    const j = await getJSON(`${API}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: panel.emp.id, question: q, history: H.slice(0, -2).map(h => ({ role: h.role, text: h.text })) }) });
+    H.pop();
+    if (j.answer) { H.push({ role: "them", text: j.answer + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null }); if (!calling) speak(j.answer); }
+    else H.push({ role: "them", text: (j.note || j.error || "ما قدرت أجاوب هلأ.") + (j.status_items && j.status_items.length ? "\n\n" + j.status_items.join("\n") : ""), facts: j.facts });
+  } catch { H.pop(); H.push({ role: "them", text: "صار خطأ بالاتصال بالنظام." }); }
+  panel.busy = false; renderChat();
+}
+$("chatSend").onclick = () => ask($("chatInput").value);
+$("chatInput").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") ask($("chatInput").value); if (e.key === "Escape") closePanel(); });
+$("chatInput").addEventListener("keyup", (e) => e.stopPropagation());
+function closePanel() { $("panel").classList.remove("open"); panel.mode = null; if (world) world.relock(); }
+$("pClose").onclick = closePanel;
+
+// ── الصوت (حيث يدعم المتصفح) ──
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let tts = false;
+$("ttsBtn").onclick = () => { tts = !tts; $("ttsBtn").classList.toggle("on", tts); if (!tts) speechSynthesis.cancel(); };
+function arVoices() { return ("speechSynthesis" in window) ? speechSynthesis.getVoices().filter(v => /^ar/i.test(v.lang)) : []; }
+function speakAs(t, female, force) {
+  return new Promise((res) => {
+    if ((!tts && !force) || !("speechSynthesis" in window) || !t) return res();
+    const u = new SpeechSynthesisUtterance(String(t).replace(/[⚠️😟🙏💡✨✅]/g, ""));
+    u.lang = "ar-SA"; const vs = arVoices();
+    if (vs.length) { const fv = vs.find(v => /female|zeina|hoda|salma|laila|mariam/i.test(v.name)), mv = vs.find(v => /male|maged|tarik|naayf|hamed/i.test(v.name)); u.voice = (female ? fv : mv) || vs[female ? vs.length - 1 : 0]; }
+    u.pitch = female ? 1.15 : 0.9; u.rate = 1.0; u.onend = u.onerror = () => res(); speechSynthesis.speak(u);
+  });
+}
+function speak(t) { const e = panel.emp; speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel(); return speakAs(t, e && e.female); }
+function listenOnce() {
+  return new Promise((res) => { if (!SR) return res(""); const r = new SR(); r.lang = "ar-JO"; r.interimResults = false; let got = ""; r.onresult = (e) => { got = e.results[0][0].transcript; }; r.onerror = () => res(""); r.onend = () => res(got); r.start(); });
+}
+let calling = false;
+if (!SR) { $("micBtn").style.display = "none"; $("callBtn").style.display = "none"; $("meetMic").style.display = "none"; }
+$("callBtn").onclick = async () => {
+  if (calling) { calling = false; $("callBtn").classList.remove("on"); speechSynthesis.cancel(); return; }
+  calling = true; $("callBtn").classList.add("on"); const was = tts; tts = true; $("ttsBtn").classList.add("on");
+  toast(`📞 مكالمة مع ${panel.emp.name} — احكي، وكبسة 📞 ثانية بتنهي المكالمة`);
+  await speakAs(`أهلين، معك ${panel.emp.name}. تفضّل`, panel.emp.female, true);
+  while (calling && panel.mode === "chat") {
+    const heard = await listenOnce(); if (!calling) break;
+    if (!heard) continue;
+    if (/^(خلص|مع السلامة|باي|سكّر|اقفل)/.test(heard.trim())) break;
+    await ask(heard); const last = hist()[hist().length - 1];
+    await speakAs(last && last.text, panel.emp.female, true);
+  }
+  calling = false; tts = was; $("callBtn").classList.remove("on"); $("ttsBtn").classList.toggle("on", tts);
+};
+if (SR) $("micBtn").onclick = () => { const r = new SR(); r.lang = "ar-JO"; r.interimResults = false; $("micBtn").classList.add("on"); r.onresult = (e) => { $("chatInput").value = e.results[0][0].transcript; ask($("chatInput").value); }; r.onend = () => $("micBtn").classList.remove("on"); r.start(); };
+
+
+// ═════════════ قاعة الاجتماعات ═════════════
+const TYPE_LBL = { problem: "مشكلة", complaint: "شكوى", request: "طلب", suggestion: "اقتراح", idea: "فكرة", good: "إنجاز" };
+const meet = { id: null, attendees: [], feed: [], voice: false };
+function openMeetingSetup() {
+  unlockForUI(); $("panel").classList.remove("open"); panel.mode = "meet";
+  $("meet").classList.add("open"); $("meetBar").style.display = "none"; $("meetMin").style.display = "none";
+  $("meetTitle").textContent = "قاعة الاجتماعات — اجتماع جديد";
+  $("meetBody").innerHTML = `<p style="color:var(--mute)">اختار مين يحضر. كل موظف رح يعرض وضع شغله، مشاكله، شكاويه، طلباته واقتراحاته — من بيانات النظام الحقيقية.</p>
+    <input id="meetTopic" placeholder="موضوع الاجتماع (اختياري) — مثلاً: مراجعة الأسبوع" style="width:100%;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font-family:inherit">
+    <div class="depts">${REG.departments.map(d => `<label><input type="checkbox" checked value="${d.id}"> ${esc(d.name)} (${d.employees.length})</label>`).join("")}</div>
+    <button class="btn" id="meetStart">ابدأ الاجتماع</button>`;
+  $("meetTopic").addEventListener("keydown", e => e.stopPropagation());
+  $("meetStart").onclick = startMeeting;
+}
+async function startMeeting() {
+  const depts = [...$("meetBody").querySelectorAll(".depts input:checked")].map(i => i.value);
+  const ids = REG.departments.filter(d => depts.includes(d.id)).flatMap(d => d.employees.map(e => e.id));
+  if (!ids.length) return toast("اختار قسم واحد على الأقل");
+  const topic = $("meetTopic").value.trim();
+  $("meetBody").innerHTML = `<div class="empty">الموظفين داخلين القاعة وبحضّروا تقاريرهم من النظام…</div>`;
+  if (world) world.gather(ids);
+  const j = await getJSON(`${API}/meeting`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, attendees: ids }) });
+  if (!j.ok) { $("meetBody").innerHTML = `<div class="empty">${esc(j.error || "تعذّر بدء الاجتماع")}</div>`; return; }
+  meet.id = j.id; meet.attendees = j.attendees; meet.feed = [];
+  $("meetTitle").textContent = `اجتماع #${j.id}${topic ? " — " + topic : ""} · ${ids.length} موظف`;
+  $("meetMin").href = `${API}/meeting/${j.id}`; $("meetMin").style.display = "";
+  $("meetTo").innerHTML = `<option value="all">للكل</option>` + j.attendees.map(a => `<option value="${a.id}">${esc(a.name)} — ${esc(a.role)}</option>`).join("");
+  $("meetBar").style.display = "flex"; renderMeeting();
+  if (meet.voice) for (const a of j.attendees) { highlight(a.id); await speakAs(`${a.name}: ${a.speech}`, a.female, true); if (!meet.voice || !$("meet").classList.contains("open")) break; }
+  highlight(null);
+}
+function highlight(id) { $("meetBody").querySelectorAll(".mcard").forEach(c => c.classList.toggle("speaking", c.dataset.id === id)); if (world) world.speaking(id); }
+function renderMeeting() {
+  const counts = {}; meet.attendees.forEach(a => a.items.forEach(i => counts[i.type] = (counts[i.type] || 0) + 1));
+  const summary = Object.entries(counts).map(([k, v]) => `<span class="it"><span class="k ${k}">${TYPE_LBL[k]}</span> ${v}</span>`).join(" ");
+  $("meetBody").innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">${summary}</div>
+    <div class="mgrid">${meet.attendees.map(a => `<div class="mcard" data-id="${a.id}">
+      <div class="who">${esc(a.name)} <small>· ${esc(a.role)} · ${esc(a.deptName)}</small></div>
+      <div class="speech">${esc(a.speech)}</div>
+      ${a.items.map((i, k) => `<div class="it"><span class="k ${i.type}">${TYPE_LBL[i.type] || i.type}</span><span>${esc(i.text)}</span>${i.type !== "good" ? `<button class="chip" data-task="${a.id}:${k}">حوّلها لمهمة</button>` : ""}</div>`).join("")}
+      <div class="row" style="display:flex;gap:6px;margin-top:8px"><button class="chip" data-ask="${a.id}">وجّه سؤال</button><button class="chip" data-chat="${a.id}">محادثة خاصة</button></div>
+    </div>`).join("")}</div>
+    <div class="feed">${meet.feed.map(f => f.ceo ? `<div class="msg me">أنت${f.to !== "all" ? " ← " + esc(nameOf(f.to)) : " ← الكل"}: ${esc(f.text)}</div>` : `<div class="msg them"><b>${esc(f.name)}:</b> ${esc(f.speech)}</div>`).join("")}<div id="taskCard"></div></div>`;
+  $("meetBody").querySelectorAll("[data-ask]").forEach(b => b.onclick = () => { $("meetTo").value = b.dataset.ask; $("meetIn").focus(); });
+  $("meetBody").querySelectorAll("[data-chat]").forEach(b => b.onclick = () => { closeMeeting(true); openChat(EMPLOYEES.find(e => e.id === b.dataset.chat)); });
+  $("meetBody").querySelectorAll("[data-task]").forEach(b => b.onclick = () => meetingTask(b.dataset.task));
+}
+const nameOf = (id) => (EMPLOYEES.find(e => e.id === id) || {}).name || id;
+async function meetingTask(key) {
+  const [id, k] = key.split(":"); const a = meet.attendees.find(x => x.id === id); const it = a.items[Number(k)];
+  const v = await getJSON(`${API}/validate`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ employee: "maha", proposal: { action: "team_task", params: { title: `${TYPE_LBL[it.type]} من ${a.name}: ${it.text}`.slice(0, 200), assignee: a.name, priority: it.type === "problem" || it.type === "complaint" ? "عالية" : "عادية" } } }) });
+  if (!v.ok) return toast("⚠️ " + v.error);
+  const box = $("taskCard");
+  box.innerHTML = `<div class="actcard"><b>مهمة جديدة للفريق</b><div>${esc(v.action.body.title)}</div><div class="facts">المسؤول: ${esc(v.action.body.assignee)} · الأولوية: ${esc(v.action.body.priority)}</div><div class="row"><button class="btn sm" id="tOk">تأكيد وإضافة للنظام</button><button class="btn ghost sm" id="tNo">إلغاء</button></div></div>`;
+  box.scrollIntoView({ behavior: "smooth" });
+  $("tNo").onclick = () => box.innerHTML = "";
+  $("tOk").onclick = async () => {
+    const j = await getJSON(v.action.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v.action.body) });
+    box.innerHTML = j.ok ? `<div class="actcard">✅ انضافت المهمة فعلياً بنظام الفريق (رقم ${j.id}).</div>` : `<div class="actcard">❌ النظام رفض: ${esc(j.error || "")}</div>`;
+  };
+}
+async function meetingSay() {
+  const text = $("meetIn").value.trim(); if (!text || !meet.id) return;
+  const to = $("meetTo").value; $("meetIn").value = "";
+  meet.feed.push({ ceo: true, to, text }); renderMeeting();
+  const j = await getJSON(`${API}/meeting/${meet.id}/say`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, to, attendees: meet.attendees.map(a => a.id) }) });
+  for (const r of j.replies || []) { meet.feed.push({ name: r.name, speech: r.speech, female: r.female, id: r.id }); }
+  renderMeeting(); $("meetBody").scrollTop = 1e6;
+  if (meet.voice) for (const r of j.replies || []) { highlight(r.id); await speakAs(`${r.name}: ${r.speech}`, r.female, true); }
+  highlight(null);
+}
+function closeMeeting(keepPanel) {
+  if (meet.id) getJSON(`${API}/meeting/${meet.id}/end`, { method: "POST" }).catch(() => {});
+  meet.id = null; speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel();
+  $("meet").classList.remove("open"); if (world) world.release();
+  if (!keepPanel) { panel.mode = null; if (world) world.relock(); }
+}
+$("meetClose").onclick = () => closeMeeting();
+$("meetSend").onclick = meetingSay;
+$("meetIn").addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") meetingSay(); });
+$("meetIn").addEventListener("keyup", e => e.stopPropagation());
+$("meetTts").onclick = () => { meet.voice = !meet.voice; $("meetTts").classList.toggle("on", meet.voice); if (!meet.voice) speechSynthesis.cancel(); };
+$("meetMic").onclick = async () => { $("meetMic").classList.add("on"); const t = await listenOnce(); $("meetMic").classList.remove("on"); if (t) { $("meetIn").value = t; meetingSay(); } };
+
+// ═════════════ الإشعارات ═════════════
+let lastNotif = Date.now() - 6 * 3600 * 1000; const seen = new Set();
+function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; $("toasts").prepend(d); setTimeout(() => d.remove(), 9000); while ($("toasts").children.length > 4) $("toasts").lastChild.remove(); }
+async function pollNotifs() { try { const j = await getJSON(`${API}/notifications?since=${lastNotif}`); for (const it of j.items || []) { const k = it.kind + it.text; if (seen.has(k)) continue; seen.add(k); toast(it.text); } lastNotif = Date.now() - 60000; } catch {} }
+
+// ═════════════ الوضع المبسّط ═════════════
+function fallback() {
+  $("loading").style.display = "none"; $("overlay").style.display = "none"; $("scene").style.display = "none";
+  document.querySelectorAll(".hud").forEach(h => h.style.display = "none"); $("fallback").style.display = "block";
+  const g = $("fbGrid");
+  for (const d of REG.departments) {
+    const b = document.createElement("button"); b.textContent = "🏢 " + d.name; b.onclick = () => openDept(d.id); g.appendChild(b);
+    for (const e of d.employees) { const c = document.createElement("button"); c.textContent = `💬 ${e.name} — ${e.role}`; c.onclick = () => openChat(EMPLOYEES.find(x => x.id === e.id)); g.appendChild(c); }
+  }
+}
+
+// ═════════════ العالم ثلاثي الأبعاد ═════════════
+let world = null;
+function unlockForUI() { if (world) world.unlock(); }
+function webglOK() { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } }
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); draw(x, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
+  t.userData.canvas = c; t.userData.ctx = x; return t;
+}
+function noise(x, w, h, base, amp, n = 9000) { x.fillStyle = base; x.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? "0,0,0" : "255,255,255"},${Math.random() * amp})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }
+
+function buildWorld() {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  $("scene").appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.background = canvasTex(16, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#5d8fc9"); g.addColorStop(.55, "#b9d3ea"); g.addColorStop(1, "#e9efe9"); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+  scene.fog = new THREE.Fog(0xcfdde8, 70, 200);
+  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 320);
+  const EYE = 1.65;
+
+  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x5b4f43, 0.6));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 2.3); sun.position.set(10, 45, 30); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 30, bottom: -30, near: 1, far: 140 }); sun.target.position.set(30, 0, 0); scene.add(sun, sun.target);
+
+  const M = {
+    oak: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (x, w, h) => { x.fillStyle = "#8a6a4a"; x.fillRect(0, 0, w, h); for (let i = 0; i < 16; i++) { x.fillStyle = `hsl(28,${30 + Math.random() * 12}%,${34 + Math.random() * 10}%)`; x.fillRect(0, i * 32, w, 31); for (let k = 0; k < 30; k++) { x.strokeStyle = "rgba(40,24,10,.12)"; x.beginPath(); const y = i * 32 + Math.random() * 32; x.moveTo(0, y); x.bezierCurveTo(w * .3, y + 4, w * .6, y - 4, w, y + 2); x.stroke(); } } }, [6, 6]), roughness: 0.55 }),
+    carpet: new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => noise(x, w, h, "#3d4250", .07, 14000), [8, 8]), roughness: 0.95 }),
+    carpet2: new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => noise(x, w, h, "#4a4440", .07, 14000), [8, 8]), roughness: 0.95 }),
+    concrete: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (x, w, h) => { noise(x, w, h, "#8d8f8f", .06, 22000); x.strokeStyle = "rgba(0,0,0,.18)"; x.lineWidth = 2; x.strokeRect(0, 0, w, h); }, [8, 6]), roughness: 0.8 }),
+    marble: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (x, w, h) => { noise(x, w, h, "#e9e6e0", .04, 6000); for (let i = 0; i < 18; i++) { x.strokeStyle = "rgba(120,120,130,.18)"; x.lineWidth = 1 + Math.random() * 2; x.beginPath(); x.moveTo(Math.random() * w, 0); x.bezierCurveTo(Math.random() * w, h * .3, Math.random() * w, h * .7, Math.random() * w, h); x.stroke(); } x.strokeStyle = "rgba(0,0,0,.08)"; x.strokeRect(0, 0, w, h); }, [6, 6]), roughness: 0.25 }),
+    wall: new THREE.MeshStandardMaterial({ color: 0xe8e5df, roughness: 0.92 }),
+    wallDark: new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: 0.8 }),
+    ceiling: new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 1 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xbfd8e6, roughness: 0.05, transparent: true, opacity: 0.22 }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.35, metalness: 0.85 }),
+    black: new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.4, metalness: 0.2 }),
+    desk: new THREE.MeshStandardMaterial({ color: 0xf2f0ec, roughness: 0.45 }),
+    walnut: new THREE.MeshStandardMaterial({ color: 0x4a3122, roughness: 0.45 }),
+    leather: new THREE.MeshStandardMaterial({ color: 0x1d1d20, roughness: 0.55 }),
+    fabric: new THREE.MeshStandardMaterial({ color: 0x5b6470, roughness: 0.95 }),
+    plant: new THREE.MeshStandardMaterial({ color: 0x3f6b3a, roughness: 0.8 }),
+    pot: new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.6 }),
+    rack: new THREE.MeshStandardMaterial({ color: 0x2f5fa0, roughness: 0.5, metalness: 0.5 }),
+    rackBeam: new THREE.MeshStandardMaterial({ color: 0xe07a1f, roughness: 0.5, metalness: 0.4 }),
+    box: new THREE.MeshStandardMaterial({ map: canvasTex(128, 128, (x, w, h) => { noise(x, w, h, "#b58a5a", .05, 1500); x.fillStyle = "rgba(255,255,255,.55)"; x.fillRect(0, h * .45, w, h * .1); }), roughness: 0.9 }),
+    screenOn: new THREE.MeshStandardMaterial({ map: canvasTex(256, 160, (x, w, h) => { x.fillStyle = "#0e1622"; x.fillRect(0, 0, w, h); x.fillStyle = "#1c2a3d"; x.fillRect(0, 0, w, 22); for (let i = 0; i < 7; i++) { x.fillStyle = `rgba(216,180,106,${.25 + Math.random() * .4})`; x.fillRect(16, 34 + i * 17, 60 + Math.random() * 150, 8); } }), emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.3 })
+  };
+  M.screenOn.emissiveMap = M.screenOn.map;
+
+  const colliders = [];
+  const box = (w, h, d, mat, x, y, z, { collide = false, cast = true, parent = scene } = {}) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; parent.add(m);
+    if (collide) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 }); return m;
+  };
+  const H = 3.4, T = 0.2;
+  const floor = (x0, x1, z0, z1, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.001, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m); };
+  const wallX = (x0, x1, z, mat = M.wall) => x1 - x0 > 0.01 && box(x1 - x0, H, T, mat, (x0 + x1) / 2, H / 2, z, { collide: true });
+  const wallZ = (z0, z1, x, mat = M.wall) => z1 - z0 > 0.01 && box(T, H, z1 - z0, mat, x, H / 2, (z0 + z1) / 2, { collide: true });
+  const label = (text, w = 2.4, h = 0.5, opts = {}) => {
+    const t = canvasTex(1024, Math.round(1024 * h / w), (x, cw, ch) => { x.fillStyle = opts.bg || "#14181f"; x.fillRect(0, 0, cw, ch); x.fillStyle = opts.color || "#d8b46a"; x.font = `600 ${Math.round(ch * .5)}px "Segoe UI",Tahoma,Arial`; x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl"; x.fillText(text, cw / 2, ch / 2 + 2); });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35, transparent: !!opts.transparent }));
+    return m;
+  };
+
+  // ═════════ المخطط: يُبنى من سجل الأقسام ═════════
+  const DEPTH = 12, CZ = 3;   // عمق الغرف، نصف عرض الممر
+  const WIDE = { executive: 16, warehouse: 16, shipping: 14, meeting: 22 };
+  const NORTH = ["sales", "service", "crm", "accounting", "meeting", "executive"];
+  const SOUTH = ["marketing", "hr", "tech", "development", "operations", "procurement", "warehouse", "shipping"];
+  const list = (ids) => ids.map(id => deptOf(id)).filter(Boolean);
+  // أي قسم جديد بالسجل مش موجود بالقوائم بينضاف تلقائياً للجهة الأقصر
+  const placed = new Set([...NORTH, ...SOUTH, "reception"]);
+  const extra = REG.departments.filter(d => !placed.has(d.id));
+  const north = list(NORTH), south = list(SOUTH);
+  extra.forEach(d => (north.length <= south.length ? north : south).push(d));
+  const X0 = -12;
+  const layout = (arr, side) => { let x = X0; return arr.map(d => { const w = WIDE[d.id] || 11; const r = { d, x0: x, x1: x + w, z0: side > 0 ? CZ : -CZ - DEPTH, z1: side > 0 ? CZ + DEPTH : -CZ, side }; x += w; return r; }); };
+  const rooms = [...layout(north, 1), ...layout(south, -1)];
+  const XEND = Math.max(...rooms.map(r => r.x1));
+  const ZN = CZ + DEPTH, ZS = -CZ - DEPTH;
+  const ROOMS = [{ id: "reception", name: "الاستقبال", x0: -26, x1: X0, z0: ZS, z1: ZN }, { id: "corridor", name: "الممر الرئيسي", x0: X0, x1: XEND, z0: -CZ, z1: CZ },
+                 ...rooms.map(r => ({ id: r.d.id, name: r.d.name, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 }))];
+  const northEnd = Math.max(...rooms.filter(r => r.side > 0).map(r => r.x1));
+  const southEnd = Math.max(...rooms.filter(r => r.side < 0).map(r => r.x1));
+  if (northEnd < XEND) ROOMS.push({ id: "lounge", name: "استراحة الموظفين", x0: northEnd, x1: XEND, z0: CZ, z1: ZN });
+  if (southEnd < XEND) ROOMS.push({ id: "lounge2", name: "استراحة", x0: southEnd, x1: XEND, z0: ZS, z1: -CZ });
+
+  floor(-26, X0, ZS, ZN, M.marble); floor(X0, XEND, -CZ, CZ, M.marble);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(XEND + 26, ZN - ZS), M.ceiling); ceil.rotation.x = Math.PI / 2; ceil.position.set((XEND - 26) / 2, H, 0); scene.add(ceil);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 400), new THREE.MeshStandardMaterial({ color: 0x6f7a63, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; scene.add(ground);
+
+  const curtain = (axis, a0, a1, fixed) => {
+    const len = a1 - a0, mid = (a0 + a1) / 2;
+    if (axis === "x") { box(len, 0.35, 0.3, M.black, mid, 0.175, fixed); box(len, 0.25, 0.3, M.black, mid, H - 0.125, fixed); box(len, H - 0.6, 0.04, M.glass, mid, H / 2, fixed, { cast: false }); colliders.push({ minX: a0, maxX: a1, minZ: fixed - 0.15, maxZ: fixed + 0.15 }); for (let p = a0; p <= a1 + 0.01; p += 2.5) box(0.08, H, 0.12, M.black, p, H / 2, fixed); }
+    else { box(0.3, 0.35, len, M.black, fixed, 0.175, mid); box(0.3, 0.25, len, M.black, fixed, H - 0.125, mid); box(0.04, H - 0.6, len, M.glass, fixed, H / 2, mid, { cast: false }); colliders.push({ minX: fixed - 0.15, maxX: fixed + 0.15, minZ: a0, maxZ: a1 }); for (let p = a0; p <= a1 + 0.01; p += 2.5) box(0.12, H, 0.08, M.black, fixed, H / 2, p); }
+  };
+  curtain("x", -26, XEND, ZN); curtain("x", -26, XEND, ZS); curtain("z", ZS, ZN, -26); curtain("z", ZS, ZN, XEND);
+
+  const doors = [], interact = [], people = [], screens = [];
+  const meetSeats = [], empPeople = {}; let meetSpot = null;
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e8, emissiveIntensity: 1.6 });
+  const ceilingLights = (r) => { for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 4.5) for (let z = r.z0 + 2.5; z < r.z1 - 1; z += 4.5) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), panelMat); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, z); scene.add(p); } const pl = new THREE.PointLight(0xfff1df, 12, 15, 1.6); pl.position.set((r.x0 + r.x1) / 2, H - 0.4, (r.z0 + r.z1) / 2); scene.add(pl); };
+
+  function addDoor(cx, z, width, name, facing) {
+    const g = new THREE.Group(); g.position.set(cx, 0, z); scene.add(g);
+    box(width, 2.38, 0.05, M.glass, 0, 1.19, 0, { parent: g, cast: false });
+    box(width, 0.06, 0.08, M.steel, 0, 2.38, 0, { parent: g }); box(0.05, 2.38, 0.08, M.steel, -width / 2, 1.19, 0, { parent: g }); box(0.05, 2.38, 0.08, M.steel, width / 2, 1.19, 0, { parent: g });
+    box(0.04, 0.6, 0.12, M.steel, width / 2 - 0.18, 1.05, 0, { parent: g });
+    const col = { minX: cx - width / 2, maxX: cx + width / 2, minZ: z - 0.08, maxZ: z + 0.08, disabled: false }; colliders.push(col);
+    const sign = label(name, 2.2, 0.34); sign.position.set(cx, 2.88, z + facing * 0.12); sign.rotation.y = facing > 0 ? 0 : Math.PI; scene.add(sign);
+    doors.push({ g, width, col, open: 0, target: 0, closeAt: 0, name, pos: new THREE.Vector3(cx, 1.2, z) });
+  }
+
+  // ── أثاث ──
+  const chair = (x, z, rot = 0, mat = M.leather) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(0.5, 0.08, 0.5, mat, 0, 0.48, 0, { parent: g }); box(0.5, 0.6, 0.07, mat, 0, 0.82, -0.23, { parent: g }); box(0.05, 0.42, 0.05, M.steel, 0, 0.23, 0, { parent: g }); box(0.6, 0.03, 0.06, M.steel, 0, 0.03, 0, { parent: g }); box(0.06, 0.03, 0.6, M.steel, 0, 0.03, 0, { parent: g }); return g; };
+  const monitor = (x, y, z, rot = 0, w = 0.62, h = 0.36, mat = M.screenOn) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); box(w + 0.03, h + 0.03, 0.03, M.black, 0, h / 2 + 0.12, 0, { parent: g }); const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); s.position.set(0, h / 2 + 0.12, 0.017); g.add(s); box(0.04, 0.12, 0.04, M.black, 0, 0.06, -0.02, { parent: g }); box(0.2, 0.01, 0.14, M.black, 0, 0.005, -0.02, { parent: g }); return g; };
+  const desk = (x, z, w = 1.6, d = 0.8, mat = M.desk) => { box(w, 0.04, d, mat, x, 0.74, z); box(0.04, 0.72, d - 0.05, M.steel, x - w / 2 + 0.05, 0.36, z); box(0.04, 0.72, d - 0.05, M.steel, x + w / 2 - 0.05, 0.36, z); box(0.36, 0.02, 0.12, M.black, x, 0.77, z); colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 }); };
+  const plant = (x, z, s = 1) => { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); box(0.4 * s, 0.45 * s, 0.4 * s, M.pot, 0, 0.225 * s, 0, { parent: g }); for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 10, 8), M.plant); l.position.set((Math.random() - .5) * .35 * s, (0.6 + Math.random() * .6) * s, (Math.random() - .5) * .35 * s); l.scale.y = 1.4; l.castShadow = true; g.add(l); } colliders.push({ minX: x - .25, maxX: x + .25, minZ: z - .25, maxZ: z + .25 }); };
+  const sofa = (x, z, rot = 0, w = 2.2) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(w, 0.42, 0.85, M.fabric, 0, 0.21, 0, { parent: g }); box(w, 0.5, 0.2, M.fabric, 0, 0.6, -0.33, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, -w / 2, 0.3, 0, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, w / 2, 0.3, 0, { parent: g }); const alongX = Math.abs(Math.sin(rot)) < 0.5; colliders.push(alongX ? { minX: x - w / 2 - .1, maxX: x + w / 2 + .1, minZ: z - .45, maxZ: z + .45 } : { minX: x - .45, maxX: x + .45, minZ: z - w / 2 - .1, maxZ: z + w / 2 + .1 }); };
+  const shelfUnit = (x, z, rot = 0) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(1.6, 2.2, 0.4, M.walnut, 0, 1.1, 0, { parent: g }); for (let i = 0; i < 5; i++) for (let k = 0; k < 6; k++) if (Math.random() > .25) box(0.08, 0.28, 0.25, new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(Math.random(), .3, .35 + Math.random() * .2), roughness: .8 }), -0.65 + k * 0.25, 0.25 + i * 0.42, 0.05, { parent: g }); };
+
+  // ── شاشات حيّة ──
+  const liveScreen = (w, h, draw) => { const t = canvasTex(1024, Math.round(1024 * h / w), (x, cw, ch) => { x.fillStyle = "#0d1118"; x.fillRect(0, 0, cw, ch); }); const mat = new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.9, roughness: 0.3 }); screens.push({ t, draw }); return mat; };
+  const scr = (x, cw, ch, title) => { x.fillStyle = "#0d1118"; x.fillRect(0, 0, cw, ch); x.fillStyle = "#1a2230"; x.fillRect(0, 0, cw, ch * 0.16); x.direction = "rtl"; x.textAlign = "right"; x.textBaseline = "middle"; x.fillStyle = "#d8b46a"; x.font = `600 ${Math.round(ch * 0.085)}px Segoe UI,Tahoma,Arial`; x.fillText(title, cw - 24, ch * 0.08); };
+  const kv = (x, cw, ch, rows, top = 0.24) => { const lh = (1 - top - 0.04) / Math.max(rows.length, 1); rows.forEach(([k, v, col], i) => { const y = ch * (top + lh * i + lh / 2); x.textAlign = "right"; x.fillStyle = "#98a2b3"; x.font = `${Math.round(ch * Math.min(0.07, lh * 0.55))}px Segoe UI,Tahoma,Arial`; x.fillText(k, cw - 28, y); x.textAlign = "left"; x.fillStyle = col || "#eef1f6"; x.font = `700 ${Math.round(ch * Math.min(0.08, lh * 0.62))}px Segoe UI,Tahoma,Arial`; x.fillText(String(v), 28, y); }); };
+  const wallScreen = (r, mat, w = 3, h = 1.7) => { const far = r.side > 0 ? r.z1 - 0.13 : r.z0 + 0.13; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set((r.x0 + r.x1) / 2, 1.95, far); m.rotation.y = r.side > 0 ? Math.PI : 0; scene.add(m); box(w + 0.12, h + 0.12, 0.04, M.black, m.position.x, 1.95, far + (r.side > 0 ? 0.03 : -0.03)); return m; };
+  async function refreshScreens() { for (const s of screens) { try { await s.draw(s.t.userData.ctx, s.t.userData.canvas.width, s.t.userData.canvas.height); s.t.needsUpdate = true; } catch {} } }
+
+  // ═════════ الشخصيات ═════════
+  const SKIN = [0xc99a78, 0xb98563, 0xd8ad8a, 0xa8775a];
+  const SUITS = [0x23272f, 0x2b3442, 0x3a2f45, 0x37474f, 0x4b5a6b, 0x2e4a3a, 0x55463a, 0x6b3a4a];
+  function human({ x, z, rot = 0, suit, shirt = 0xf3f3f3, hair = 0x241a14, female = false, seated = false, emp = null }) {
+    suit = suit ?? SUITS[Math.floor(Math.random() * SUITS.length)];
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+    const skin = new THREE.MeshStandardMaterial({ color: SKIN[Math.floor(Math.random() * SKIN.length)], roughness: 0.6 });
+    const cloth = new THREE.MeshStandardMaterial({ color: suit, roughness: 0.75 }), shirtM = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.7 });
+    const pants = new THREE.MeshStandardMaterial({ color: female ? suit : 0x1b1e24, roughness: 0.8 }), hairM = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.85 });
+    const cap = (r, len, mat) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 12), mat); m.castShadow = true; return m; };
+    const hips = new THREE.Group(); hips.position.y = seated ? 0.5 : 0.95; g.add(hips);
+    const legL = new THREE.Group(), legR = new THREE.Group(); legL.position.x = 0.1; legR.position.x = -0.1; hips.add(legL, legR);
+    for (const L of [legL, legR]) { const th = cap(0.075, 0.36, pants); th.position.y = -0.24; L.add(th); const knee = new THREE.Group(); knee.position.y = -0.46; L.add(knee); const sh = cap(0.06, 0.34, pants); sh.position.y = -0.22; knee.add(sh); const f = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.24), M.black); f.position.set(0, -0.44, 0.05); knee.add(f); L.userData.knee = knee; }
+    if (seated) { legL.rotation.x = legR.rotation.x = -Math.PI / 2; legL.userData.knee.rotation.x = legR.userData.knee.rotation.x = Math.PI / 2; }
+    const torso = new THREE.Group(); hips.add(torso);
+    const chest = cap(female ? 0.15 : 0.17, 0.34, cloth); chest.position.y = 0.3; chest.scale.z = 0.68; torso.add(chest);
+    const sv = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.22), shirtM); sv.position.set(0, 0.46, 0.118); torso.add(sv);
+    if (female) { const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.42, 16), cloth); sk.position.y = -0.12; sk.castShadow = true; torso.add(sk); }
+    const neck = cap(0.045, 0.06, skin); neck.position.y = 0.6; torso.add(neck);
+    const head = new THREE.Group(); head.position.y = 0.74; torso.add(head);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 24, 18), skin); skull.scale.set(0.9, 1.08, 0.98); skull.castShadow = true; head.add(skull);
+    const hm = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 18, 0, Math.PI * 2, 0, female ? Math.PI * 0.62 : Math.PI * 0.45), hairM); hm.scale.set(0.93, 1.1, 1.02); hm.position.y = 0.012; hm.rotation.x = -0.25; head.add(hm);
+    if (female) { const b = cap(0.09, 0.2, hairM); b.position.set(0, -0.06, -0.06); head.add(b); }
+    const eyeM = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.3 });
+    for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), eyeM); e.position.set(0.035 * s, 0.015, 0.093); head.add(e); }
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.04, 8), skin); nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.01, 0.105); head.add(nose);
+    const arms = [];
+    for (const s of [-1, 1]) { const sh = new THREE.Group(); sh.position.set(0.2 * s, 0.5, 0); torso.add(sh); const up = cap(0.055, 0.26, cloth); up.position.y = -0.17; sh.add(up); const el = new THREE.Group(); el.position.y = -0.33; sh.add(el); const fo = cap(0.047, 0.24, cloth); fo.position.y = -0.15; el.add(fo); const hand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), skin); hand.position.y = -0.31; hand.scale.set(0.8, 1.1, 0.6); el.add(hand); sh.rotation.z = 0.06 * s; arms.push({ sh, el }); }
+    if (seated) arms.forEach(a => { a.sh.rotation.x = -0.75; a.el.rotation.x = -0.9; });
+    const p = { g, hips, torso, head, arms, legL, legR, seated, phase: Math.random() * 10, emp, typing: seated };
+    if (emp) { const tag = label(`${emp.name} · ${emp.role}`, 1.7, 0.22, { bg: "#0e1118", color: "#eef1f6" }); tag.position.y = seated ? 1.62 : 2.08; g.add(tag); p.tag = tag; colliders.push({ minX: x - .3, maxX: x + .3, minZ: z - .3, maxZ: z + .3 }); }
+    people.push(p); return p;
+  }
+  const empObj = (id) => EMPLOYEES.find(e => e.id === id);
+  const placeEmp = (emp, opt) => {
+    const p = human({ ...opt, emp, female: !!emp.female });
+    const it = { kind: "emp", pos: new THREE.Vector3(opt.x, 1.4, opt.z), radius: 2.5, label: `تكلّم مع ${emp.name} (${emp.role})`, action: () => openChat(emp) };
+    interact.push(it); p.it = it; p.home = { x: opt.x, z: opt.z, rot: opt.rot || 0, seated: !!opt.seated }; empPeople[emp.id] = p;
+    return p;
+  };
+  function setSeated(p, on) {
+    p.seated = on; p.typing = on && !p.inMeeting; p.hips.position.y = on ? 0.5 : 0.95;
+    p.legL.rotation.x = p.legR.rotation.x = on ? -Math.PI / 2 : 0; p.legL.userData.knee.rotation.x = p.legR.userData.knee.rotation.x = on ? Math.PI / 2 : 0;
+    p.arms.forEach(a => { a.sh.rotation.x = on && p.typing ? -0.75 : on ? -0.35 : 0; a.el.rotation.x = on && p.typing ? -0.9 : on ? -0.6 : 0; });
+    if (p.tag) p.tag.position.y = on ? 1.62 : 2.08;
+  }
+  function placeAt(p, x, z, rot) { p.g.position.set(x, 0, z); p.g.rotation.y = rot; p.it.pos.set(x, 1.4, z); }
+  const workstation = (emp, pos) => interact.push({ kind: "pc", pos, radius: 2.1, label: `افتح كمبيوتر ${emp.name}: ${emp.pages.map(p => p.title).slice(0, 2).join("، ")}${emp.pages.length > 2 ? "…" : ""}`, action: () => openPC(emp) });
+
+  // ═════════ الاستقبال ═════════
+  {
+    const R = ROOMS[0]; ceilingLights(R);
+    const logo = label("مقر الشركة", 5, 1.0); logo.position.set(-25.82, 2.3, 0); logo.rotation.y = Math.PI / 2; scene.add(logo);
+    box(0.3, 3.0, 7, M.walnut, -25.7, 1.5, 0);
+    const rd = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.1, 40, 1, true, -Math.PI * 0.35, Math.PI * 0.7), M.walnut.clone()); rd.material.side = THREE.DoubleSide; rd.position.set(-21.5, 0.55, 0); rd.rotation.y = -Math.PI / 2; rd.castShadow = true; scene.add(rd);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.05, 40, 1, false, -Math.PI * 0.35, Math.PI * 0.7), M.marble); top.position.set(-21.5, 1.12, 0); top.rotation.y = -Math.PI / 2; scene.add(top);
+    colliders.push({ minX: -22.6, maxX: -19.0, minZ: -2.1, maxZ: 2.1 });
+    monitor(-22.3, 1.12, 0.6, 1.2);
+    const rana = empObj("rana"); if (rana) { placeEmp(rana, { x: -23, z: 0, rot: Math.PI / 2, suit: 0x3a2f45, hair: 0x2a1a12 }); workstation(rana, new THREE.Vector3(-22.3, 1, 0.6)); }
+    sofa(-17, -11, 0); sofa(-17, 11, Math.PI); sofa(-24.5, -11, Math.PI / 2); plant(-25, -14.4); plant(-25, 14.4); plant(-13, -14.4, 1.3); plant(-13, 14.4, 1.3);
+    // دليل الأقسام (من السجل)
+    const dirMat = liveScreen(2.8, 2.6, async (x, cw, ch) => { scr(x, cw, ch, "دليل الأقسام"); kv(x, cw, ch, rooms.map(r => [r.d.name, r.side > 0 ? "يسار الممر" : "يمين الممر"]), 0.2); });
+    const dir = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.6), dirMat); dir.position.set(-12.4, 1.75, -6.5); dir.rotation.y = -Math.PI / 2; scene.add(dir);
+  }
+  ceilingLights(ROOMS[1]);
+
+  // ═════════ الغرف ═════════
+  let sit = null, stand = null;
+  for (const r of rooms) {
+    const d = r.d, side = r.side, cx = (r.x0 + r.x1) / 2, w = r.x1 - r.x0;
+    const isWh = d.kind === "warehouse";
+    floor(r.x0, r.x1, r.z0, r.z1, isWh ? M.concrete : d.id === "executive" ? M.oak : (side > 0 ? M.carpet : M.carpet2));
+    ceilingLights(r);
+    // جدران: جانبية + جدار الممر ببوابة
+    wallZ(r.z0, r.z1, r.x0, isWh ? M.wallDark : M.wall);
+    const doorW = isWh ? 3.4 : d.id === "executive" ? 2.2 : 1.8;
+    const zc = side > 0 ? CZ : -CZ;
+    wallX(r.x0, cx - doorW / 2, zc, isWh ? M.wallDark : M.wall); wallX(cx + doorW / 2, r.x1, zc, isWh ? M.wallDark : M.wall);
+    box(doorW, H - 2.4, T, M.wall, cx, 2.4 + (H - 2.4) / 2, zc);
+    addDoor(cx, zc, doorW, d.name, side > 0 ? -1 : 1);
+    // شاشة القسم الحيّة
+    const scMat = liveScreen(3, 1.7, async (x, cw, ch) => {
+      scr(x, cw, ch, `${d.name} — بيانات حيّة`);
+      if (d.id === "sales") { const s = (await dept("sales")).summary || { today: {}, week: {}, month: {} }; return kv(x, cw, ch, [["مبيعات اليوم", n2(s.today.s) + " د"], ["طلبات اليوم", s.today.c ?? 0], ["آخر 7 أيام", n2(s.week.s) + " د"], ["آخر 30 يوم", n2(s.month.s) + " د"]]); }
+      if (d.id === "accounting") { const c = (await dept("accounting")).current || {}; return kv(x, cw, ch, [["إيراد الشهر", n2(c.revenue) + " د"], ["تكلفة البضاعة", n2(c.cost) + " د"], ["صافي الربح", n2(c.profit) + " د", (c.profit || 0) >= 0 ? "#3fb27f" : "#e2574c"]]); }
+      if (d.id === "executive") { const e = await dept("executive"); const s = e.sales || { today: {}, month: {} }; return kv(x, cw, ch, [["مبيعات اليوم", `${n2(s.today.s)} د · ${s.today.c ?? 0}`], ["30 يوم", n2(s.month.s) + " د"], ["صافي ربح الشهر", n2(e.profit?.profit) + " د"], ["بانتظار موظف", e.openHandoffs?.c ?? 0], ["أصناف تحت الحد", e.lowStock]]); }
+      const ov = await getJSON(`${API}/overview/${d.id}`);
+      const rows = (ov.tables || []).slice(0, 6).map(t => [t.table, t.count + " سجل"]);
+      kv(x, cw, ch, rows.length ? rows : [["الموظفين", ov.employees ? ov.employees.length : d.employees.length], ["البيانات", "افتح الكمبيوتر"]]);
+    });
+    wallScreen(r, scMat, d.id === "executive" ? 4.2 : 3, d.id === "executive" ? 2.3 : 1.7);
+    interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1.6, side > 0 ? r.z1 - 1.2 : r.z0 + 1.2), radius: 3.2, label: `اعرض تقرير ${d.name}`, action: () => openDept(d.id) });
+
+    const emps = d.employees.map(e => empObj(e.id)).filter(Boolean);
+    const empRot = side > 0 ? Math.PI : 0;        // الموظف بيواجه الباب
+    const towardDoor = side > 0 ? -1 : 1;
+
+    if (d.id === "executive") {
+      // مكتب المدير
+      const dz = side > 0 ? r.z0 + 7.5 : r.z1 - 7.5;
+      desk(cx, dz, 2.6, 1.1, M.walnut);
+      const chairZ = dz - towardDoor * 0.95; chair(cx, chairZ, side > 0 ? Math.PI : 0);
+      for (const [dx, a] of [[-0.75, 0.35], [0, 0], [0.75, -0.35]]) monitor(cx + dx, 0.76, dz + towardDoor * 0.15, (side > 0 ? 0 : Math.PI) + a);
+      const apprMat = liveScreen(1.4, 0.8, async (x, cw, ch) => { const j = await getJSON(`${API}/approvals`); scr(x, cw, ch, "معلّق لقرارك"); kv(x, cw, ch, (j.items || []).slice(0, 5).map(a => [a.label, a.count, "#e0a63b"]).concat((j.items || []).length ? [] : [["لا شيء معلّق", "✓", "#3fb27f"]])); });
+      const ap = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), apprMat); ap.position.set(r.x0 + 0.14, 1.7, dz); ap.rotation.y = Math.PI / 2; scene.add(ap);
+      interact.push({ kind: "pc", pos: new THREE.Vector3(r.x0 + 0.5, 1.6, dz), radius: 2.5, label: "الموافقات والقضايا المعلّقة", action: openApprovals });
+      interact.push({ kind: "seat", pos: new THREE.Vector3(cx, 1, chairZ), radius: 1.6, label: "اجلس على مكتبك", action: () => sit(cx, chairZ, dz) });
+      interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, dz), radius: 2.0, label: "شاشات المدير: لوحة القيادة", action: () => openPC({ name: "المدير", role: "الرئيس التنفيذي", pages: [{ path: "/admin", title: "لوحة القيادة" }, { path: "/admin/empire", title: "مركز القيادة" }, { path: "/admin/f/empireai", title: "الذكاء الاستراتيجي" }, { path: "/admin/f/reports", title: "التقارير" }] }) });
+      sofa(r.x1 - 1.2, cx * 0 + (r.z0 + r.z1) / 2, Math.PI / 2 * -1, 2.4); shelfUnit(r.x1 - 0.35, side > 0 ? r.z1 - 2 : r.z0 + 2, -Math.PI / 2); plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6, 1.3);
+      emps.forEach((e, i) => { const ex = r.x0 + 2 + i * 2.4, ez = side > 0 ? r.z1 - 3 : r.z0 + 3; desk(ex, ez, 1.4, 0.7); monitor(ex, 0.76, ez + towardDoor * 0.12, empRot + Math.PI); chair(ex, ez - towardDoor * 0.75, empRot); placeEmp(e, { x: ex, z: ez - towardDoor * 0.75, rot: empRot, seated: true }); workstation(e, new THREE.Vector3(ex, 1, ez)); });
+      continue;
+    }
+    if (d.id === "meeting") {
+      const tz = (r.z0 + r.z1) / 2;
+      box(w - 4, 0.06, 2.0, M.walnut, cx, 0.75, tz); box(w - 5, 0.7, 0.3, M.walnut, cx, 0.37, tz); colliders.push({ minX: cx - (w - 4) / 2, maxX: cx + (w - 4) / 2, minZ: tz - 1, maxZ: tz + 1 });
+      for (let x = r.x0 + 2.6; x < r.x1 - 2.2; x += 1.3) { chair(x, tz + 1.4, Math.PI); chair(x, tz - 1.4, 0); meetSeats.push({ x, z: tz + 1.4, rot: Math.PI }, { x, z: tz - 1.4, rot: 0 }); }
+      emps.forEach((e) => { placeEmp(e, { x: r.x0 + 1.3, z: tz, rot: Math.PI / 2 }); workstation(e, new THREE.Vector3(r.x0 + 1.4, 1, tz - 1.4)); });
+      interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, tz), radius: 3.5, label: "ابدأ اجتماع مع الموظفين", action: openMeetingSetup });
+      meetSpot = [cx, side > 0 ? r.z0 + 1.2 : r.z1 - 1.2, side > 0 ? Math.PI : 0];
+      plant(r.x1 - 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6);
+      continue;
+    }
+    if (isWh) {
+      // رفوف المستودع (أرصدة حقيقية) أو منطقة شحن (طرود حقيقية)
+      const slots = [];
+      if (d.id === "warehouse") {
+        // ممرات رفوف عمودية على الممر الرئيسي (بتنشاف من الباب)
+        const zA = side > 0 ? r.z0 + 2.6 : r.z0 + 1.2, zB = side > 0 ? r.z1 - 1.2 : r.z1 - 2.6, len = zB - zA;
+        for (let k = 0; k < 3; k++) {
+          const rx = r.x0 + 1.2 + k * 2.6;
+          for (let b = 0; b <= 3; b++) box(1.0, 3.0, 0.08, M.rack, rx, 1.5, zA + b * (len / 3));
+          for (let lv = 0; lv < 3; lv++) { box(1.0, 0.06, len, M.steel, rx, 0.15 + lv * 1.05, zA + len / 2); box(0.06, 0.1, len, M.rackBeam, rx + 0.48, 0.2 + lv * 1.05, zA + len / 2); }
+          colliders.push({ minX: rx - 0.55, maxX: rx + 0.55, minZ: zA - 0.1, maxZ: zB + 0.1 });
+          for (let b = 0; b < 3; b++) for (let lv = 0; lv < 3; lv++) slots.push({ x: rx, y: 0.18 + lv * 1.05, z: zA + b * (len / 3) + len / 6, bay: len / 3 });
+        }
+        const grp = new THREE.Group(); scene.add(grp);
+        screens.push({ t: { userData: { ctx: null, canvas: { width: 1, height: 1 } } }, draw: async () => {
+          const dd = await dept("warehouse"); grp.clear();
+          const items = dd.items.length ? dd.items.map(i => ({ name: i.name, q: i.stock, st: i.status })) : dd.legacy.map(i => ({ name: i.product, q: Number(i.stock), st: i.status }));
+          items.slice(0, slots.length).forEach((it, i) => { const s = slots[i]; const n = Math.max(0, Math.min(8, Math.ceil(it.q / 5)));
+            for (let k = 0; k < n; k++) { const b = box(0.6, 0.42, 0.5, M.box, 0, 0, 0, { parent: grp }); b.position.set(s.x, s.y + 0.21 + Math.floor(k / 4) * 0.43, s.z - s.bay / 2 + 0.4 + (k % 4) * 0.55); }
+            const tg = label(`${it.name} · ${n2(it.q)}`, 1.5, 0.2, { color: it.st === "سليم" ? "#3fb27f" : it.st === "نفد" ? "#e2574c" : "#e0a63b" }); tg.position.set(s.x + 0.56, s.y + 0.05, s.z); tg.rotation.y = Math.PI / 2; grp.add(tg); });
+          if (!items.length) { const tg = label("لا توجد أصناف مسجّلة في الجرد", 3, 0.4, { color: "#98a2b3" }); tg.position.set(slots[0].x + 0.56, 1.7, slots[0].z); tg.rotation.y = Math.PI / 2; grp.add(tg); }
+        } });
+      } else {
+        const pz = side > 0 ? r.z1 - 2 : r.z0 + 2;
+        box(4, 3.2, 0.1, new THREE.MeshStandardMaterial({ color: 0x8b8f94, metalness: .6, roughness: .4 }), cx, 1.6, side > 0 ? r.z1 - 0.1 : r.z0 + 0.1);
+        const grp = new THREE.Group(); scene.add(grp);
+        screens.push({ t: { userData: { ctx: null, canvas: { width: 1, height: 1 } } }, draw: async () => { const dd = await dept("shipping"); grp.clear(); dd.toShip.slice(0, 24).forEach((o, i) => { const b = box(0.45, 0.32, 0.35, M.box, 0, 0, 0, { parent: grp }); b.position.set(r.x0 + 1.5 + (i % 6) * 0.5, 0.16 + Math.floor(i / 12) * 0.33, pz + Math.floor((i % 12) / 6) * 0.45 * towardDoor); }); } });
+      }
+      emps.forEach((e, i) => { const ex = r.x1 - 2.2, ez = (side > 0 ? r.z0 + 3 : r.z1 - 3) + i * 3 * -towardDoor; desk(ex, ez, 0.7, 1.4, M.oak); monitor(ex - 0.12, 0.76, ez, Math.PI / 2); placeEmp(e, { x: ex + 0.85, z: ez, rot: -Math.PI / 2 }); workstation(e, new THREE.Vector3(ex, 1, ez)); });
+      continue;
+    }
+    // ── مكتب قياسي: صف مكاتب للموظفين بيواجهوا الباب + أثاث ──
+    const n = emps.length, ez = side > 0 ? r.z0 + DEPTH * 0.62 : r.z1 - DEPTH * 0.62;
+    emps.forEach((e, i) => {
+      const ex = r.x0 + (i + 1) * (w / (n + 1));
+      const deskZ = ez + towardDoor * 0.9;
+      desk(ex, deskZ); monitor(ex - 0.3, 0.76, deskZ + towardDoor * 0.15, empRot + Math.PI); monitor(ex + 0.3, 0.76, deskZ + towardDoor * 0.15, empRot + Math.PI);
+      chair(ex, ez, empRot);
+      placeEmp(e, { x: ex, z: ez, rot: empRot, seated: true });
+      workstation(e, new THREE.Vector3(ex, 1, deskZ));
+    });
+    plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6); plant(r.x1 - 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6);
+    shelfUnit(r.x1 - 0.35, (r.z0 + r.z1) / 2 + towardDoor * -2, -Math.PI / 2);
+  }
+  // الاستراحات
+  for (const L of ROOMS.filter(r => r.id.startsWith("lounge"))) { floor(L.x0, L.x1, L.z0, L.z1, M.oak); ceilingLights(L); wallZ(L.z0, L.z1, L.x0); sofa((L.x0 + L.x1) / 2, (L.z0 + L.z1) / 2, 0, 2.6); plant(L.x1 - 0.8, (L.z0 + L.z1) / 2); }
+
+  // ── حياة بالممر ──
+  const walker = human({ x: 0, z: 1.4, rot: Math.PI / 2 }); walker.walk = { from: X0 + 2, to: XEND - 2, speed: 1.2, dir: 1 };
+  const walker2 = human({ x: 20, z: -1.4, rot: -Math.PI / 2, female: true }); walker2.walk = { from: X0 + 2, to: XEND - 2, speed: 1.0, dir: -1 };
+
+  // ═════════ التحكم ═════════
+  camera.position.set(-20, EYE, 0); camera.rotation.set(0, -Math.PI / 2, 0);
+  const controls = new PointerLockControls(camera, document.body); scene.add(controls.getObject());
+  const keys = {}; let sitting = false, lockedForUI = false, mapOpen = false;
+  addEventListener("keydown", (e) => {
+    if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    keys[e.code] = true;
+    if (e.code === "KeyE") onInteract();
+    if (e.code === "KeyM") toggleMap();
+    if (e.code === "Escape") { if ($("meet").classList.contains("open")) closeMeeting(); else if ($("pc").classList.contains("open")) closePC(); else if (panel.mode) closePanel(); }
+  });
+  addEventListener("keyup", (e) => { keys[e.code] = false; });
+  controls.addEventListener("lock", () => { $("overlay").style.display = "none"; lockedForUI = false; });
+  controls.addEventListener("unlock", () => { if (!lockedForUI && !panel.mode && !mapOpen) $("overlay").style.display = "flex"; });
+  $("enterBtn").onclick = () => controls.lock();
+  sit = (x, z, lookZ) => { sitting = true; controls.getObject().position.set(x, 1.18, z); camera.lookAt(x, 1.0, lookZ); toast("جالس على مكتبك — E على الشاشات، أو E للوقوف"); stand = () => { sitting = false; controls.getObject().position.set(x, EYE, z + (z - lookZ) * 1.2); }; };
+
+  const spots = {};
+  spots.reception = [-17, 0, Math.PI / 2];
+  for (const r of rooms) spots[r.d.id] = [(r.x0 + r.x1) / 2, r.side > 0 ? CZ + 1.5 : -CZ - 1.5, r.side > 0 ? Math.PI : 0];
+  function toggleMap() {
+    if (mapOpen) { mapOpen = false; closePanel(); return; }
+    mapOpen = true; unlockForUI(); panel.mode = "map"; $("chatbar").style.display = "none";
+    $("pTitle").textContent = "انتقال سريع"; $("pSub").textContent = "كل أقسام الشركة";
+    const opts = [["reception", "الاستقبال"], ...rooms.map(r => [r.d.id, r.d.name])];
+    $("pBody").innerHTML = `<div class="chips">${opts.map(([id, nm]) => `<button class="chip" data-r="${id}" style="font-size:14px;padding:10px 14px">${esc(nm)}</button>`).join("")}</div>
+      <h3>الموظفين</h3><div class="chips">${EMPLOYEES.map(e => `<button class="chip" data-r="${e.dept}">${esc(e.name)} — ${esc(e.role)}</button>`).join("")}</div>`;
+    $("pBody").querySelectorAll("[data-r]").forEach(b => b.onclick = () => { const [x, z, ry] = spots[b.dataset.r]; sitting = false; controls.getObject().position.set(x, EYE, z); camera.rotation.set(0, ry, 0); mapOpen = false; closePanel(); });
+    $("panel").classList.add("open");
+  }
+  $("mapBtn").onclick = toggleMap;
+
+  let focus = null; const fwd = new THREE.Vector3(), tmp = new THREE.Vector3();
+  function findFocus() {
+    const p = controls.getObject().position; camera.getWorldDirection(fwd);
+    let best = null, bestScore = Infinity;
+    const doorItems = doors.map(d => ({ kind: "door", pos: d.pos, radius: 2.3, label: d.target ? `أغلق باب ${d.name}` : `افتح باب ${d.name}`, action: () => { d.target = d.target ? 0 : 1; d.closeAt = performance.now() + 9000; } }));
+    for (const it of [...interact, ...doorItems]) {
+      if (sitting && it.kind === "door") continue;
+      tmp.copy(it.pos).sub(p); const dist = Math.hypot(tmp.x, tmp.z); if (dist > it.radius) continue;
+      tmp.y = 0; tmp.normalize(); const dot = tmp.x * fwd.x + tmp.z * fwd.z; if (dot < 0.6) continue;
+      const score = dist * (1.6 - dot); if (score < bestScore) { bestScore = score; best = it; }
+    }
+    if (sitting && (!best || best.kind === "seat")) best = { kind: "stand", label: "قف", action: () => stand && stand() };
+    return best;
+  }
+  function onInteract() { if (panel.mode || !controls.isLocked) return; if (focus) focus.action(); }
+
+  const RAD = 0.32;
+  const blocked = (x, z) => { for (const c of colliders) { if (c.disabled) continue; if (x + RAD > c.minX && x - RAD < c.maxX && z + RAD > c.minZ && z - RAD < c.maxZ) return true; } return false; };
+  function roomAt(x, z) { for (const r of ROOMS) if (r.id !== "corridor" && x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return r; return ROOMS[1]; }
+
+  const clock = new THREE.Clock(); let bob = 0, curRoom = "";
+  const right = new THREE.Vector3();
+  function frame() {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const obj = controls.getObject();
+    if (controls.isLocked && !sitting) {
+      const spd = keys.ShiftLeft || keys.ShiftRight ? 5.4 : 3.0, sp = spd * dt;
+      let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), mz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+      if (mx || mz) {
+        const l = Math.hypot(mx, mz); mx /= l; mz /= l;
+        camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); right.set(-fwd.z, 0, fwd.x);
+        const dx = (fwd.x * mz + right.x * mx) * sp, dz = (fwd.z * mz + right.z * mx) * sp;
+        if (!blocked(obj.position.x + dx, obj.position.z)) obj.position.x += dx;
+        if (!blocked(obj.position.x, obj.position.z + dz)) obj.position.z += dz;
+        bob += dt * spd * 2.2; obj.position.y = EYE + Math.sin(bob) * 0.025;
+      }
+    }
+    for (const d of doors) {
+      if (d.target && performance.now() > d.closeAt && Math.hypot(obj.position.x - d.pos.x, obj.position.z - d.pos.z) > 2.4) d.target = 0;
+      d.open += (d.target - d.open) * Math.min(1, dt * 5); d.g.children[0].position.x = d.open * d.width * 0.95; d.col.disabled = d.open > 0.6;
+    }
+    const pp = obj.position;
+    for (const p of people) {
+      p.phase += dt; p.torso.scale.y = 1 + Math.sin(p.phase * 1.6) * 0.008;
+      if (p.typing) p.arms.forEach((a, i) => { a.el.rotation.x = -0.9 + Math.sin(p.phase * 11 + i * 2) * 0.06; });
+      if (p.walk) { const w = p.walk; p.g.position.x += w.dir * w.speed * dt; if (p.g.position.x > w.to || p.g.position.x < w.from) w.dir *= -1; p.g.rotation.y = w.dir > 0 ? Math.PI / 2 : -Math.PI / 2; const s = Math.sin(p.phase * 6.5); p.legL.rotation.x = s * 0.45; p.legR.rotation.x = -s * 0.45; p.arms[0].sh.rotation.x = -s * 0.35; p.arms[1].sh.rotation.x = s * 0.35; p.hips.position.y = 0.95 + Math.abs(Math.cos(p.phase * 6.5)) * 0.03; }
+      if (p.speakingNow) { p.head.rotation.x = Math.sin(p.phase * 5) * 0.08; p.arms[1].sh.rotation.x = -0.6 + Math.sin(p.phase * 3) * 0.25; }
+      if (p.emp) {
+        const dx = pp.x - p.g.position.x, dz = pp.z - p.g.position.z, dist = Math.hypot(dx, dz);
+        let a = dist < 4.5 ? Math.atan2(dx, dz) - p.g.rotation.y : 0; a = Math.atan2(Math.sin(a), Math.cos(a)); a = Math.max(-1.1, Math.min(1.1, a));
+        p.head.rotation.y += (a - p.head.rotation.y) * Math.min(1, dt * 4);
+        if (p.tag) { p.tag.visible = dist < 10; if (p.tag.visible) p.tag.lookAt(camera.getWorldPosition(tmp)); }
+      }
+    }
+    if (controls.isLocked) {
+      focus = findFocus();
+      if (focus) { $("prompt").innerHTML = `<kbd>E</kbd>${esc(focus.label)}`; $("prompt").style.display = "block"; } else $("prompt").style.display = "none";
+      const r = roomAt(obj.position.x, obj.position.z); if (r.id !== curRoom) { curRoom = r.id; $("roomLabel").textContent = r.name; }
+    } else $("prompt").style.display = "none";
+    renderer.render(scene, camera); requestAnimationFrame(frame);
+  }
+  addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+  frame(); refreshScreens(); setInterval(refreshScreens, 45000);
+  return {
+    unlock() { lockedForUI = true; if (controls.isLocked) controls.unlock(); $("overlay").style.display = "none"; },
+    relock() { mapOpen = false; try { controls.lock(); } catch { $("overlay").style.display = "flex"; } },
+    gather(ids) {
+      ids.slice(0, meetSeats.length).forEach((id, i) => { const p = empPeople[id]; if (!p) return; const s = meetSeats[i]; p.inMeeting = true; placeAt(p, s.x, s.z, s.rot); setSeated(p, true); });
+      if (meetSpot) { controls.getObject().position.set(meetSpot[0], EYE, meetSpot[1]); camera.rotation.set(0, meetSpot[2], 0); }
+    },
+    release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
+    speaking(id) { for (const [k, p] of Object.entries(empPeople)) p.speakingNow = k === id; },
+    teleport(id) { const s = spots[id]; if (s) { controls.getObject().position.set(s[0], EYE, s[1]); camera.rotation.set(0, s[2], 0); } },
+    renderer, scene, camera, controls, rooms: ROOMS.map(r => r.id), focus: () => focus && focus.label,
+    stats: () => ({ rooms: ROOMS.length, colliders: colliders.length, people: people.length, interact: interact.length, doors: doors.length, screens: screens.length })
+  };
+}
+
+(async () => {
+  try { REG = await getJSON(`${API}/registry`); EMPLOYEES = REG.departments.flatMap(d => d.employees); } catch {}
+  if (!webglOK()) return fallback();
+  window.__hqUI = { openMeetingSetup, startMeeting, meetingSay, closeMeeting, openChat: (id) => openChat(EMPLOYEES.find(e => e.id === id)), openPC: (id, p) => openPC(EMPLOYEES.find(e => e.id === id), p), openDept, openApprovals, ask };
+  try { world = buildWorld(); window.__hq = world; } catch (e) { console.error(e); window.__hqError = String(e && e.stack || e); return fallback(); }
+  $("loading").style.display = "none";
+  pollNotifs(); setInterval(pollNotifs, 30000);
+})();
+</script>
+</body>
+</html>

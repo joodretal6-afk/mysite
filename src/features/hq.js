@@ -1,0 +1,541 @@
+// ═══════════════════════════════════════════════════════════
+// 🏢 مقر الشركة ثلاثي الأبعاد — طبقة البيانات والموظفين الأذكياء
+//
+// كل قسم بالمقر بيقرأ من الجداول الحقيقية الموجودة (الطلبات، الجرد،
+// التوصيل، الصندوق، التسويق، الفريق). وضع **قراءة فقط**: ولا موظف
+// بيعدّل بيانات أو بيدّعي إنه نفّذ إجراء.
+//
+// 🔴 ممنوع اختراع أرقام: كل موظف بياخذ «حقائق» قسمه من القاعدة،
+//    والذكاء مقيّد فيها. لو الذكاء مش مربوط بنرجّع الحقائق خام.
+//    لو جدول فاضي أو مش موجود بنقول «ما في بيانات مسجّلة» صراحة.
+// ═══════════════════════════════════════════════════════════
+import { Router } from "express";
+import express from "express";
+import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
+
+export const slug = "hq";
+export const title = "مقر الشركة 3D";
+export const icon = "🏢";
+
+const DAY = 86400000;
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const safe = (fn, fb = null) => { try { return fn(); } catch (e) { if (process.env.HQ_DEBUG) console.error("HQ SQL:", e && e.message); return fb; } };
+const all = (sql, ...p) => safe(() => db.prepare(sql).all(...p), []);
+const one = (sql, ...p) => safe(() => db.prepare(sql).get(...p), null);
+const startOfDay = () => new Date().setHours(0, 0, 0, 0);
+const monthStart = (off = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + off, 1).getTime(); };
+const fmtT = (ts) => ts ? new Date(Number(ts)).toLocaleString("en-GB", { hour12: false }) : "";
+
+// ═══ بيانات كل قسم (حقيقية فقط) ═══
+export const DEPARTMENTS = {
+  sales() {
+    const s = safe(() => salesReport(), null);
+    const today = all(`SELECT id, page_name, order_string, total, area, phone, status, messenger_url, created_at
+                       FROM orders WHERE created_at >= ? ORDER BY id DESC LIMIT 60`, startOfDay());
+    const byStatus = all(`SELECT status, COUNT(*) c, COALESCE(SUM(total),0) s FROM orders
+                          WHERE created_at >= ? GROUP BY status`, monthStart());
+    const top = safe(() => topProducts(8), []);
+    const pages = safe(() => perPageStats(), []);
+    return { summary: s, today, byStatus, top, pages };
+  },
+  accounting() {
+    const cur = safe(() => profitReport({ from: monthStart(0) }), null);
+    const prev = safe(() => profitReport({ from: monthStart(-1), to: monthStart(0) - 1 }), null);
+    const accounts = all(`SELECT a.id, a.name, COALESCE(SUM(m.amount),0) balance
+                          FROM cash_accounts a LEFT JOIN cash_moves m ON m.account_id=a.id GROUP BY a.id ORDER BY a.id`);
+    const flow = one(`SELECT COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) inflow,
+                             COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) outflow
+                      FROM cash_moves WHERE at >= ?`, monthStart());
+    const expenses = all(`SELECT category, COALESCE(SUM(-amount),0) s FROM cash_moves
+                          WHERE amount<0 AND at >= ? GROUP BY category ORDER BY s DESC LIMIT 10`, monthStart());
+    const dues = all(`SELECT courier, COALESCE(SUM(amount),0) s, COUNT(*) c FROM cash_dues GROUP BY courier ORDER BY s DESC`);
+    return { current: cur, previous: prev, accounts, flow, expenses, dues };
+  },
+  warehouse() {
+    let items = [];
+    try { items = all(`SELECT id, name, unit, price, reorder_point FROM stock_items WHERE active=1 ORDER BY name`); } catch {}
+    const onHand = new Map(all(`SELECT item_id, COALESCE(SUM(qty),0) q FROM stock_moves GROUP BY item_id`).map(r => [r.item_id, r.q]));
+    items = items.map(i => {
+      const stock = r2(onHand.get(i.id) || 0);
+      const status = stock <= 0 ? "نفد" : (i.reorder_point > 0 && stock <= i.reorder_point ? "تحت الحد" : "سليم");
+      return { ...i, stock, status };
+    });
+    const legacy = all(`SELECT product, stock, low, updated_at FROM inventory ORDER BY product`)
+      .map(r => ({ ...r, status: Number(r.stock) <= 0 ? "نفد" : Number(r.stock) <= Number(r.low) ? "تحت الحد" : "سليم" }));
+    const moves = all(`SELECT m.qty, m.kind, m.note, m.at, i.name FROM stock_moves m
+                       LEFT JOIN stock_items i ON i.id=m.item_id ORDER BY m.at DESC LIMIT 25`);
+    return { items, legacy, moves };
+  },
+  shipping() {
+    const toShip = all(`SELECT id, page_name, order_string, total, area, phone, status, created_at FROM orders
+                        WHERE status IN ('جديد','تم التواصل') ORDER BY id DESC LIMIT 50`);
+    const waybills = all(`SELECT w.tracking, w.area, w.status, w.cod_amount, w.fee, w.shipped_at, c.name courier
+                          FROM delivery_waybills w LEFT JOIN delivery_couriers c ON c.id=w.courier_id
+                          ORDER BY w.id DESC LIMIT 40`);
+    const byStatus = all(`SELECT status, COUNT(*) c FROM delivery_waybills GROUP BY status`);
+    const couriers = all(`SELECT name, phone, default_price, areas FROM delivery_couriers WHERE active=1`);
+    return { toShip, waybills, byStatus, couriers };
+  },
+  marketing() {
+    const campaigns = all(`SELECT name, product, budget, started_at, ended_at, orders_gained, verdict
+                           FROM marketing_campaigns ORDER BY id DESC LIMIT 20`);
+    const msgs = all(`SELECT page_id, COUNT(*) c FROM messages WHERE created_at >= ? GROUP BY page_id`, monthStart());
+    const pages = safe(() => perPageStats(), []);
+    const conv = one(`SELECT COUNT(DISTINCT sender_id) senders FROM messages WHERE created_at >= ?`, monthStart());
+    const ordersMonth = one(`SELECT COUNT(*) c FROM orders WHERE status NOT IN ('ملغي') AND created_at >= ?`, monthStart());
+    return { campaigns, msgs, pages, conversations: conv, ordersMonth };
+  },
+  hr() {
+    const tasks = all(`SELECT title, assignee, status, priority, due_day FROM team_tasks ORDER BY id DESC LIMIT 40`);
+    const byAssignee = all(`SELECT assignee, status, COUNT(*) c FROM team_tasks GROUP BY assignee, status`);
+    const shifts = all(`SELECT author, note, created_at FROM team_shifts ORDER BY id DESC LIMIT 10`);
+    const users = all(`SELECT username FROM users ORDER BY id`);
+    return { tasks, byAssignee, shifts, users };
+  },
+  executive() {
+    return {
+      sales: safe(() => salesReport(), null),
+      profit: safe(() => profitReport({ from: monthStart(0) }), null),
+      openHandoffs: one(`SELECT COUNT(*) c FROM handoffs WHERE status='open'`),
+      incomplete: one(`SELECT COUNT(*) c FROM orders WHERE status='ناقص' AND created_at >= ?`, Date.now() - 7 * DAY),
+      lowStock: DEPARTMENTS.warehouse().items.filter(i => i.status !== "سليم").length
+    };
+  }
+};
+
+// ═══ تحويل بيانات القسم لـ«حقائق» نصية للذكاء ═══
+function factsFor(dept) {
+  const d = safe(() => DEPARTMENTS[dept](), null);
+  if (!d) return { text: "لا توجد بيانات متاحة لهذا القسم.", data: null };
+  const L = [];
+  const none = (arr, label) => (!arr || !arr.length) && L.push(`${label}: لا توجد بيانات مسجّلة.`);
+  if (dept === "sales") {
+    const s = d.summary;
+    if (s) L.push(`المبيعات (بدون الملغي): اليوم ${r2(s.today.s)}د من ${s.today.c} طلب؛ آخر 7 أيام ${r2(s.week.s)}د (${s.week.c})؛ آخر 30 يوم ${r2(s.month.s)}د (${s.month.c}).`);
+    L.push(`طلبات اليوم (${d.today.length}):`);
+    d.today.slice(0, 25).forEach(o => L.push(`- #${o.id} ${o.page_name} | ${o.order_string} | ${r2(o.total)}د | ${o.area || "بلا عنوان"} | ${o.status}`));
+    d.byStatus.forEach(b => L.push(`هذا الشهر حالة «${b.status}»: ${b.c} طلب بقيمة ${r2(b.s)}د.`));
+    (d.top || []).forEach(t => L.push(`منتج رائج: ${t.product} — ${t.qty} وحدة مباعة (تاريخياً)`));
+  } else if (dept === "accounting") {
+    const c = d.current, p = d.previous;
+    if (c) L.push(`هذا الشهر: إيراد ${r2(c.revenue)}د، تكلفة بضاعة ${r2(c.cost)}د، صافي ربح ${r2(c.profit)}د من ${c.orders} طلب (بدون الناقص والملغي).`);
+    if (p) L.push(`الشهر الماضي: إيراد ${r2(p.revenue)}د، صافي ${r2(p.profit)}د.`);
+    if (d.flow) L.push(`حركة الصندوق هذا الشهر: داخل ${r2(d.flow.inflow)}د، خارج ${r2(d.flow.outflow)}د.`);
+    none(d.accounts, "الحسابات النقدية"); d.accounts.forEach(a => L.push(`رصيد حساب «${a.name}»: ${r2(a.balance)}د`));
+    d.expenses.forEach(e => L.push(`مصروف «${e.category || "غير مصنّف"}» هذا الشهر: ${r2(e.s)}د`));
+    none(d.dues, "المستحقات عند شركات التوصيل"); d.dues.forEach(x => L.push(`مستحق عند ${x.courier}: ${r2(x.s)}د (${x.c} قيد)`));
+  } else if (dept === "warehouse") {
+    none(d.items.length ? d.items : d.legacy, "أصناف المخزون");
+    d.items.forEach(i => L.push(`صنف «${i.name}»: الرصيد ${i.stock} ${i.unit || ""} — ${i.status}${i.reorder_point ? ` (حد الطلب ${i.reorder_point})` : ""}`));
+    d.legacy.forEach(i => L.push(`(جرد قديم) «${i.product}»: ${i.stock} — ${i.status}`));
+    d.moves.slice(0, 12).forEach(m => L.push(`حركة: ${m.name || "؟"} ${m.qty > 0 ? "+" : ""}${m.qty} (${m.kind}) ${fmtT(m.at)}`));
+  } else if (dept === "shipping") {
+    L.push(`طلبات بانتظار التجهيز/الشحن: ${d.toShip.length}`);
+    d.toShip.slice(0, 20).forEach(o => L.push(`- #${o.id} ${o.order_string} → ${o.area || "بلا عنوان"} | ${o.phone || "بلا رقم"} | ${o.status}`));
+    none(d.waybills, "بوالص الشحن");
+    d.byStatus.forEach(b => L.push(`بوالص بحالة «${b.status}»: ${b.c}`));
+    d.waybills.slice(0, 15).forEach(w => L.push(`بوليصة ${w.tracking} مع ${w.courier || "؟"} → ${w.area}: ${w.status}${w.fee != null ? `، أجرة ${r2(w.fee)}د` : ""}`));
+    d.couriers.forEach(c => L.push(`شركة توصيل: ${c.name}${c.default_price != null ? ` (سعر افتراضي ${c.default_price}د)` : ""}`));
+  } else if (dept === "marketing") {
+    none(d.campaigns, "الحملات الإعلانية المسجّلة");
+    d.campaigns.forEach(c => L.push(`حملة «${c.name}» (${c.product || "عام"}): ميزانية ${r2(c.budget)}د، طلبات ناتجة ${c.orders_gained}${c.budget > 0 && c.orders_gained ? `، تكلفة الطلب ${r2(c.budget / c.orders_gained)}د` : ""}${c.verdict ? `، الحكم: ${c.verdict}` : ""}`));
+    if (d.conversations) L.push(`محادثات هذا الشهر: ${d.conversations.senders} زبون مختلف راسل الصفحات.`);
+    if (d.ordersMonth) L.push(`طلبات هذا الشهر (بدون الملغي): ${d.ordersMonth.c}.`);
+    if (d.conversations && d.conversations.senders && d.ordersMonth)
+      L.push(`نسبة التحويل التقريبية: ${Math.round((d.ordersMonth.c / d.conversations.senders) * 100)}% (طلبات ÷ زبائن راسلوا).`);
+    (d.pages || []).forEach(p => L.push(`صفحة ${p.page_name || p.page_id}: ${p.count} طلب، ${r2(p.sum)}د`));
+    L.push("ملاحظة: بيانات إنفاق إعلانات فيسبوك الفعلي غير مربوطة بالنظام — المتاح فقط الحملات المسجّلة يدوياً.");
+  } else if (dept === "hr") {
+    none(d.users, "المستخدمين"); d.users.forEach(u => L.push(`مستخدم للنظام: ${u.username}`));
+    none(d.tasks, "المهام");
+    d.byAssignee.forEach(b => L.push(`${b.assignee || "غير مسند"}: ${b.c} مهمة «${b.status}»`));
+    d.tasks.slice(0, 15).forEach(t => L.push(`مهمة: ${t.title} — ${t.assignee || "غير مسند"} — ${t.status}${t.due_day ? ` (موعد ${t.due_day})` : ""}`));
+  } else if (dept === "executive") {
+    const s = d.sales, p = d.profit;
+    if (s) L.push(`مبيعات اليوم ${r2(s.today.s)}د (${s.today.c} طلب)، آخر 30 يوم ${r2(s.month.s)}د.`);
+    if (p) L.push(`صافي ربح هذا الشهر ${r2(p.profit)}د من إيراد ${r2(p.revenue)}د.`);
+    if (d.openHandoffs) L.push(`محادثات تحتاج تدخّل بشري مفتوحة: ${d.openHandoffs.c}.`);
+    if (d.incomplete) L.push(`طلبات ناقصة آخر 7 أيام: ${d.incomplete.c}.`);
+    L.push(`أصناف مخزون تحت الحد أو نافدة: ${d.lowStock}.`);
+  }
+  return { text: L.join("\n") || "لا توجد بيانات مسجّلة.", data: d };
+}
+
+// ═══ الموظفين (من سجل الشركة) ═══
+import { DEPARTMENTS as ORG, ACTIONS, allEmployees, SPECIAL_PAGES } from "./hq-registry.js";
+export const EMPLOYEES = allEmployees();
+
+// لقطة جداول الوحدة: عدد السجلات + آخر السجلات (بدون أي حقول حسّاسة)
+const SENSITIVE_TABLES = /^(users|page_tokens|settings|kv|sqlite_.*|.*_settings)$/i;
+const SENSITIVE_COLS = /token|secret|password|hash|api_?key|access|cookie|session/i;
+export function tableSnapshot(table, limit = 6) {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(table) || SENSITIVE_TABLES.test(table)) return null;
+  const exists = one(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`, table);
+  if (!exists) return null;
+  const cols = all(`PRAGMA table_info(${table})`).map(c => c.name).filter(c => !SENSITIVE_COLS.test(c));
+  if (!cols.length) return null;
+  const cnt = one(`SELECT COUNT(*) c FROM ${table}`);
+  const order = cols.includes("id") ? "ORDER BY id DESC" : "";
+  const rows = all(`SELECT ${cols.map(c => `"${c}"`).join(",")} FROM ${table} ${order} LIMIT ${limit}`);
+  const fmt = (r) => cols.map(c => {
+    let v = r[c]; if (v == null || v === "") return null;
+    if (/(_at|^at)$/.test(c) && Number(v) > 1e12) v = fmtT(v);
+    return `${c}=${String(v).slice(0, 80)}`;
+  }).filter(Boolean).join("، ");
+  return { table, count: cnt ? cnt.c : 0, text: `جدول ${table}: ${cnt ? cnt.c : 0} سجل.` + (rows.length ? "\nآخر السجلات:\n" + rows.map(r => "  • " + fmt(r)).join("\n") : "") };
+}
+export function moduleTables(slug) {
+  return all(`SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE ? ) ORDER BY name`, slug + "\\_%")
+    .map(r => r.name).filter(n => n.startsWith(slug + "_"));
+}
+function employeeFacts(emp) {
+  const parts = [];
+  for (const d of emp.facts || []) parts.push(factsFor(d).text);
+  const tables = new Set(emp.tables || []);
+  for (const m of emp.modules || []) for (const t of moduleTables(m)) tables.add(t);
+  for (const t of [...tables].slice(0, 14)) { const sn = tableSnapshot(t, 5); if (sn) parts.push(sn.text); }
+  return parts.join("\n\n") || "لا توجد بيانات مسجّلة لهذا الاختصاص بعد.";
+}
+
+const RULES =
+  "قواعد صارمة:\n" +
+  "1) جاوب فقط من «البيانات» المعطاة. ممنوع اختراع أي رقم أو اسم أو طلب.\n" +
+  "2) لو المعلومة مش موجودة قل بوضوح: «هاي المعلومة مش مسجّلة عندي بالنظام».\n" +
+  "3) ممنوع تقول إنك نفّذت أي إجراء. التنفيذ بيصير فقط لما المدير يضغط «تأكيد» على بطاقة العملية.\n" +
+  "4) لو المدير طلب عملية من العمليات المسموحة لك، اكتب سطراً منفصلاً بالضبط بهالشكل في آخر ردّك:\n" +
+  "   ACTION: {\"action\":\"<اسم العملية>\",\"params\":{...}}\n" +
+  "   واشرح قبلها شو رح يصير. لو ناقصك معلومة (مثل رقم الطلب) اسأل عنها بدل التخمين.\n" +
+  "5) لو العملية مش من صلاحياتك، دلّ المدير على الزميل المختص أو على شاشة النظام عندك (الكمبيوتر).\n" +
+  "6) لهجة أردنية مهنية مختصرة (3-8 أسطر)، أرقام واضحة بالدينار، بلا Markdown.\n";
+
+async function askAI(prompt) {
+  try {
+    const { aiComplete } = await import("../bot/aiCore.js");
+    const r = await aiComplete(prompt, { temperature: 0.3, maxTokens: 800, timeoutMs: 40000 });
+    if (!r || !r.ok) return null;
+    return String(r.text || "").replace(/\*\*/g, "").trim() || null;
+  } catch { return null; }
+}
+
+// تحقّق صارم من العملية المقترحة: من صلاحيات الموظف + الحقول المطلوبة + القيم المسموحة
+export function validateAction(emp, proposal) {
+  if (!proposal || typeof proposal !== "object") return { ok: false, error: "عملية غير مفهومة" };
+  const name = String(proposal.action || "");
+  if (!(emp.actions || []).includes(name)) return { ok: false, error: `العملية «${name}» مش من صلاحيات ${emp.name}` };
+  const def = ACTIONS[name]; const p = proposal.params && typeof proposal.params === "object" ? proposal.params : {};
+  for (const k of def.required) if (p[k] == null || String(p[k]).trim() === "") return { ok: false, error: `ناقص: ${def.params[k] || k}` };
+  for (const [k, vals] of Object.entries(def.enums || {})) if (p[k] != null && p[k] !== "" && !vals.includes(String(p[k]))) return { ok: false, error: `قيمة غير مسموحة لـ ${k}: ${p[k]}` };
+  if (p.id != null && !/^\d+$/.test(String(p.id))) return { ok: false, error: "رقم الطلب لازم يكون رقم" };
+  if (name === "order_status") {
+    const o = one(`SELECT id, status, total, order_string FROM orders WHERE id=?`, Number(p.id));
+    if (!o) return { ok: false, error: `الطلب #${p.id} مش موجود بالنظام` };
+    proposal.summary = `طلب #${o.id} (${o.order_string} — ${r2(o.total)}د): «${o.status}» ← «${p.status}»`;
+  }
+  if (name === "stock_move") {
+    const it = one(`SELECT id, name FROM stock_items WHERE id=?`, Number(p.item_id));
+    if (!it) return { ok: false, error: `الصنف #${p.item_id} مش موجود بالجرد` };
+    if (!(Number(p.qty) > 0)) return { ok: false, error: "الكمية لازم تكون رقم موجب" };
+    proposal.summary = `${p.kind} ${p.qty} من «${it.name}»`;
+  }
+  const path = def.path.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(String(p[k])));
+  const body = {}; for (const k of def.body) if (p[k] != null && p[k] !== "") body[k] = p[k];
+  return { ok: true, action: { name, title: def.title, method: def.method, path, body, actorField: def.actorField || null,
+    sensitive: !!def.sensitive, summary: proposal.summary || def.title + ": " + JSON.stringify(body) } };
+}
+
+export async function employeeAnswer(empId, question, history = []) {
+  const emp = EMPLOYEES.find(e => e.id === empId);
+  if (!emp) return { ok: false, error: "موظف غير معروف" };
+  const st = employeeStatus(emp);
+  const facts = employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
+  const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
+  const acts = (emp.actions || []).map(a => `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
+  const hist = (Array.isArray(history) ? history : []).slice(-6)
+    .map(h => `${h.role === "me" ? "المدير" : emp.name}: ${String(h.text || "").slice(0, 400)}`).join("\n");
+  const prompt =
+    `أنت ${emp.name}، ${emp.role} في «${emp.deptName}» بشركة أجبان ومواد تنظيف أردنية تبيع عبر فيسبوك. ${emp.persona}\n` +
+    `شاشات النظام على كمبيوترك: ${(emp.pages || []).map(p => p.title).join("، ")}.\n` +
+    `زملاؤك: ${colleagues}.\n${RULES}\nالعمليات المسموحة لك:\n${acts}\n\n` +
+    `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts}\n\n` +
+    (hist ? `المحادثة السابقة:\n${hist}\n\n` : "") +
+    `كلام المدير: «${question}»\nردّ ${emp.name}:`;
+  let answer = await askAI(prompt);
+  let action = null, actionError = null;
+  if (answer) {
+    const m = answer.match(/ACTION:\s*(\{[\s\S]*\})\s*$/m);
+    if (m) {
+      answer = answer.replace(m[0], "").trim();
+      let parsed = null; try { parsed = JSON.parse(m[1]); } catch {}
+      const v = validateAction(emp, parsed);
+      if (v.ok) action = v.action; else actionError = v.error;
+    }
+  }
+  return {
+    ok: true, employee: { id: emp.id, name: emp.name, role: emp.role },
+    answer: answer || null, ai_available: !!answer, action, action_error: actionError,
+    facts, status_items: st.items.map(i => ({ problem: "⚠️ ", complaint: "😟 ", request: "🙏 ", suggestion: "💡 ", idea: "✨ ", good: "✅ " }[i.type] || "") + i.text),
+    note: answer ? null : `الذكاء الاصطناعي غير مربوط حالياً — هذا وضع شغلي من النظام:`
+  };
+}
+
+// ═══ الموافقات المعلّقة للمدير ═══
+export function approvals() {
+  const out = [];
+  const add = (label, sql, link, ...p) => { const r = one(sql, ...p); if (r && r.c) out.push({ label, count: r.c, link }); };
+  add("محادثات بانتظار موظف", `SELECT COUNT(*) c FROM handoffs WHERE status='open'`, "/admin/handoffs");
+  add("طلبات ناقصة (آخر 7 أيام)", `SELECT COUNT(*) c FROM orders WHERE status='ناقص' AND created_at >= ?`, "/admin", Date.now() - 7 * DAY);
+  add("طلبات جديدة لم يُتواصل معها", `SELECT COUNT(*) c FROM orders WHERE status='جديد'`, "/admin");
+  add("شكاوى مفتوحة", `SELECT COUNT(*) c FROM service_tickets WHERE closed_at IS NULL`, "/admin/f/service");
+  add("مهام فريق غير منجزة", `SELECT COUNT(*) c FROM team_tasks WHERE status <> 'منجزة'`, "/admin/f/team");
+  const low = safe(() => DEPARTMENTS.warehouse().items.filter(i => i.status !== "سليم").length, 0);
+  if (low) out.push({ label: "أصناف تحت الحد أو نافدة", count: low, link: "/admin/f/stock" });
+  return out;
+}
+
+// ═══ الإشعارات الحيّة ═══
+export function notifications(since = 0) {
+  const out = [];
+  all(`SELECT id, page_name, total, status, created_at FROM orders WHERE created_at > ? ORDER BY id DESC LIMIT 10`,
+      Number(since) || Date.now() - 3600000)
+    .forEach(o => out.push({ at: o.created_at, kind: "order", dept: "sales",
+      text: `طلب ${o.status === "ناقص" ? "ناقص" : "جديد"} #${o.id} — ${o.page_name} — ${r2(o.total)}د` }));
+  const low = DEPARTMENTS.warehouse().items.filter(i => i.status !== "سليم");
+  if (low.length) out.push({ at: Date.now(), kind: "stock", dept: "warehouse",
+    text: `${low.length} صنف تحت الحد أو نافد: ${low.slice(0, 3).map(i => i.name).join("، ")}` });
+  const h = one(`SELECT COUNT(*) c FROM handoffs WHERE status='open'`);
+  if (h && h.c) out.push({ at: Date.now(), kind: "handoff", dept: "service", text: `${h.c} محادثة بانتظار موظف` });
+  return out;
+}
+
+// ═══ لوحة القسم العامة (KPIs من جداول وحداته) ═══
+export function deptOverview(deptId) {
+  const d = ORG.find(x => x.id === deptId); if (!d) return null;
+  const tables = new Set();
+  for (const e of d.employees) { (e.tables || []).forEach(t => tables.add(t)); (e.modules || []).forEach(m => moduleTables(m).forEach(t => tables.add(t))); }
+  return { id: d.id, name: d.name,
+    tables: [...tables].map(t => { const s = tableSnapshot(t, 0); return s ? { table: t, count: s.count } : null; }).filter(Boolean),
+    employees: d.employees.map(e => ({ id: e.id, name: e.name, role: e.role })) };
+}
+
+export const router = Router();
+router.use(express.json({ limit: "200kb" }));
+
+const publicEmp = ({ persona, facts, tables, ...e }) => ({ ...e, actions: (e.actions || []).map(a => ({ id: a, title: ACTIONS[a].title })) });
+router.get("/registry", (req, res) => res.json({ ok: true,
+  departments: ORG.map(d => ({ id: d.id, name: d.name, kind: d.kind, employees: d.employees.map(e => publicEmp({ ...e, dept: d.id, deptName: d.name })) })),
+  special: SPECIAL_PAGES, actions: ACTIONS }));
+router.get("/employees", (req, res) => res.json({ ok: true, employees: EMPLOYEES.map(publicEmp) }));
+router.get("/dept/:name", (req, res) => {
+  const fn = DEPARTMENTS[req.params.name];
+  if (fn) { try { return res.json({ ok: true, dept: req.params.name, data: fn() }); } catch (e) { return res.status(500).json({ ok: false, error: e && e.message }); } }
+  const ov = deptOverview(req.params.name);
+  if (!ov) return res.status(404).json({ ok: false, error: "قسم غير معروف" });
+  res.json({ ok: true, dept: req.params.name, overview: ov });
+});
+router.get("/overview/:name", (req, res) => { const ov = deptOverview(req.params.name); ov ? res.json({ ok: true, ...ov }) : res.status(404).json({ ok: false }); });
+router.get("/approvals", (req, res) => res.json({ ok: true, items: approvals() }));
+router.get("/notifications", (req, res) => res.json({ ok: true, items: notifications(req.query.since) }));
+router.post("/ask", async (req, res) => {
+  const q = String(req.body?.question || "").trim().slice(0, 500);
+  if (!q) return res.status(400).json({ ok: false, error: "اكتب سؤالك" });
+  try { res.json(await employeeAnswer(String(req.body?.employee || ""), q, req.body?.history)); }
+  catch (e) { console.error("hq/ask:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر الرد" }); }
+});
+// تحقّق من عملية مكتوبة يدوياً (من بطاقة العمليات) قبل تأكيد المدير
+router.post("/validate", (req, res) => {
+  const emp = EMPLOYEES.find(e => e.id === String(req.body?.employee || ""));
+  if (!emp) return res.status(404).json({ ok: false, error: "موظف غير معروف" });
+  res.json(validateAction(emp, req.body?.proposal));
+});
+
+// ═══════════════════════════════════════════════════════════
+// 🗂️ وضع شغل كل موظف: مشاكل، شكاوى، طلبات، اقتراحات — من البيانات فقط
+// كل بند مبني على رقم حقيقي من القاعدة (ما في كلام عام بدون دليل).
+// ═══════════════════════════════════════════════════════════
+const today = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+const cnt = (sql, ...p) => { const r = one(sql, ...p); return r ? Number(r.c) || 0 : 0; };
+const C = (type, text) => ({ type, text });   // type: problem | complaint | request | suggestion | idea | good
+
+export const CONCERNS = {
+  sales() {
+    const out = [];
+    const inc = cnt(`SELECT COUNT(*) c FROM orders WHERE status='ناقص' AND created_at >= ?`, Date.now() - 7 * DAY);
+    const stale = cnt(`SELECT COUNT(*) c FROM orders WHERE status='جديد' AND created_at < ?`, Date.now() - DAY);
+    const todayC = cnt(`SELECT COUNT(*) c FROM orders WHERE status<>'ملغي' AND created_at >= ?`, startOfDay());
+    const canc = cnt(`SELECT COUNT(*) c FROM orders WHERE status='ملغي' AND created_at >= ?`, monthStart());
+    if (inc) out.push(C("problem", `${inc} طلب ناقص آخر 7 أيام (بدهم رقم أو عنوان) — لازم نتواصل معهم قبل ما يبردوا.`));
+    if (stale) out.push(C("complaint", `${stale} طلب «جديد» صار إلهم أكثر من يوم وما حدا تواصل معهم.`));
+    if (canc) out.push(C("problem", `${canc} طلب انلغى هذا الشهر — بنحتاج نعرف الأسباب من صفحة الإلغاءات.`));
+    if (!todayC) out.push(C("problem", "ما في ولا طلب اليوم لحد هلأ."));
+    else out.push(C("good", `${todayC} طلب اليوم.`));
+    if (inc) out.push(C("suggestion", "نخصص موظف ساعة كل يوم للطلبات الناقصة بس."));
+    return out;
+  },
+  service() {
+    const out = [];
+    const t = cnt(`SELECT COUNT(*) c FROM service_tickets WHERE closed_at IS NULL`);
+    const noReply = cnt(`SELECT COUNT(*) c FROM service_tickets WHERE closed_at IS NULL AND first_reply_at IS NULL`);
+    const h = cnt(`SELECT COUNT(*) c FROM handoffs WHERE status='open'`);
+    const badRev = cnt(`SELECT COUNT(*) c FROM reviews WHERE rating <= 2`);
+    if (t) out.push(C("complaint", `${t} شكوى مفتوحة${noReply ? `، منها ${noReply} ما انرد عليها أبداً` : ""}.`));
+    if (h) out.push(C("problem", `${h} زبون بيستنى موظف يرد عليه بالمحادثة.`));
+    if (badRev) out.push(C("complaint", `${badRev} تقييم سلبي (نجمتين أو أقل) مسجّل.`));
+    if (h > 3) out.push(C("request", "بحتاج موظف إضافي على المحادثات وقت الذروة."));
+    if (!t && !h) out.push(C("good", "ما في شكاوى مفتوحة ولا زبائن مستنيين."));
+    return out;
+  },
+  warehouse() {
+    const w = DEPARTMENTS.warehouse(); const out = [];
+    const out0 = w.items.filter(i => i.status === "نفد"), low = w.items.filter(i => i.status === "تحت الحد");
+    if (out0.length) out.push(C("problem", `أصناف نافدة: ${out0.map(i => i.name).join("، ")}.`));
+    if (low.length) out.push(C("request", `بدي توريد لـ: ${low.map(i => `${i.name} (${i.stock})`).join("، ")}.`));
+    if (!w.items.length && !w.legacy.length) out.push(C("problem", "الجرد مش مسجّل بالنظام — ما بقدر أعطي أرصدة دقيقة."), C("suggestion", "نسجّل الأصناف والأرصدة الافتتاحية بصفحة الجرد."));
+    if (w.items.length && !out0.length && !low.length) out.push(C("good", "كل الأصناف فوق حد الطلب."));
+    return out;
+  },
+  shipping() {
+    const s = DEPARTMENTS.shipping(); const out = [];
+    if (s.toShip.length) out.push(C("problem", `${s.toShip.length} طلب بانتظار التجهيز والشحن.`));
+    const noAddr = s.toShip.filter(o => !o.area).length;
+    if (noAddr) out.push(C("complaint", `${noAddr} طلب ما إله عنوان واضح — ما بقدر أشحنه.`));
+    if (!s.couriers.length) out.push(C("suggestion", "نسجّل شركات التوصيل وأسعارها حتى نتابع البوالص والمستحقات."));
+    return out;
+  },
+  accounting() {
+    const a = DEPARTMENTS.accounting(); const out = [];
+    if (a.current && a.current.profit < 0) out.push(C("problem", `صافي الشهر بالسالب: ${r2(a.current.profit)}د.`));
+    if (a.current && a.previous && a.previous.profit > 0 && a.current.profit < a.previous.profit) out.push(C("problem", `الصافي أقل من الشهر الماضي (${r2(a.current.profit)} مقابل ${r2(a.previous.profit)}د).`));
+    const dues = a.dues.reduce((s, x) => s + Number(x.s || 0), 0);
+    if (dues > 0) out.push(C("request", `في ${r2(dues)}د مستحقة عند شركات التوصيل — بدنا نحصّلها.`));
+    if (!cnt(`SELECT COUNT(*) c FROM product_costs`)) out.push(C("complaint", "تكاليف المنتجات مش مسجّلة — الأرباح المحسوبة مش دقيقة."));
+    if (!a.accounts.length) out.push(C("suggestion", "نفتح حسابات الخزنة بالنظام حتى نتابع التدفق النقدي."));
+    return out;
+  },
+  marketing() {
+    const m = DEPARTMENTS.marketing(); const out = [];
+    if (!m.campaigns.length) out.push(C("complaint", "ما في حملات مسجّلة — ما بقدر أقيس أي إعلان بيجيب طلبات."));
+    out.push(C("request", "ربط إنفاق إعلانات فيسبوك بالنظام حتى أحسب تكلفة الطلب الحقيقية."));
+    const sn = m.conversations ? m.conversations.senders : 0, oc = m.ordersMonth ? m.ordersMonth.c : 0;
+    if (sn && oc / sn < 0.15) out.push(C("problem", `نسبة التحويل ${Math.round(oc / sn * 100)}% بس (${oc} طلب من ${sn} زبون راسل).`));
+    return out;
+  },
+  hr() {
+    const out = [];
+    const overdue = cnt(`SELECT COUNT(*) c FROM team_tasks WHERE status<>'منجزة' AND due_day<>'' AND due_day < ?`, today());
+    const open = cnt(`SELECT COUNT(*) c FROM team_tasks WHERE status<>'منجزة'`);
+    if (overdue) out.push(C("problem", `${overdue} مهمة متأخرة عن موعدها.`));
+    if (open) out.push(C("good", `${open} مهمة مفتوحة قيد العمل.`));
+    if (!open) out.push(C("suggestion", "نوزّع مهام الأسبوع بالنظام حتى نتابع الإنتاجية."));
+    return out;
+  },
+  procurement() {
+    const out = [];
+    const draft = cnt(`SELECT COUNT(*) c FROM procure_orders WHERE status='مسودة'`);
+    const pending = cnt(`SELECT COUNT(*) c FROM procure_orders WHERE status IN ('مرسل','مستلم جزئي')`);
+    if (draft) out.push(C("request", `${draft} أمر شراء مسودة بانتظار اعتمادك.`));
+    if (pending) out.push(C("problem", `${pending} أمر شراء لسا ما استلمناه كامل.`));
+    if (!cnt(`SELECT COUNT(*) c FROM procure_suppliers`)) out.push(C("suggestion", "نسجّل الموردين وأسعارهم حتى نقارن ونفاوض."));
+    return out;
+  },
+  operations() {
+    const out = [];
+    const inc = cnt(`SELECT COUNT(*) c FROM ops_incidents WHERE status<>'مغلقة'`);
+    const al = cnt(`SELECT COUNT(*) c FROM alerts_events WHERE status='نشط'`);
+    if (inc) out.push(C("problem", `${inc} حادثة تشغيل/سلامة غذاء مفتوحة.`));
+    if (al) out.push(C("problem", `${al} إنذار نشط بمركز المراقبة.`));
+    if (!inc && !al) out.push(C("good", "ما في حوادث ولا إنذارات نشطة."));
+    return out;
+  },
+  tech() {
+    const out = [];
+    const errs = cnt(`SELECT COUNT(*) c FROM botquality_errors WHERE created_at >= ?`, Date.now() - 7 * DAY);
+    if (errs) out.push(C("problem", `${errs} خطأ بالبوت آخر 7 أيام.`));
+    return out;
+  },
+  development() {
+    const out = [];
+    const exp = cnt(`SELECT COUNT(*) c FROM docs_licenses WHERE expires_at <> '' AND expires_at <= ?`, new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10));
+    if (exp) out.push(C("request", `${exp} رخصة/وثيقة بتنتهي خلال 30 يوم أو انتهت — لازم تجديد.`));
+    return out;
+  },
+  crm() {
+    const out = [];
+    const repeat = one(`SELECT COUNT(*) c FROM (SELECT phone FROM orders WHERE phone<>'' AND status NOT IN ('ملغي','ناقص') GROUP BY phone HAVING COUNT(*)>1)`);
+    const custs = one(`SELECT COUNT(DISTINCT phone) c FROM orders WHERE phone<>'' AND status NOT IN ('ملغي','ناقص')`);
+    if (custs && custs.c) out.push(C("good", `${custs.c} زبون اشترى، منهم ${repeat ? repeat.c : 0} رجعوا طلبوا مرة ثانية.`));
+    if (custs && custs.c && repeat && repeat.c / custs.c < 0.2) out.push(C("idea", "برنامج ولاء بسيط (خصم على الطلب الثالث) لرفع نسبة الرجوع."));
+    return out;
+  },
+  executive() { return approvals().map(a => C("request", `${a.label}: ${a.count} — بحاجة قرارك.`)); },
+  reception() { return []; }, meeting() { return []; }
+};
+
+export function employeeStatus(emp) {
+  let items = [];
+  try { items = (CONCERNS[emp.dept] || (() => []))(); } catch (e) { items = []; }
+  return { id: emp.id, name: emp.name, role: emp.role, dept: emp.dept, deptName: emp.deptName, female: !!emp.female, items };
+}
+
+// ═══ الاجتماعات (محاضر محفوظة) ═══
+try {
+  db.exec(`CREATE TABLE IF NOT EXISTS hq_meetings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT DEFAULT '', minutes TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL, ended_at INTEGER)`);
+} catch (e) { console.error("hq_meetings:", e && e.message); }
+
+const MEET_RULES =
+  "أنت بتحكي باجتماع الشركة مع المدير. قواعد صارمة: استخدم «البيانات» و«بنود وضعك» فقط؛ ممنوع اختراع أرقام. " +
+  "احكي بصيغة المتكلم وبلهجة أردنية مهنية، 2-5 أسطر، بلا Markdown. لو ما عندك إشي مهم، قول ذلك باختصار.";
+
+async function pLimit(items, n, fn) { const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); } })); return out; }
+
+export async function meetingRound(attendeeIds, topic, ceoText, targetId = null) {
+  const list = EMPLOYEES.filter(e => (attendeeIds && attendeeIds.length ? attendeeIds.includes(e.id) : true) && (!targetId || targetId === "all" || e.id === targetId));
+  return pLimit(list, 4, async (emp) => {
+    const st = employeeStatus(emp);
+    const bullets = st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") || "- لا بنود مسجّلة.";
+    const prompt = `أنت ${emp.name}، ${emp.role} (${emp.deptName}). ${emp.persona}\n${MEET_RULES}\n` +
+      (topic ? `موضوع الاجتماع: «${topic}»\n` : "") +
+      `بنود وضعك (من النظام):\n${bullets}\n\nالبيانات:\n${employeeFacts(emp).slice(0, 3500)}\n\n` +
+      (ceoText ? `المدير قال: «${ceoText}»\nردّك:` : `قدّم للمدير باختصار: وضع شغلك، أهم مشكلة أو شكوى، واقتراحك أو فكرتك أو طلبك:`);
+    const ai = await askAI(prompt);
+    const fallback = st.items.length ? st.items.map(i => ({ problem: "⚠️ ", complaint: "😟 ", request: "🙏 ", suggestion: "💡 ", idea: "✨ ", good: "✅ " }[i.type] + i.text)).join("\n") : "ما عندي إشي مهم أبلّغ عنه حالياً حسب بيانات النظام.";
+    return { ...st, speech: ai || fallback, ai: !!ai };
+  });
+}
+
+function saveMinutes(id, entry) {
+  const m = one(`SELECT minutes FROM hq_meetings WHERE id=?`, id); if (!m) return;
+  const arr = JSON.parse(m.minutes || "[]"); arr.push(entry);
+  db.prepare(`UPDATE hq_meetings SET minutes=? WHERE id=?`).run(JSON.stringify(arr), id);
+}
+
+router.get("/status/:emp", (req, res) => { const e = EMPLOYEES.find(x => x.id === req.params.emp); e ? res.json({ ok: true, ...employeeStatus(e) }) : res.status(404).json({ ok: false }); });
+router.get("/status", (req, res) => res.json({ ok: true, employees: EMPLOYEES.map(employeeStatus) }));
+router.post("/meeting", async (req, res) => {
+  try {
+    const topic = String(req.body?.topic || "").slice(0, 200);
+    const attendees = Array.isArray(req.body?.attendees) ? req.body.attendees.map(String) : [];
+    const info = db.prepare(`INSERT INTO hq_meetings (topic, minutes, created_at) VALUES (?, '[]', ?)`).run(topic, Date.now());
+    const id = Number(info.lastInsertRowid);
+    const round = await meetingRound(attendees, topic, "");
+    saveMinutes(id, { at: Date.now(), who: "round", replies: round.map(r => ({ id: r.id, speech: r.speech, items: r.items })) });
+    res.json({ ok: true, id, topic, attendees: round });
+  } catch (e) { console.error("hq/meeting:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر بدء الاجتماع" }); }
+});
+router.post("/meeting/:id/say", async (req, res) => {
+  try {
+    const id = Number(req.params.id); const text = String(req.body?.text || "").trim().slice(0, 600);
+    if (!text) return res.status(400).json({ ok: false, error: "اكتب كلامك" });
+    const m = one(`SELECT id, topic FROM hq_meetings WHERE id=?`, id); if (!m) return res.status(404).json({ ok: false, error: "الاجتماع مش موجود" });
+    const to = String(req.body?.to || "all");
+    const attendees = Array.isArray(req.body?.attendees) ? req.body.attendees.map(String) : [];
+    const replies = await meetingRound(attendees, m.topic, text, to);
+    saveMinutes(id, { at: Date.now(), who: "ceo", to, text, replies: replies.map(r => ({ id: r.id, speech: r.speech })) });
+    res.json({ ok: true, replies });
+  } catch (e) { console.error("hq/say:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر" }); }
+});
+router.get("/meetings", (req, res) => res.json({ ok: true, items: all(`SELECT id, topic, created_at, ended_at FROM hq_meetings ORDER BY id DESC LIMIT 30`) }));
+router.get("/meeting/:id", (req, res) => { const m = one(`SELECT * FROM hq_meetings WHERE id=?`, Number(req.params.id)); m ? res.json({ ok: true, ...m, minutes: JSON.parse(m.minutes || "[]") }) : res.status(404).json({ ok: false }); });
+router.post("/meeting/:id/end", (req, res) => { db.prepare(`UPDATE hq_meetings SET ended_at=? WHERE id=?`).run(Date.now(), Number(req.params.id)); res.json({ ok: true }); });
