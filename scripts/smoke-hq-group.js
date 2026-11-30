@@ -90,6 +90,24 @@ let e503 = null; try { await hq.generateTexture("marble"); } catch (e) { e503 = 
 ok(e503 && /مش مربوط/.test(e503), "بدون مفتاح ⇒ رسالة واضحة، وما بينحفظ إشي");
 fs.rmSync("./data/hq-textures", { recursive: true, force: true });
 
+// 6) حساب بيرفض gpt-image-1 وبيرجّع رابط بدل b64 ⇒ لازم ينجح بموديل ثاني، وبدون response_format
+process.env.OPENAI_API_KEY = "test-key";
+const seen = [];
+globalThis.fetch = async (url, opt) => {
+  if (/img\.example/.test(String(url))) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(2000).buffer };
+  const b = JSON.parse(opt.body); seen.push(b);
+  if (b.response_format) return { ok: false, status: 400, json: async () => ({ error: { message: "Unknown parameter: 'response_format'." } }) };
+  if (b.model === "gpt-image-1") return { ok: false, status: 403, json: async () => ({ error: { message: "Your organization must be verified to use gpt-image-1" } }) };
+  return { ok: true, status: 200, json: async () => ({ data: [{ url: "https://img.example/x.png" }] }) };
+};
+const fx = await hq.generateTexture("marble");
+ok(fx.model === "gpt-image-1-mini" && seen.every(b => !b.response_format), "رفض gpt-image-1 ⇒ نجح بموديل ثاني، وبدون response_format نهائياً");
+ok(hq.texturesList().find(t => t.key === "marble").ready, "الصورة اللي رجعت كرابط انحفظت");
+globalThis.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: "billing hard limit reached" } }) });
+let allErr = ""; try { await hq.generateTexture("wall"); } catch (e) { allErr = e.message; }
+ok(/gpt-image-1: billing/.test(allErr) && /dall-e-3: billing/.test(allErr), "لو كله فشل ⇒ سبب فشل كل موديل بيبيّن");
+fs.rmSync("./data/hq-textures", { recursive: true, force: true });
+
 wipe();
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`);
 process.exit(fail ? 1 : 0);
