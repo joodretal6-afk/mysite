@@ -56,7 +56,7 @@ export const DEPARTMENTS = [
         modules: ["command", "chief"], tables: ["handoffs", "goals"], actions: ["team_task"] },
       { id: "basel", name: "باسل", role: "محلّل البيانات الاستراتيجي", facts: ["executive", "sales"],
         persona: "محلّل أرقام: بيقارن الفترات، بيكتشف الأسباب، وبيفصل بين الحقيقة والتقدير.",
-        pages: [P("/admin/f/empireai", "الذكاء الاستراتيجي"), P("/admin/insights", "رؤى وتحليلات"), P("/admin/analytics", "التحليلات"), P("/admin/advisor", "المستشار"), P("/admin/f/empiresearch", "البحث الشامل")],
+        pages: [P("/admin/f/empireai", "الذكاء الاستراتيجي"), P("/admin/insights", "رؤى وتحليلات"), P("/admin/analytics", "التحليلات"), P("/admin/advisor", "المستشار")],
         modules: ["empireai", "empiresearch"] }
     ] },
 
@@ -95,7 +95,7 @@ export const DEPARTMENTS = [
         modules: [], tables: ["handoffs", "messages"] },
       { id: "dima", name: "ديما", role: "مسؤولة واتساب", female: true, facts: [],
         persona: "بتدير مركز واتساب وقوائم إعادة التواصل.",
-        pages: [P("/admin/whatsapp", "مركز واتساب"), P("/admin/f/whatsapp", "مركز واتساب (الوحدة)")], modules: ["whatsapp"] }
+        pages: [P("/admin/whatsapp", "مركز واتساب")], modules: ["whatsapp"] }
     ] },
 
   { id: "crm", name: "علاقات العملاء", kind: "office",
