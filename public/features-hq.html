@@ -859,14 +859,74 @@ function buildWorld() {
   const panelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e8, emissiveIntensity: 1.6 });
   const ceilingLights = (r) => { for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 4.5) for (let z = r.z0 + 2.5; z < r.z1 - 1; z += 4.5) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), panelMat); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, z); scene.add(p); } };
 
-  function addDoor(cx, z, width, name, facing) {
+
+  // ═════════ 🛋️ الديكور المرفوع (كنب تشسترفيلد، أبواب خشب ومزخرفة، أنتيكات، ركن ألعاب) ═════════
+  // الملفات بمقاييس مختلفة ⇒ كل قطعة بتتحجّم لمقاسها الحقيقي (fit: ارتفاع h أو عرض w بالمتر).
+  const DEC = window.__decor || {};
+  const decCache = {}, decTex = new Map();
+  function decMeshes(file) {
+    if (decCache[file]) return decCache[file]; const sc = DEC[file]; if (!sc) return null;
+    sc.updateMatrixWorld(true); const arr = []; sc.traverse(o => { if (o.isMesh) arr.push(o); });
+    for (const m of arr) for (const mat of [m.material].flat()) for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap"]) {
+      if (!mat[k]) continue;
+      if (k === "aoMap") { mat.aoMap = null; mat.needsUpdate = true; continue; }   // بتحتاج مجموعة إحداثيات ثانية بتنشال بالدمج
+      const key = mat[k].uuid; if (!decTex.has(key)) decTex.set(key, shrinkTex(mat[k], k === "map" ? 1024 : 512)); mat[k] = decTex.get(key); mat[k].channel = 0; mat.needsUpdate = true;
+    }
+    return (decCache[file] = arr);
+  }
+  function decPiece(file, idx, fit = {}) {
+    const arr = decMeshes(file); if (!arr || !arr[idx]) return null;
+    // قطع «Skinned» (بعظام) بتنرسم حسب عظامها بالملف الأصلي ⇒ منحوّلها لقطعة ثابتة عادية
+    const m = arr[idx], c = m.isSkinnedMesh ? new THREE.Mesh(m.geometry, m.material) : m.clone(); m.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+    c.castShadow = true; c.receiveShadow = true;
+    const inner = new THREE.Group(); inner.add(c);
+    const b = new THREE.Box3().setFromObject(inner), sz = b.getSize(new THREE.Vector3()), ct = b.getCenter(new THREE.Vector3());
+    inner.position.set(-ct.x, -b.min.y, -ct.z);
+    const outer = new THREE.Group(); outer.add(inner);
+    if (fit.sx) outer.scale.set(fit.sx / sz.x, fit.sy / sz.y, fit.sz ? fit.sz / sz.z : 1);
+    else { const k = fit.h ? fit.h / sz.y : fit.w ? fit.w / Math.max(sz.x, sz.z) : (fit.k || 1); outer.scale.setScalar(k); }
+    outer.userData.size = new THREE.Vector3(sz.x * outer.scale.x, sz.y * outer.scale.y, sz.z * outer.scale.z);
+    return outer;
+  }
+  // تحط قطعة بالمشهد: x,z مكانها، rot دورانها، y ارتفاعها (للساعات واللوحات)، collide تصادم
+  function decPlace(file, idx, fit, x, z, rot = 0, y = 0, collide = true) {
+    const p = decPiece(file, idx, fit); if (!p) return null;
+    p.position.set(x, y, z); p.rotation.y = rot; scene.add(p);
+    if (collide && y < 0.5) { const s = p.userData.size, sw = Math.abs(Math.sin(rot)) > 0.5; const hx = (sw ? s.z : s.x) / 2, hz = (sw ? s.x : s.z) / 2; colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz }); }
+    return p;
+  }
+  const L = "living", C = "corridor", R = "props";
+  const LIV = { panel: 0, dresser: 1, console: 2, lamp: 3, sofa: 4, armchair: 5 };
+  const PRP = { crt: 0, wardrobe: 1, soda: 2, door: 3, clock: 4, amp: 5, guitar: 6, posters: [7, 8, 9, 10, 11, 12], ps1: 13, pad1: 14, pad2: 15, tvstand: 16, books: 17 };
+  // كنبة كاملة: كنبة + كرسيين + أباجورتين (بديل الكنب المرسوم)
+  function luxLounge(x, z, rot) {
+    if (!DEC.living) return false;
+    const f = (dx, dz) => { const c = Math.cos(rot), s = Math.sin(rot); return [x + dx * c + dz * s, z - dx * s + dz * c]; };
+    decPlace(L, LIV.sofa, { w: 2.3 }, x, z, rot);
+    let p = f(-1.9, 1.1); decPlace(L, LIV.armchair, { w: 1.15 }, p[0], p[1], rot + Math.PI / 2.4);
+    p = f(1.9, 1.1); decPlace(L, LIV.armchair, { w: 1.15 }, p[0], p[1], rot - Math.PI / 2.4);
+    p = f(-1.5, -0.2); decPlace(L, LIV.lamp, { h: 1.6 }, p[0], p[1], rot, 0, false);
+    p = f(1.5, -0.2); decPlace(L, LIV.lamp, { h: 1.6 }, p[0], p[1], rot, 0, false);
+    return true;
+  }
+  function wallClock(x, z, rot, y = 2.55) { return decPlace(R, PRP.clock, { h: 0.45 }, x, z, rot, y, false); }
+
+  function addDoor(cx, z, width, name, facing, style) {
     const g = new THREE.Group(); g.position.set(cx, 0, z); scene.add(g);
     box(width, 2.38, 0.05, M.glass, 0, 1.19, 0, { parent: g, cast: false });
     box(width, 0.06, 0.08, M.steel, 0, 2.38, 0, { parent: g }); box(0.05, 2.38, 0.08, M.steel, -width / 2, 1.19, 0, { parent: g }); box(0.05, 2.38, 0.08, M.steel, width / 2, 1.19, 0, { parent: g });
     box(0.04, 0.6, 0.12, M.steel, width / 2 - 0.18, 1.05, 0, { parent: g });
     const col = { minX: cx - width / 2, maxX: cx + width / 2, minZ: z - 0.08, maxZ: z + 0.08, disabled: false }; colliders.push(col);
     const sign = label(name, 2.2, 0.34); sign.position.set(cx, 2.88, z + facing * 0.12); sign.rotation.y = facing > 0 ? 0 : Math.PI; scene.add(sign);
-    doors.push({ g, width, col, open: 0, target: 0, closeAt: 0, name, pos: new THREE.Vector3(cx, 1.2, z) });
+    const d = { g, width, col, open: 0, target: 0, closeAt: 0, name, pos: new THREE.Vector3(cx, 1.2, z) };
+    // باب خشب (المكاتب) أو باب أحمر وذهبي مزخرف (المدير والاجتماعات): ضلفتين بيفتحوا لجوّا الغرفة
+    if (style && DEC.corridor) {
+      const [li, ri] = style === "lux" ? [4, 5] : [2, 3], half = width / 2;
+      const mk = (idx, sign) => { const piv = new THREE.Group(); piv.position.set(sign * half, 0, 0); const leaf = decPiece(C, idx, { sx: half, sy: 2.38, sz: 0.06 }); if (!leaf) return null; leaf.position.set(-sign * half / 2, 0, 0); piv.add(leaf); g.add(piv); return piv; };
+      const lp = mk(li, -1), rp = mk(ri, 1);
+      if (lp && rp) { g.children[0].visible = false; g.children[4].visible = false; d.leaves = [lp, rp]; d.facing = facing; }
+    }
+    doors.push(d);
   }
 
   // ── أثاث ──
@@ -1002,7 +1062,9 @@ function buildWorld() {
     colliders.push({ minX: -22.6, maxX: -19.0, minZ: -2.1, maxZ: 2.1 });
     monitor(-22.3, 1.12, 0.6, 1.2);
     const rana = empObj("rana"); if (rana) { placeEmp(rana, { x: -23, z: 0, rot: Math.PI / 2, suit: 0x3a2f45, hair: 0x2a1a12 }); workstation(rana, new THREE.Vector3(-22.3, 1, 0.6)); }
-    sofa(-17, -11, 0); sofa(-17, 11, Math.PI); sofa(-24.5, -11, Math.PI / 2); plant(-25, -14.4); plant(-25, 14.4); plant(-13, -14.4, 1.3); plant(-13, 14.4, 1.3);
+    if (!(luxLounge(-17.5, -11.5, 0) && luxLounge(-17.5, 11.5, Math.PI))) { sofa(-17, -11, 0); sofa(-17, 11, Math.PI); sofa(-24.5, -11, Math.PI / 2); }
+    if (DEC.living) { decPlace(L, LIV.console, { w: 1.7 }, -25.35, 7.5, Math.PI / 2); decPlace(L, LIV.dresser, { w: 1.7 }, -25.35, -7.5, Math.PI / 2); wallClock(-25.75, 0, Math.PI / 2, 3.05); }
+    plant(-25, -14.4); plant(-25, 14.4); plant(-13, -14.4, 1.3); plant(-13, 14.4, 1.3);
     // دليل الأقسام (من السجل)
     const dirMat = liveScreen(2.8, 2.6, async (x, cw, ch) => { scr(x, cw, ch, "دليل الأقسام"); kv(x, cw, ch, rooms.map(r => [r.d.name, r.side > 0 ? "يسار الممر" : "يمين الممر"]), 0.2); });
     const dir = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.6), dirMat); dir.position.set(-12.4, 1.75, -6.5); dir.rotation.y = -Math.PI / 2; scene.add(dir);
@@ -1022,7 +1084,7 @@ function buildWorld() {
     const zc = side > 0 ? CZ : -CZ;
     wallX(r.x0, cx - doorW / 2, zc, isWh ? M.wallDark : M.wall); wallX(cx + doorW / 2, r.x1, zc, isWh ? M.wallDark : M.wall);
     box(doorW, H - 2.4, T, M.wall, cx, 2.4 + (H - 2.4) / 2, zc);
-    addDoor(cx, zc, doorW, d.name, side > 0 ? -1 : 1);
+    addDoor(cx, zc, doorW, d.name, side > 0 ? -1 : 1, isWh ? null : (d.id === "executive" || d.id === "meeting") ? "lux" : "wood");
     // شاشة القسم الحيّة
     const scMat = liveScreen(3, 1.7, async (x, cw, ch) => {
       scr(x, cw, ch, `${d.name} — بيانات حيّة`);
@@ -1051,7 +1113,9 @@ function buildWorld() {
       interact.push({ kind: "pc", pos: new THREE.Vector3(r.x0 + 0.5, 1.6, dz), radius: 2.5, label: "الموافقات والقضايا المعلّقة", action: openApprovals });
       interact.push({ kind: "seat", pos: new THREE.Vector3(cx, 1, chairZ), radius: 1.6, label: "اجلس على مكتبك", action: () => sit(cx, chairZ, dz) });
       interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, dz), radius: 2.0, label: "شاشات المدير: لوحة القيادة", action: () => openPC({ name: "المدير", role: "الرئيس التنفيذي", pages: [{ path: "/admin", title: "لوحة القيادة" }, { path: "/admin/empire", title: "مركز القيادة" }, { path: "/admin/f/empireai", title: "الذكاء الاستراتيجي" }, { path: "/admin/f/reports", title: "التقارير" }] }) });
-      sofa(r.x1 - 1.2, cx * 0 + (r.z0 + r.z1) / 2, Math.PI / 2 * -1, 2.4); shelfUnit(r.x1 - 0.35, side > 0 ? r.z1 - 2 : r.z0 + 2, -Math.PI / 2); plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6, 1.3);
+      if (!luxLounge(r.x1 - 1.6, (r.z0 + r.z1) / 2, -Math.PI / 2)) sofa(r.x1 - 1.2, (r.z0 + r.z1) / 2, -Math.PI / 2, 2.4);
+      if (DEC.living) { decPlace(L, LIV.dresser, { w: 1.8 }, r.x0 + 1.2, side > 0 ? r.z1 - 0.55 : r.z0 + 0.55, side > 0 ? Math.PI : 0); decPlace(L, LIV.console, { w: 1.6 }, r.x1 - 0.5, side > 0 ? r.z1 - 1.6 : r.z0 + 1.6, -Math.PI / 2); wallClock(cx - 3, side > 0 ? r.z1 - 0.16 : r.z0 + 0.16, side > 0 ? Math.PI : 0); }
+      else shelfUnit(r.x1 - 0.35, side > 0 ? r.z1 - 2 : r.z0 + 2, -Math.PI / 2); plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6, 1.3);
       emps.forEach((e, i) => { const ex = r.x0 + 2.2 + i * 2.9, ez = side > 0 ? r.z1 - 3 : r.z0 + 3; const cz = ez - towardDoor * 0.75; const st = officeStation(ex, cz, empRot); if (!st) { empDesk(ex, ez, -towardDoor); monitor(ex, 0.76, ez + towardDoor * 0.12, empRot + Math.PI); chair(ex, cz, empRot); } placeEmp(e, { x: ex, z: cz, rot: empRot, seated: true }); workstation(e, st || new THREE.Vector3(ex, 1, ez)); });
       continue;
     }
@@ -1063,6 +1127,7 @@ function buildWorld() {
       interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, tz), radius: 3.5, label: "ابدأ اجتماع مع الموظفين", action: openMeetingSetup });
       meetSpot = [cx, side > 0 ? r.z0 + 1.2 : r.z1 - 1.2, side > 0 ? Math.PI : 0];
       plant(r.x1 - 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6);
+      if (DEC.living) { decPlace(L, LIV.console, { w: 1.8 }, cx, side > 0 ? r.z1 - 0.5 : r.z0 + 0.5, side > 0 ? Math.PI : 0); wallClock(r.x0 + 2.2, side > 0 ? r.z1 - 0.16 : r.z0 + 0.16, side > 0 ? Math.PI : 0); }
       continue;
     }
     if (isWh) {
@@ -1107,6 +1172,8 @@ function buildWorld() {
       workstation(e, st || new THREE.Vector3(ex, 1, deskZ));
     });
     plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6); plant(r.x1 - 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6);
+    wallClock(r.x0 + 2.2, side > 0 ? r.z1 - 0.16 : r.z0 + 0.16, side > 0 ? Math.PI : 0);
+    if (d.id === "development" && DEC.props) decPlace(R, PRP.wardrobe, { h: 1.9 }, r.x0 + 0.5, (r.z0 + r.z1) / 2, Math.PI / 2);
     shelfUnit(r.x1 - 0.35, (r.z0 + r.z1) / 2 + towardDoor * -2, -Math.PI / 2);
   }
 
@@ -1124,7 +1191,24 @@ function buildWorld() {
     });
   }
   // الاستراحات
-  for (const L of ROOMS.filter(r => r.id.startsWith("lounge"))) { floor(L.x0, L.x1, L.z0, L.z1, M.oak); ceilingLights(L); wallZ(L.z0, L.z1, L.x0); sofa((L.x0 + L.x1) / 2, (L.z0 + L.z1) / 2, 0, 2.6); plant(L.x1 - 0.8, (L.z0 + L.z1) / 2); }
+  for (const LG of ROOMS.filter(r => r.id.startsWith("lounge"))) {
+    floor(LG.x0, LG.x1, LG.z0, LG.z1, M.oak); ceilingLights(LG); wallZ(LG.z0, LG.z1, LG.x0);
+    const mx = (LG.x0 + LG.x1) / 2, mz = (LG.z0 + LG.z1) / 2, north = LG.z0 >= 0, far = north ? LG.z1 - 0.45 : LG.z0 + 0.45, faceIn = north ? Math.PI : 0;
+    // 🎮 ركن ألعاب للموظفين: تلفزيون قديم وبلايستيشن وقيتار وبوسترات وكنب جلد
+    if (DEC.props && DEC.living) {
+      decPlace(R, PRP.tvstand, { w: 1.1 }, mx, far, faceIn);
+      decPlace(R, PRP.crt, { w: 0.75 }, mx, far, faceIn, 0.62, false);
+      decPlace(R, PRP.ps1, { w: 0.38 }, mx + 0.75, far + (north ? -0.1 : 0.1), faceIn, 0.62, false);
+      decPlace(R, PRP.amp, { w: 0.85 }, mx - 1.6, far, faceIn);
+      decPlace(R, PRP.guitar, { h: 1.0 }, mx - 2.3, far + (north ? -0.15 : 0.15), faceIn + 0.3, 0, false);
+      PRP.posters.forEach((pi, k) => decPlace(R, pi, { h: 0.85 }, LG.x0 + 1.2 + k * 0.85, north ? LG.z1 - 0.13 : LG.z0 + 0.13, faceIn, 1.75, false));
+      decPlace(L, LIV.sofa, { w: 2.3 }, mx, mz + (north ? -0.6 : 0.6), faceIn + Math.PI);
+      decPlace(R, PRP.soda, { h: 0.13 }, mx + 0.4, far + (north ? -0.15 : 0.15), faceIn, 0.62, false);
+      decPlace(R, PRP.pad1, { w: 0.16 }, mx - 0.3, mz + (north ? -0.5 : 0.5), faceIn, 0.5, false);
+      wallClock(mx + 2.4, north ? LG.z1 - 0.16 : LG.z0 + 0.16, faceIn);
+    } else sofa(mx, mz, 0, 2.6);
+    plant(LG.x1 - 0.8, mz);
+  }
 
   // ── حياة بالممر ──
   const walker = human({ x: 0, z: 1.4, rot: Math.PI / 2 }); walker.walk = { from: X0 + 2, to: XEND - 2, speed: 1.2, dir: 1 };
@@ -1476,7 +1560,7 @@ function buildWorld() {
     }
     for (const d of doors) {
       if (d.target && performance.now() > d.closeAt && Math.hypot(obj.position.x - d.pos.x, obj.position.z - d.pos.z) > 2.4) d.target = 0;
-      if (Math.abs(d.target - d.open) > 0.001) { d.open += (d.target - d.open) * Math.min(1, dt * 5); d.g.children[0].position.x = d.open * d.width * 0.95; d.col.disabled = d.open > 0.6; }
+      if (Math.abs(d.target - d.open) > 0.001) { d.open += (d.target - d.open) * Math.min(1, dt * 5); if (d.leaves) { const a = d.open * 1.45 * -d.facing; d.leaves[0].rotation.y = -a; d.leaves[1].rotation.y = a; } else d.g.children[0].position.x = d.open * d.width * 0.95; d.col.disabled = d.open > 0.6; }
     }
     const pp = obj.position;
     for (const p of people) {
@@ -1512,7 +1596,7 @@ function buildWorld() {
     },
     release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
     goTo(id) { const p = empPeople[id]; if (!p) return; const o = controls.getObject().position; o.set(p.g.position.x + Math.sin(p.g.rotation.y) * 2.3, EYE, p.g.position.z + Math.cos(p.g.rotation.y) * 2.3); camera.lookAt(p.g.position.x, 1.45, p.g.position.z); },
-    ready, settings: () => ({ quality: QUALITY, fps: FPS_CAP, realistic: REALISTIC }), avatarStatus: () => avatarStatus, avatarTimes: () => avatarTimes, setRealistic: (v) => { try { localStorage.setItem("hq-realistic", v ? "1" : "0"); } catch {} location.reload(); }, applyQuality, applyFps, reloadTextures: loadAITextures,
+    doors, roomsInfo: () => ROOMS.map(r => ({ id: r.id, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 })), ready, settings: () => ({ quality: QUALITY, fps: FPS_CAP, realistic: REALISTIC }), avatarStatus: () => avatarStatus, avatarTimes: () => avatarTimes, setRealistic: (v) => { try { localStorage.setItem("hq-realistic", v ? "1" : "0"); } catch {} location.reload(); }, applyQuality, applyFps, reloadTextures: loadAITextures,
     focusEmp() { return focus && focus.emp; },
     distTo(id) { const p = empPeople[id]; if (!p) return 0; const o = controls.getObject().position; return Math.hypot(o.x - p.g.position.x, o.z - p.g.position.z); },
     currentRoom() { const o = controls.getObject().position; return roomAt(o.x, o.z).id; },
@@ -1530,6 +1614,8 @@ function buildWorld() {
   window.__hqUI = { startVoice: (id) => startVoice(EMPLOYEES.find(e => e.id === id)), stopVoice, voiceState: () => voice.emp && voice.emp.id, roomRound, roomPeople, setRoomVoice: (v) => roomVoice.on = v, openMeetingSetup, startMeeting, meetingSay, closeMeeting, openChat: (id) => openChat(EMPLOYEES.find(e => e.id === id)), openPC: (id, p) => openPC(EMPLOYEES.find(e => e.id === id), p), openDept, openApprovals, ask };
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/desk.glb`); window.__deskGLB = g.scene; } catch (e) { console.warn("desk model:", e && e.message); }
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/office-desk.glb`); window.__stationGLB = g.scene; } catch (e) { console.warn("office desk model:", e && e.message); }
+  window.__decor = {};
+  await Promise.all(["corridor", "living", "props"].map(async (k) => { try { window.__decor[k] = (await new GLTFLoader().loadAsync(`${API}/asset/decor-${k}.glb`)).scene; } catch (e) { console.warn("decor", k, e && e.message); } }));
   try { world = buildWorld(); window.__hq = world; } catch (e) { console.error(e); window.__hqError = String(e && e.stack || e); return fallback(); }
   // شاشة التحميل بتضل لحد ما يجهز كل إشي (عشان ما يصير تقطيع جوّا)، مع إمكانية الدخول فوراً
   const total = Object.keys(EMPLOYEES).length;
