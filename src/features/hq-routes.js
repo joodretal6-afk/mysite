@@ -94,8 +94,15 @@ export function _setCatalogForTest(c) { CATALOG = c; }
 
 // مطابقة مسار فعلي مع مسار الكتالوج (يدعم :params)
 const rx = (p) => new RegExp("^" + p.split("/").map(s => s.startsWith(":") ? "[^/]+" : s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("/") + "/?$");
-export function matchRoute(method, p) {
+// مسار آمن: بلا .. أو // أو ترميز % أو \ أو فراغات، ولازم يضل نفسه بعد التطبيع
+export function safePath(p) {
   const clean = String(p || "").split("?")[0];
+  if (/\.\.|\/\/|%|[\s#\\]/.test(clean)) return null;
+  try { if (new URL(clean, "http://x").pathname !== clean) return null; } catch { return null; }
+  return clean;
+}
+export function matchRoute(method, p) {
+  const clean = safePath(p); if (!clean) return null;
   const M = String(method || "").toUpperCase();
   return getCatalog().find(r => r.method === M && rx(r.path).test(clean)) || null;
 }
@@ -132,7 +139,7 @@ export function internalAuthOk(req) {
 }
 
 export async function internalGet(p, { port = Number(process.env.PORT || 3000) } = {}) {
-  const clean = String(p || "");
+  const raw = String(p || ""), clean = raw; if (!safePath(raw)) return { ok: false, error: "مسار غير آمن" };
   if (!/^\/admin\/(api|f-api)\//.test(clean)) return { ok: false, error: "المسار لازم يبدأ بـ /admin/api/ أو /admin/f-api/" };
   const why = blockedReason(clean); if (why) return { ok: false, error: `ممنوع: ${why}` };
   if (!matchRoute("GET", clean)) return { ok: false, error: "مسار قراءة غير معروف" };

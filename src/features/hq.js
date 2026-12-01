@@ -300,7 +300,7 @@ function validateAdminApi(emp, p) {
   if (method === "GET") return { ok: false, error: "القراءة (GET) ما بدها بطاقة — بتصير داخلياً" };
   const body = p.body && typeof p.body === "object" && !Array.isArray(p.body) ? p.body : {};
   if (JSON.stringify(body).length > 20000) return { ok: false, error: "البيانات كبيرة زيادة" };
-  const summary = adminApiSummary(method, pth, route, body) + ` · السبب: ${String(p.why).slice(0, 200)}`;
+  const summary = adminApiSummary(method, pth, route, body) + ` ‖ (تبرير الذكاء، تأكّد منه: ${String(p.why).slice(0, 200)})`;
   return { ok: true, action: { name: "admin_api", title: ACTIONS.admin_api.title + " — " + route.desc, method, path: pth, body,
     actorField: null, sensitive: true, summary } };
 }
@@ -378,7 +378,7 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
   let answer = await askAI(prompt);
   let action = null, actionError = null;
   // قراءة داخلية للسكرتيرة: READ: GET /admin/... ⇒ منجيب البيانات ومنعيد السؤال مرة وحدة
-  const rd = answer && secRules ? answer.match(/READ:\s*GET\s+(\S+)/) : null;
+  const rd = answer && secRules ? answer.trim().split("\n")[0].match(/^READ:\s*GET\s+(\S+)\s*$/) : null;
   if (rd) {
     const got = await internalGet(rd[1]);
     answer = await askAI(prompt + `\n(قرأتِ ${rd[1]} من النظام: ${got.ok ? got.text : "فشل: " + (got.error || got.status)})\nردّ ${emp.name} النهائي بدون READ:`);
