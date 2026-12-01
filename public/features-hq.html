@@ -16,7 +16,19 @@
   #roomLabel { top:16px; left:50%; transform:translateX(-50%); font-size:13px; letter-spacing:.5px; color:var(--mute); background:rgba(10,12,16,.6); padding:5px 12px; border-radius:20px; border:1px solid var(--line); }
   #topbar { position:fixed; top:12px; right:12px; z-index:6; display:flex; gap:8px; }
   #topbar a, #topbar button { pointer-events:auto; background:rgba(14,17,24,.8); color:var(--text); border:1px solid var(--line); padding:7px 12px; border-radius:9px; font-size:13px; text-decoration:none; cursor:pointer; font-family:inherit; }
-  #engHud { position:fixed; top:12px; left:12px; z-index:6; width:310px; max-width:calc(100vw - 24px); background:rgba(14,17,24,.86); border:1px solid var(--line); border-radius:12px; padding:9px 11px; font-size:12.5px; direction:rtl; backdrop-filter:blur(6px); }
+  #miniMap { position:fixed; right:14px; bottom:14px; z-index:6; width:230px; height:170px; border-radius:12px; border:1px solid var(--line); background:rgba(10,13,18,.82); box-shadow:0 8px 24px rgba(0,0,0,.4); }
+  #questBar { position:fixed; top:58px; left:50%; transform:translateX(-50%); z-index:7; display:none; align-items:center; gap:10px; background:rgba(14,17,24,.88); border:1px solid #d8b46a66; border-radius:22px; padding:6px 14px; font-size:13.5px; direction:rtl; color:var(--text); }
+  #questBar .arr { display:inline-block; font-size:20px; color:#ffd36b; transition:transform .15s; }
+  #questBar b { color:#ffd36b; }
+  #questGo { position:fixed; bottom:84px; left:50%; transform:translateX(-50%); z-index:8; display:none; background:linear-gradient(90deg,#d8b46a,#ffdf8f); color:#111; border:0; border-radius:26px; padding:12px 22px; font-size:15px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 0 0 6px rgba(255,211,107,.25); animation:qpulse 1.3s infinite; }
+  @keyframes qpulse { 50% { box-shadow:0 0 0 12px rgba(255,211,107,.08); } }
+  #reward { position:fixed; inset:0; z-index:40; display:none; align-items:center; justify-content:center; pointer-events:none; }
+  #reward .box { background:radial-gradient(circle at 50% 30%,#2a2416,#12100a); border:2px solid #d8b46a; border-radius:20px; padding:26px 40px; text-align:center; color:#fff; box-shadow:0 0 60px rgba(255,200,90,.45); animation:rwin .5s cubic-bezier(.2,1.6,.4,1); }
+  #reward .t { font-size:15px; color:#d8b46a; } #reward .m { font-size:22px; font-weight:700; margin:8px 0; } #reward .xp { font-size:44px; font-weight:800; color:#ffd36b; text-shadow:0 0 18px rgba(255,200,90,.7); } #reward .lv { margin-top:8px; font-size:16px; color:#9fe3cf; }
+  @keyframes rwin { from { transform:scale(.4); opacity:0; } to { transform:scale(1); opacity:1; } }
+  #ehMissions li.trk { outline:1px solid #ffd36b; border-radius:8px; background:rgba(255,211,107,.08); }
+  #ehMissions button.go { background:none; border:1px solid #d8b46a88; color:#ffd36b; border-radius:8px; padding:1px 6px; cursor:pointer; font-size:12px; }
+  #engHud { position:fixed; top:64px; right:12px; z-index:6; width:310px; max-width:calc(100vw - 24px); background:rgba(14,17,24,.86); border:1px solid var(--line); border-radius:12px; padding:9px 11px; font-size:12.5px; direction:rtl; backdrop-filter:blur(6px); }
   #engHud .eh-top { display:flex; align-items:center; gap:6px; }
   #engHud .eh-top b { color:var(--gold); font-weight:600; font-size:13px; white-space:nowrap; }
   #engHud .eh-top button, #engHud .eh-top span { white-space:nowrap; }
@@ -186,6 +198,10 @@
   <ul id="ehMissions"></ul>
 </div>
 <div id="engCards"></div>
+<canvas id="miniMap" width="460" height="340" title="خريطة المقر"></canvas>
+<div id="questBar"><span class="arr" id="qArr">⬆</span><span>📍 <b id="qName"></b></span><span id="qDist" style="color:var(--mute)"></span></div>
+<button id="questGo">F — أنجز المهمة</button>
+<div id="reward"><div class="box"><div class="t">🏆 مهمة منجزة</div><div class="m" id="rwM"></div><div class="xp" id="rwX">+0</div><div class="lv" id="rwL"></div></div></div>
 <canvas id="confetti"></canvas>
 <div id="subs" class="hud"></div>
 <button id="roomMic" title="V">🎙️ احكي مع الغرفة (V)</button>
@@ -844,6 +860,7 @@ async function rtToolCall(emp, rt, callId, name, args) {
   rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: j.ok ? "أكّد للمدير بجملة قصيرة وحدة شو انسجّل والمجموع." : "قول للمدير باختصار ليش ما انسجّل واسأله سؤال واحد عن الناقص." } }));
 }
 function purchaseToast(summary, orderId) {
+  window.__questPoll && window.__questPoll();
   const d = document.createElement("div"); d.className = "toast"; d.textContent = "✅ انسجلت: " + summary + " ";
   const b = document.createElement("button"); b.className = "undo"; b.textContent = "↩️ تراجع";
   b.onclick = async () => { b.disabled = true; const r = await undoPurchaseUI(orderId); b.textContent = r ? "✅ تراجعت" : "❌ فشل"; };
@@ -1039,6 +1056,52 @@ async function pollNotifs() { try { const j = await getJSON(`${API}/notification
 // كل الأرقام من السيرفر (بيانات حقيقية). تحديث الـDOM بس لما تتغير الحالة — ولا إشي كل فريم.
 const ENG = { last: 0, sig: "", cardQ: [], cardBusy: false, lastCardAt: 0, focus: null, tmr: null, entered: false };
 const ENG_API = `${API}/engage`;
+// ═════════════ 🧭 نظام المهمات: هدف + طريق + إنجاز + مكافأة ═════════════
+// كل مهمة إلها مكان بالمقر (موظف أو غرفة) وشو بيصير لما توصل
+const QT = {
+  incomplete: { emp: "huda", go: () => { const e = EMPLOYEES.find(x => x.id === "omar"); openPC(e, "/admin"); } },
+  confirm:    { emp: "omar", go: () => { const e = EMPLOYEES.find(x => x.id === "omar"); openPC(e, "/admin"); } },
+  handoffs:   { emp: "ziad", go: () => { const e = EMPLOYEES.find(x => x.id === "ziad"); openPC(e, "/admin/handoffs"); } },
+  vip:        { emp: "huda", go: () => { const e = EMPLOYEES.find(x => x.id === "huda"); openChat(e); } },
+  meeting:    { room: "meeting", go: () => openMeetingSetup() },
+  purchases:  { emp: "layla", go: () => openPurchases() },
+  focus:      { room: "executive", go: () => { if (world && world.sitCEO) world.sitCEO(); if (!ENG.focus) focusToggle(); } }
+};
+const QUEST = { key: null, title: "", done: new Set(), prevXp: null, prevLevel: null, near: false };
+function questTrack(key, user) {
+  QUEST.key = key; const m = (QUEST.missions || []).find(x => x.key === key); QUEST.title = m ? m.title : "";
+  if (world && world.setQuest) world.setQuest(key ? QT[key] : null);
+  $("questBar").style.display = key ? "flex" : "none"; ENG.sig = ""; if (user) { toast(`📍 هدفك: ${QUEST.title} — اتبع الضو`); window.__snd && window.__snd.chime(); }
+}
+function questOnState(st) {
+  QUEST.missions = st.missions || [];
+  // مكافأة: مهمة صارت منجزة من آخر مرة
+  const nowDone = new Set(QUEST.missions.filter(m => m.done).map(m => m.key));
+  if (QUEST.prevXp != null) for (const k of nowDone) if (!QUEST.done.has(k)) { const m = QUEST.missions.find(x => x.key === k); questReward(m, st); }
+  QUEST.done = nowDone; QUEST.prevXp = st.xp; QUEST.prevLevel = st.level;
+  // الهدف الحالي خلص (أو ما في) ⇒ اختار المهمة الجاية لحاله
+  if (!QUEST.key || nowDone.has(QUEST.key)) { const nx = QUEST.missions.find(m => !m.done && QT[m.key]); questTrack(nx ? nx.key : null, false); }
+}
+function questReward(m, st) {
+  if (!m) return; const lvUp = QUEST.prevLevel != null && st.level > QUEST.prevLevel;
+  $("rwM").textContent = m.title; $("rwL").textContent = lvUp ? `⬆️ مستوى جديد: ${st.level} — ${st.title}` : ""; $("reward").style.display = "flex";
+  let n = 0; const target = m.xp || 0, t0 = performance.now();
+  const step = () => { n = Math.round(target * Math.min(1, (performance.now() - t0) / 900)); $("rwX").textContent = `+${n} XP`; if (n < target) requestAnimationFrame(step); }; step();
+  try { window.__snd && (window.__snd.fanfare ? window.__snd.fanfare() : window.__snd.chime()); } catch {}
+  try { window.__engage && window.__engage.confetti && window.__engage.confetti(); } catch {}
+  setTimeout(() => { $("reward").style.display = "none"; }, lvUp ? 4500 : 3400);
+}
+function questArrive() { const q = QT[QUEST.key]; if (!q) return; $("questGo").style.display = "none"; if (world) world.unlock(); q.go(); }
+$("questGo").onclick = questArrive;
+addEventListener("keydown", (e) => { if (e.code === "KeyF" && QUEST.near && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) questArrive(); });
+// تحديث البوصلة والزر (من حلقة الرسم كل 200ms)
+window.__questPoll = () => setTimeout(() => window.__engage && window.__engage.poll && window.__engage.poll(), 600);
+window.__questHud = (info) => {
+  if (!QUEST.key || !info) { $("questBar").style.display = "none"; $("questGo").style.display = "none"; QUEST.near = false; return; }
+  $("questBar").style.display = "flex"; $("qName").textContent = QUEST.title; $("qDist").textContent = info.dist < 2.6 ? "وصلت ✅" : `${Math.round(info.dist)} م`;
+  $("qArr").style.transform = `rotate(${info.ang}rad)`; QUEST.near = info.dist < 2.6;
+  $("questGo").style.display = QUEST.near && !panel.mode ? "block" : "none";
+};
 const postJ = (u, b) => getJSON(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) });
 function engRender(st) {
   const sig = JSON.stringify([st.xp, st.streak, st.missions]); if (sig === ENG.sig) return; ENG.sig = sig;
@@ -1046,8 +1109,10 @@ function engRender(st) {
   $("ehStreak").textContent = st.streak && st.streak.current ? `🔥 ${st.streak.current}` : "";
   $("ehBar").style.width = st.pct + "%";
   $("ehXp").textContent = st.to ? `${st.xp} / ${st.to} نقطة` : `${st.xp} نقطة — أعلى مستوى`;
-  $("ehMissions").innerHTML = (st.missions || []).map(m => `<li class="${m.done ? "done" : ""}"><span class="ck">${m.done ? "✓" : ""}</span><span>${esc(m.title)}</span>` +
+  questOnState(st);
+  $("ehMissions").innerHTML = (st.missions || []).map(m => `<li class="${m.done ? "done" : ""}${QUEST.key === m.key ? " trk" : ""}"><span class="ck">${m.done ? "✓" : ""}</span><span>${esc(m.title)}</span>` + (!m.done && QT[m.key] ? `<button class="go" data-qgo="${esc(m.key)}" title="روح على المهمة">📍</button>` : "") +
     (m.done ? "" : m.manual ? `<button data-mdone="${esc(m.key)}">تم</button>` : m.target > 1 ? `<span class="pg">${m.progress}/${m.target}</span>` : "") + `</li>`).join("") || `<li style="color:var(--mute)">ما في مهام اليوم</li>`;
+  $("ehMissions").querySelectorAll("[data-qgo]").forEach(b => b.onclick = () => questTrack(b.dataset.qgo, true));
   $("ehMissions").querySelectorAll("[data-mdone]").forEach(b => b.onclick = async () => { b.disabled = true; try { await postJ(`${ENG_API}/mission/${b.dataset.mdone}/done`); } catch {} engPoll(); });
 }
 // بطاقات الفعاليات: وحدة كل مرة، وبحد أقصى بطاقة كل 4 ثواني (ما في إزعاج)
@@ -2804,6 +2869,66 @@ function buildWorld() {
   }
   setTimeout(socialTick, 15000);
 
+  // ═════════ 🧭 المهمة الحالية: عمود ضو فوق الهدف + طريق مضيء على الأرض + خريطة صغيرة ═════════
+  let quest = null;
+  const qMat = new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending });
+  const beacon = new THREE.Group(); beacon.userData.dynamic = true; beacon.visible = false; scene.add(beacon);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.45, 3.2, 24, 1, true), qMat); beam.position.y = 1.6; beacon.add(beam);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshStandardMaterial({ color: 0xffd36b, emissive: 0xffb300, emissiveIntensity: 2.2, metalness: 0.4, roughness: 0.2 })); gem.position.y = 2.45; beacon.add(gem);
+  const ringQ = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 40), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide })); ringQ.rotation.x = -Math.PI / 2; ringQ.position.y = 0.03; beacon.add(ringQ);
+  const DOTS = 160, dotIM = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075, 12), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.85, depthWrite: false }), DOTS);
+  dotIM.userData.dynamic = true; dotIM.frustumCulled = false; dotIM.count = 0; scene.add(dotIM);
+  const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), _ds = new THREE.Vector3(1, 1, 1), _dv = new THREE.Vector3();
+  function questTarget() {
+    if (!quest) return null;
+    if (quest.emp && empPeople[quest.emp]) { const p = empPeople[quest.emp].g.position, r = empPeople[quest.emp].home.rot; return { x: p.x + Math.sin(r) * 1.3, z: p.z + Math.cos(r) * 1.3, mark: p }; }
+    if (quest.room === "meeting" && meetSpot) return { x: meetSpot[0], z: meetSpot[1], mark: { x: meetSpot[0], z: meetSpot[1] } };
+    if (quest.room === "executive" && ceoSeat) return { x: ceoSeat.x, z: ceoSeat.z, mark: { x: ceoSeat.x, z: ceoSeat.z } };
+    const r = rooms.find(q => q.d.id === quest.room); return r ? { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, mark: { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 } } : null;
+  }
+  function questRoute(px, pz, t) {
+    const a = roomOfPt(px, pz), b = roomOfPt(t.x, t.z), pts = [[px, pz]];
+    if (a && a !== b && a.door) pts.push([a.door.x, a.door.zIn], [a.door.x, a.door.zOut]);
+    if (b && a !== b && b.door) pts.push([b.door.x, b.door.zOut], [b.door.x, b.door.zIn]);
+    pts.push([t.x, t.z]); return pts;
+  }
+  let qPath = null, qT = 0;
+  function updateQuest(dt) {
+    qT += dt; if (!quest) { beacon.visible = false; dotIM.count = 0; return; }
+    const t = questTarget(); if (!t) return;
+    beacon.visible = true; beacon.position.set(t.mark.x, 0, t.mark.z); gem.rotation.y += dt * 2; gem.position.y = 2.45 + Math.sin(qT * 2.5) * 0.08; ringQ.scale.setScalar(1 + Math.sin(qT * 3) * 0.12); qMat.opacity = 0.16 + Math.sin(qT * 2) * 0.06;
+    if (frame.qNext && performance.now() < frame.qNext) return; frame.qNext = performance.now() + 200;
+    const o = controls.getObject().position, pts = questRoute(o.x, o.z, t); qPath = pts;
+    // نقاط مضيئة على طول الطريق
+    let n = 0, total = 0; const off = (qT * 1.2) % 0.7;
+    for (let i = 0; i < pts.length - 1 && n < DOTS; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0);
+      for (let d = (i ? 0 : 0.8) + off; d < L && n < DOTS; d += 0.7) { dotIM.setMatrixAt(n++, _dm.compose(_dv.set(x0 + (x1 - x0) * d / L, 0.025, z0 + (z1 - z0) * d / L), _dq, _ds)); } total += L; }
+    dotIM.count = n; dotIM.instanceMatrix.needsUpdate = true;
+    const nx = pts[1] || pts[0]; camera.getWorldDirection(fwd);
+    const ang = Math.atan2(fwd.x, fwd.z) - Math.atan2(nx[0] - o.x, nx[1] - o.z);
+    window.__questHud && window.__questHud({ dist: Math.hypot(t.x - o.x, t.z - o.z) < 2.6 ? Math.hypot(t.x - o.x, t.z - o.z) : total, ang });
+  }
+  // 🗺️ الخريطة الصغيرة
+  const mm = document.getElementById("miniMap"), mx2 = mm && mm.getContext("2d");
+  function drawMiniMap() {
+    if (!mx2) return; const W = mm.width, Hh = mm.height, x0 = -26, x1 = XEND, z0 = ZS, z1 = ZN;
+    const k = Math.min((W - 16) / (x1 - x0), (Hh - 16) / (z1 - z0)), ox = (W - (x1 - x0) * k) / 2, oy = (Hh - (z1 - z0) * k) / 2;
+    const P = (x, z) => [ox + (x - x0) * k, oy + (z1 - z) * k];
+    mx2.clearRect(0, 0, W, Hh);
+    for (const r of ROOMS) { const [a, b] = P(r.x0, r.z1), [c, d] = P(r.x1, r.z0);
+      mx2.fillStyle = r.id === "corridor" ? "#2b3240" : r.id === "executive" ? "#4a3a22" : r.id === "reception" ? "#33302a" : r.id === "games" ? "#1f3a2c" : "#232a35"; mx2.fillRect(a, b, c - a, d - b);
+      mx2.strokeStyle = "#5b6578"; mx2.lineWidth = 1; mx2.strokeRect(a + 0.5, b + 0.5, c - a - 1, d - b - 1);
+      if (r.id !== "corridor" && (c - a) > 26) { mx2.fillStyle = "#9aa4b5"; mx2.font = "16px Tahoma"; mx2.textAlign = "center"; mx2.fillText(r.name.split(" ")[0].slice(0, 9), (a + c) / 2, (b + d) / 2 + 5); } }
+    for (const r of rooms) if (r.door) { const [a, b] = P(r.door.x - 0.9, (r.door.zIn + r.door.zOut) / 2); mx2.fillStyle = "#9fd6ff"; mx2.fillRect(a, b - 2, 1.8 * k, 4); }
+    for (const p of Object.values(empPeople)) { const [a, b] = P(p.g.position.x, p.g.position.z); mx2.fillStyle = p.walkingNow ? "#9fe3cf" : "#c9b37e"; mx2.beginPath(); mx2.arc(a, b, 3.2, 0, 7); mx2.fill(); }
+    if (qPath) { mx2.strokeStyle = "#ffd36b"; mx2.lineWidth = 3; mx2.setLineDash([6, 5]); mx2.beginPath(); qPath.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? mx2.lineTo(a, b) : mx2.moveTo(a, b); }); mx2.stroke(); mx2.setLineDash([]); }
+    const t = questTarget(); if (t) { const [a, b] = P(t.mark.x, t.mark.z), pu = 7 + Math.sin(qT * 5) * 2; mx2.fillStyle = "#ffd36b"; mx2.font = `${Math.round(pu * 3)}px Tahoma`; mx2.textAlign = "center"; mx2.fillText("★", a, b + pu); }
+    const o = controls.getObject().position, [a, b] = P(o.x, o.z); camera.getWorldDirection(fwd); const ang = Math.atan2(fwd.x, -fwd.z);
+    mx2.save(); mx2.translate(a, b); mx2.rotate(ang); mx2.fillStyle = "#4fc3ff"; mx2.beginPath(); mx2.moveTo(0, -11); mx2.lineTo(7, 8); mx2.lineTo(0, 4); mx2.lineTo(-7, 8); mx2.closePath(); mx2.fill(); mx2.restore();
+  }
+  setInterval(() => { if (!document.hidden) drawMiniMap(); }, 250);
+  if (!quest) dotIM.count = 0;
+
   // 🌈 ثيمات الألوان (بتتغير فوراً لأن الأجسام المدموجة بتشارك نفس المواد)
   const THEMES = {
     lux: { wall: 0xe8e5df, carpet: 0xffffff, carpet2: 0xffffff, fabric: 0x5b6470, desk: 0xf2f0ec, hemi: 0xeef3ff, amb: 0xfff4e6 },
@@ -2909,7 +3034,7 @@ function buildWorld() {
       else if (focus) { $("prompt").innerHTML = `<kbd>E</kbd>${esc(focus.label)}`; $("prompt").style.display = "block"; } else $("prompt").style.display = "none";
       const r = roomAt(obj.position.x, obj.position.z); if (r.id !== curRoom) { curRoom = r.id; $("roomLabel").textContent = r.name; }
     } else $("prompt").style.display = "none";
-    updateWalkers(dt); updatePlayerBody(dt); updateBilliards(dt);
+    updateWalkers(dt); updatePlayerBody(dt); updateBilliards(dt); updateQuest(dt);
     if (now - (frame.lastSnd || 0) > 100) { frame.lastSnd = now; let ne = 99; for (const p of Object.values(empPeople)) ne = Math.min(ne, Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z)); SND.tick(curRoom, ne); }
     if (post.active && post.composer) {
       try { post.grade.uniforms.uTime.value = (now % 60000) / 1000; post.composer.render(dt); }
@@ -2944,6 +3069,9 @@ function buildWorld() {
     billiards: (id) => startBilliards(id), billiardsInvite: () => openBilliardsInvite(), bilState: () => ({ on: BIL.on, turn: BIL.turn, score: BIL.score, moving: BIL.moving, left: BIL.balls.filter(b => b.n && !b.in).length }), bilShoot: (a, sp) => shoot(a, sp), endBilliards: () => endBilliards(),
     cam(x, y, z, lx, ly, lz) { const o = controls.getObject().position; sitting = false; o.set(x, y, z); camera.lookAt(lx, ly, lz); },
     bil: () => ({ cx: BIL.cx, cz: BIL.cz }), cityInfo: () => { const r = []; scene.traverse(o => { if (o.isMesh && /Asphalt|Concrete|tex/.test(o.material.name)) r.push(o.material.name); }); return r; },
+    setQuest(q) { quest = q || null; qPath = null; if (!quest) { window.__questHud && window.__questHud(null); } },
+    sitCEO() { if (ceoSeat) sit(ceoSeat.x, ceoSeat.z, ceoSeat.lookZ); },
+    questState: () => ({ quest, target: questTarget(), path: qPath }),
     corridor(i) { const o = controls.getObject().position; sitting = false; const w = walkersFbx[i]; const x = w ? w.g.position.x - w.dir * 4 : X0 + 6; o.set(x, EYE, 0); camera.lookAt(w ? w.g.position.x : X0 + 30, 1.2, w ? w.g.position.z : 0); },
     summon(id) {
       const p = empPeople[id]; if (!p) return;
