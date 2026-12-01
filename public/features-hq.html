@@ -589,8 +589,10 @@ async function startMeeting() {
   if (!ids.length) return toast("اختار قسم واحد على الأقل");
   const topic = $("meetTopic").value.trim();
   $("meetBody").innerHTML = `<div class="empty">الموظفين داخلين القاعة وبحضّروا تقاريرهم من النظام…</div>`;
-  if (world) world.gather(ids);
-  const j = await getJSON(`${API}/meeting`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, attendees: ids }) });
+  // بنسكّر الشاشة لحتى تشوفهم جايين مشي وقاعدين، وبعدين بيبلّش الاجتماع
+  const jp = getJSON(`${API}/meeting`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, attendees: ids }) });
+  if (world) { $("meet").classList.remove("open"); world.relock(); toast("🚶 الموظفين جايين على القاعة…"); await world.gather(ids); $("meet").classList.add("open"); world.unlock(); }
+  const j = await jp;
   if (!j.ok) { $("meetBody").innerHTML = `<div class="empty">${esc(j.error || "تعذّر بدء الاجتماع")}</div>`; return; }
   meet.id = j.id; meet.attendees = j.attendees; meet.feed = [];
   $("meetTitle").textContent = `اجتماع #${j.id}${topic ? " — " + topic : ""} · ${ids.length} موظف`;
@@ -1550,7 +1552,7 @@ function buildWorld() {
     // المدير والاجتماعات: جدار جانبي ثاني من الخشب (من جوّا) + الجدار الخلفي
     if (lux) { box(T, H, r.z1 - r.z0 - 0.02, M.panel, r.x1 - 0.12, H / 2, (r.z0 + r.z1) / 2); }
     const doorW = isWh ? 3.4 : d.id === "executive" ? 2.2 : 1.8;
-    const zc = side > 0 ? CZ : -CZ;
+    const zc = side > 0 ? CZ : -CZ; r.door = { x: cx, zIn: zc + side * 1.0, zOut: zc - side * 1.3 };
     wallX(r.x0, cx - doorW / 2, zc, wm); wallX(cx + doorW / 2, r.x1, zc, wm);
     box(doorW, H - 2.4, T, lux ? M.panel : M.wall, cx, 2.4 + (H - 2.4) / 2, zc);
     addDoor(cx, zc, doorW, d.name, side > 0 ? -1 : 1, isWh ? null : (d.id === "executive" || d.id === "meeting") ? "lux" : "wood");
@@ -1720,7 +1722,7 @@ function buildWorld() {
   // ═════════ 🧑‍💼 شخصيات بشرية واقعية (ara3d: أجسام MakeHuman CC0 + حركات موشن كابتشر CMU) ═════════
   // كل موظف إله شكل ثابت (ملامح، لحية، شعر، لبس) مبني من اسمه. أول زيارة بتنبنى الشخصيات
   // بالتدريج (الأقرب أول) وبتنحفظ بالمتصفح، والزيارات الجاية بتفتح فوراً من التخزين.
-  const AVATAR_VER = "ara-0.22.0-v1";
+  const AVATAR_VER = "ara-0.22.0-v2";
   let REALISTIC = true; try { REALISTIC = localStorage.getItem("hq-realistic") !== "0"; } catch {}
   const hashN = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const pick = (arr, h, salt = 0) => arr[(h >>> salt) % arr.length];
@@ -1767,6 +1769,7 @@ function buildWorld() {
         if (m.material.length === 1) m.material = m.material[0]; fixMorphs(m); });
       // الحركات المسجّلة بالملف بتحرّك التعابير التالفة ⇒ مساراتها بتنشال (إحنا بنحرّك الوجه بنفسنا)
       for (const a of o.animations) a.tracks = a.tracks.filter(t => !/morphTargetInfluences/.test(t.name));
+      const wk = o.animations.find(a => /walk/i.test(a.name)); if (wk) { const c = wk.clone(); c.name = "WalkInPlace"; for (const tr of c.tracks) if (/Hips\.position$/.test(tr.name)) { const v = tr.values; for (let i = 0; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; } } o.animations.push(c); }
       o.updateMatrixWorld(true); return o;
     }).catch(e => { console.warn("man fbx", i + 1, e && e.message); return null; }))));
   }
@@ -1816,7 +1819,7 @@ function buildWorld() {
     const t0 = performance.now(); let bytes = await idbGet(key); const hit = !!bytes;
     if (!bytes) {
       ara = ara || await import("ara3d");
-      const c = await ara.createCharacter(spec.input, { animations: ["idle", "talk_gestures", "sit_idle", "wave"], detail: QUALITY === "ultra" ? "medium" : "low", colors: spec.colors });
+      const c = await ara.createCharacter(spec.input, { animations: ["idle", "talk_gestures", "sit_idle", "wave", "walk"], detail: QUALITY === "ultra" ? "medium" : "low", colors: spec.colors });
       bytes = c.glb; idbPut(key, bytes); c.dispose();
     }
     const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -1879,7 +1882,8 @@ function buildWorld() {
     // تعابير الوجه بنحرّكها إحنا (رمش/كلام) ⇒ مسارات التعابير بالحركات المسجّلة بتنشال (كانت تطلع أخطاء وتثقّل)
     if (!g.fbx) for (const c of g.animations) c.tracks = c.tracks.filter(t => !/morphTargetInfluences/.test(t.name));
     const clip = (re) => g.animations.find(a => re.test(a.name));
-    const act = g.fbx ? { idle: clip(/Idle/i), talk: clip(/Idle/i), sit: clip(/Idle/i), walk: clip(/Walk/i) } : { idle: clip(/^Idle$/i), talk: clip(/Talk/i), sit: clip(/Sit idle/i), wave: clip(/Wave/i) };
+    const act = g.fbx ? { idle: clip(/Idle/i), talk: clip(/Idle/i), sit: clip(/Idle/i), walk: clip(/WalkInPlace/) } : { idle: clip(/^Idle$/i), talk: clip(/Talk/i), sit: clip(/Sit idle/i), wave: clip(/Wave/i), walk: clip(/^Walk$/i) || clip(/walk/i) };
+    if (act.walk && !g.fbx) { act.walk = act.walk.clone(); for (const tr of act.walk.tracks) if (/position$/.test(tr.name) && /hips|root|pelvis/i.test(tr.name)) { const v = tr.values; for (let i = 0; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; } } }
     const base = mixer.clipAction(p.seated ? act.sit : act.idle); base.play();
     // كل واحد بإيقاعه: بداية عشوائية وسرعة مختلفة شوي (مش كلهم بيتنفسوا سوا)
     base.time = Math.random() * (base.getClip().duration || 1); mixer.timeScale = 0.88 + Math.random() * 0.22;
@@ -1917,15 +1921,15 @@ function buildWorld() {
     const b = av.blink > 0 ? Math.sin((1 - av.blink / 0.15) * Math.PI) : 0; av.blink = Math.max(0, av.blink - dt);
     setMorph(av, "eyeBlinkLeft", b); setMorph(av, "eyeBlinkRight", b);
     // الكلام: الفم مع الصوت + حركة إيدين للواقفين
-    const talking = !!p.speakingNow;
+    const talking = !!p.speakingNow || !!p.chatting;
     const onPhone = p.phoneTalk > performance.now(), tt = performance.now() / 1000 + (av.ph || 0);
-    const target = talking ? mouthLevel() : onPhone ? (Math.sin(tt * 1.3) > -0.2 ? (Math.sin(tt * 11) * 0.5 + 0.5) * 0.45 : 0) : 0; av.mouth += (target - av.mouth) * Math.min(1, dt * 18);
+    const target = p.chatting && !p.speakingNow ? (Math.sin(tt * 1.1 + av.ph) > -0.1 ? (Math.sin(tt * 10) * 0.5 + 0.5) * 0.4 : 0) : talking ? mouthLevel() : onPhone ? (Math.sin(tt * 1.3) > -0.2 ? (Math.sin(tt * 11) * 0.5 + 0.5) * 0.45 : 0) : 0; av.mouth += (target - av.mouth) * Math.min(1, dt * 18);
     const vis = ["viseme_aa", "viseme_O", "viseme_E", "viseme_U"]; const vi = Math.floor(performance.now() / 120) % vis.length;
     for (const v of vis) setMorph(av, v, v === vis[vi] ? av.mouth : av.mouth * 0.2);
     setMorph(av, "jawOpen", av.mouth * 0.35); setMorph(av, "mouthSmile", near ? 0.25 : 0.1);
     const standTalk = p.seated && (talking || p.inConversation) && !p.inMeeting;
     const seatedNow = p.seated && !standTalk;
-    avatarPlay(av, seatedNow ? "sit" : talking ? "talk" : "idle");
+    avatarPlay(av, p.walkingNow && av.act.walk ? "walk" : seatedNow ? "sit" : talking ? "talk" : "idle");
     // حركة القعدة بتحط الورك ~55سم ورا أصل الشخصية ⇒ منقدّمها عشان تقعد على الكرسي نفسه (مقاسة على محطة العمل)
     const tz = av.fbx ? (seatedNow ? 0.08 : p.seated ? 0.35 : 0) : seatedNow ? 0.6 : p.seated ? 0.2 : 0; av.root.position.z += (tz - av.root.position.z) * Math.min(1, dt * 6);
     av.ph += dt;
@@ -2305,6 +2309,49 @@ function buildWorld() {
   addEventListener("pointerdown", () => SND.init(), { once: true });
   addEventListener("keydown", () => SND.init(), { once: true });
 
+  // ═════════ 🚶 مشي الموظفين: من الكرسي ⇠ ممر جانبي ⇠ باب الغرفة ⇠ الممر ⇠ باب الغرفة الثانية ⇠ المكان ═════════
+  const roomOfPt = (x, z) => rooms.find(r => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) || null;
+  function routeTo(p, tx, tz) {
+    const pts = [], a = roomOfPt(p.g.position.x, p.g.position.z), b = roomOfPt(tx, tz);
+    const aisle = (r, z) => [r.x0 + 1.05, z];
+    if (a && a !== b && a.door) { const back = p.seated ? -Math.sign(a.door.zOut - p.g.position.z) * 0.9 : 0; if (p.seated) pts.push([p.g.position.x, p.g.position.z - back * -1]);
+      pts.push(aisle(a, p.g.position.z), aisle(a, a.door.zIn), [a.door.x, a.door.zIn], [a.door.x, a.door.zOut]); }
+    if (b && a !== b && b.door) pts.push([b.door.x, b.door.zOut], [b.door.x, b.door.zIn], aisle(b, b.door.zIn), aisle(b, tz));
+    if (a && a === b && p.seated) pts.push([p.g.position.x + 0.0, p.g.position.z + (a.door ? Math.sign(a.door.zIn - p.g.position.z) * 0.9 : 0)]);
+    pts.push([tx, tz]); return pts;
+  }
+  function walkTo(p, tx, tz, rot, onArrive) {
+    p.route = routeTo(p, tx, tz); p.routeRot = rot; p.onArrive = onArrive; p.walkingNow = true; p.chatting = false; setSeated(p, false);
+  }
+  function stepWalk(p, dt) {
+    if (!p.walkingNow || !p.route) return;
+    const [wx, wz] = p.route[0], dx = wx - p.g.position.x, dz = wz - p.g.position.z, d = Math.hypot(dx, dz), sp = 1.25 * dt;
+    if (d < 0.08) { p.route.shift(); if (!p.route.length) { p.walkingNow = false; p.route = null; if (p.routeRot != null) p.g.rotation.y = p.routeRot; placeAt(p, p.g.position.x, p.g.position.z, p.g.rotation.y); const f = p.onArrive; p.onArrive = null; f && f(); } return; }
+    const want = Math.atan2(dx, dz); let da = want - p.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); p.g.rotation.y += da * Math.min(1, dt * 8);
+    const k = Math.min(1, sp / d); p.g.position.x += dx * k; p.g.position.z += dz * k; p.it.pos.set(p.g.position.x, 1.4, p.g.position.z);
+    p.stepT = (p.stepT || 0) + dt; if (p.stepT > 0.48) { p.stepT = 0; const o = controls.getObject().position; if (Math.hypot(o.x - p.g.position.x, o.z - p.g.position.z) < 14) SND.step(p.g.position.x, p.g.position.z, !roomOfPt(p.g.position.x, p.g.position.z), false, 0.6); }
+  }
+  const goHome = (p, then) => walkTo(p, p.home.x, p.home.z, p.home.rot, () => { setSeated(p, p.home.seated); then && then(); });
+  // 🗣️ الموظفين بيزوروا بعض: واحد بيقوم لعند زميله، بيوقف جنبه وبيحكوا شوي، وبيرجع على مكتبه
+  const busy = (p) => p.inMeeting || p.summoned || p.walkingNow || p.chatting || p.visiting || (voice.emp && empPeople[voice.emp.id] === p) || (BIL.opp === p) || p.phoneTalk > performance.now();
+  function socialTick() {
+    setTimeout(socialTick, 25000 + Math.random() * 35000);
+    if (document.hidden || !REALISTIC) return; const all = Object.values(empPeople).filter(p => p.av && p.home && p.home.seated && !busy(p));
+    if (all.length < 2) return; const a = all[Math.floor(Math.random() * all.length)];
+    const near = all.filter(b => b !== a && Math.hypot(b.home.x - a.home.x, b.home.z - a.home.z) < 40); if (!near.length) return;
+    const b = near[Math.floor(Math.random() * near.length)], side = Math.random() < 0.5 ? 1 : -1;
+    // بيوقف قدّام زميله وعلى جنب شوي، ووجهه إله
+    const fx = Math.sin(b.home.rot), fz = Math.cos(b.home.rot), sx = b.home.x + fx * 0.95 + fz * 0.55 * side, sz = b.home.z + fz * 0.95 - fx * 0.55 * side;
+    if (blocked(sx, sz)) return;
+    a.visiting = true;
+    walkTo(a, sx, sz, Math.atan2(b.home.x - sx, b.home.z - sz), () => {
+      if (busy(b) && !b.chatting) { a.visiting = false; goHome(a); return; }
+      a.chatting = true; b.chatting = true; b.lookAtP = a; const dur = 9000 + Math.random() * 12000;
+      setTimeout(() => { a.chatting = false; b.chatting = false; b.lookAtP = null; goHome(a, () => { a.visiting = false; }); }, dur);
+    });
+  }
+  setTimeout(socialTick, 15000);
+
   // 🌈 ثيمات الألوان (بتتغير فوراً لأن الأجسام المدموجة بتشارك نفس المواد)
   const THEMES = {
     lux: { wall: 0xe8e5df, carpet: 0xffffff, carpet2: 0xffffff, fabric: 0x5b6470, desk: 0xf2f0ec, hemi: 0xeef3ff, amb: 0xfff4e6 },
@@ -2391,6 +2438,7 @@ function buildWorld() {
     const pp = obj.position;
     for (const p of people) {
       const dist0 = Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z), far = dist0 > 28; p.g.visible = !far; if (far && !p.walk) continue;
+      stepWalk(p, dt);
       if (p.av) { updateAvatar(p, dt, dist0 < 6); if (p.tag) { p.tag.visible = dist0 < 10; if (p.tag.visible) p.tag.lookAt(pp.x, p.tag.getWorldPosition(tmp).y, pp.z); } continue; }
       p.phase += dt; p.torso.scale.y = 1 + Math.sin(p.phase * 1.6) * 0.008;
       if (p.typing) p.arms.forEach((a, i) => { a.el.rotation.x = -0.9 + Math.sin(p.phase * 11 + i * 2) * 0.06; });
@@ -2418,11 +2466,22 @@ function buildWorld() {
   return {
     unlock() { lockedForUI = true; if (controls.isLocked) controls.unlock(); $("overlay").style.display = "none"; },
     relock() { mapOpen = false; try { controls.lock(); } catch { $("overlay").style.display = "flex"; } },
+    // الاجتماع: الموظفين بيقوموا من مكاتبهم وبيمشوا للقاعة وبيقعدوا (اللي بعيد كثير بيوصل أسرع)
     gather(ids) {
-      ids.slice(0, meetSeats.length).forEach((id, i) => { const p = empPeople[id]; if (!p) return; const s = meetSeats[i]; p.inMeeting = true; placeAt(p, s.x, s.z, s.rot); setSeated(p, true); });
-      if (meetSpot) { controls.getObject().position.set(meetSpot[0], EYE, meetSpot[1]); camera.rotation.set(0, meetSpot[2], 0); }
+      if (meetSpot) { sitting = false; controls.getObject().position.set(meetSpot[0], EYE, meetSpot[1]); camera.rotation.set(0, meetSpot[2], 0); }
+      const list = ids.slice(0, meetSeats.length).map((id, i) => [empPeople[id], meetSeats[i]]).filter(([p]) => p);
+      return new Promise((res) => {
+        let left = list.length; if (!left) return res();
+        const done = () => { if (--left <= 0) res(); };
+        list.forEach(([p, s], i) => { p.inMeeting = true; p.chatting = false; p.visiting = false;
+          if (!REALISTIC || !p.av) { placeAt(p, s.x, s.z, s.rot); setSeated(p, true); return done(); }
+          setTimeout(() => walkTo(p, s.x, s.z, s.rot, () => { setSeated(p, true); done(); }), i * 250); });
+        setTimeout(() => { for (const [p, s] of list) if (p.walkingNow) { p.walkingNow = false; p.route = null; placeAt(p, s.x, s.z, s.rot); setSeated(p, true); } res(); }, 35000);
+      });
     },
-    release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
+    release() { let i = 0; for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; p.speakingNow = false; if (REALISTIC && p.av) setTimeout(() => goHome(p), (i++) * 300); else { placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); } } },
+    walkersState: () => Object.entries(empPeople).filter(([, p]) => p.walkingNow || p.chatting).map(([id, p]) => id + (p.walkingNow ? ":walk" : ":chat")),
+    visit: (a, b) => { const A = empPeople[a], B = empPeople[b]; if (!A || !B) return; walkTo(A, B.home.x + Math.sin(B.home.rot) * 0.95, B.home.z + Math.cos(B.home.rot) * 0.95, Math.atan2(-Math.sin(B.home.rot), -Math.cos(B.home.rot)), () => { A.chatting = B.chatting = true; }); },
     lookOut(dy = 0.9) { const o = controls.getObject().position; sitting = false; o.set(-19, EYE, ZN - 0.6); camera.lookAt(-19, EYE - dy * 40, ZN + 40); },
     walkers: () => walkersFbx.map(w => w.g.position.toArray().map(v => +v.toFixed(1))),
     bilSim: (sec = 25) => { let t = 0; while (t < sec) { const r = stepBilliards(0.05); BIL.pot.push(...r.potted); t += 0.05; if (!r.moving) break; } return { t: +t.toFixed(2), potted: BIL.pot.map(b => b.n) }; },
