@@ -1030,6 +1030,18 @@ function buildWorld() {
   }
   M.panel = pbr("wood", 2.4, { normalScale: new THREE.Vector2(1.2, 1.2) });
   M.tiles = pbr("tiles", 1.8, { roughness: 0.62, envMapIntensity: 1.15 });   // بلاط ملمّع: بيعكس الشبابيك والسقف
+  // 🧱 الخامات اللي رفعها المدير (ambientCG / Poly Haven): لون + تفاصيل بارزة + خشونة (+ معدن)
+  function tex(name, meters, extra = {}, { metal = false } = {}) {
+    const ld = (suf, srgb) => { const t = texLoader.load(`${API}/asset/t-${name}-${suf}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const m = new THREE.MeshStandardMaterial({ map: ld("diff", true), normalMap: ld("nor"), roughnessMap: ld("rough"), roughness: 1, ...(metal ? { metalnessMap: ld("metal"), metalness: 1 } : {}), ...extra });
+    m.userData.uvm = meters; m.userData.tex = name; return m;
+  }
+  M.oak = tex("woodfloor051", 1.6, { envMapIntensity: 0.9 });
+  M.leather = tex("leather031", 0.6); M.fabric = tex("brownleather", 0.8);
+  M.steel = tex("metal049a", 1.0, { envMapIntensity: 1.2 }, { metal: true });
+  M.black = tex("plastic003", 0.6); M.rack = tex("plastic0010", 1.0); M.pot = tex("glazedterracotta001", 0.6);
+  M.marbleChk = tex("tiles012", 1.2, { envMapIntensity: 1.25 });
+  { const ir = texLoader.load(`${API}/asset/t-imperfection-rough.jpg`); ir.wrapS = ir.wrapT = THREE.RepeatWrapping; M.glass.roughnessMap = ir; M.glass.roughness = 0.35; M.glass.needsUpdate = true; }
   // تكرار الخامة حسب المقاس الحقيقي للجسم (بدل ما تنمط على كل وجه)
   function worldUV(geo, w, h, d, meters) {
     const uv = geo.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
@@ -1081,19 +1093,30 @@ function buildWorld() {
   if (northEnd < XEND) ROOMS.push({ id: "lounge", name: "استراحة الموظفين", x0: northEnd, x1: XEND, z0: CZ, z1: ZN });
   if (southEnd < XEND) ROOMS.push({ id: "lounge2", name: "استراحة", x0: southEnd, x1: XEND, z0: ZS, z1: -CZ });
 
-  floor(-26, X0, ZS, ZN, M.tiles); floor(X0, XEND, -CZ, CZ, M.tiles);
+  floor(-26, X0, ZS, ZN, M.marbleChk); floor(X0, XEND, -CZ, CZ, M.tiles);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(XEND + 26, ZN - ZS), M.ceiling); ceil.rotation.x = Math.PI / 2; ceil.position.set((XEND - 26) / 2, H, 0); scene.add(ceil);
   // 🏙️ الشركة بآخر طابق ببرج عملاق (~500م): المدينة كلها تحتنا
   {
     const DROP = 480, cxT = (XEND - 26) / 2, hw = (XEND + 26) / 2 + 1.5, hd = (ZN - ZS) / 2 + 1.5;
     const tower = new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, (x, w, h) => { x.fillStyle = "#1d2a36"; x.fillRect(0, 0, w, h); for (let j = 0; j < 64; j++) for (let i = 0; i < 16; i++) { x.fillStyle = Math.random() < 0.16 ? "rgba(255,214,150,.85)" : `rgba(120,160,190,${0.25 + Math.random() * 0.25})`; x.fillRect(i * 16 + 2, j * 8 + 1, 12, 6); } }, [6, 40]), roughness: 0.15, metalness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.12 });
     tower.emissiveMap = tower.map;
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, DROP, hd * 2), tower); shaft.position.set(cxT, -DROP / 2 - 0.3, 0); scene.add(shaft);
-    const podium = new THREE.Mesh(new THREE.BoxGeometry(hw * 4, 40, hd * 5), tower); podium.position.set(cxT, -DROP + 20, 0); scene.add(podium);
+    // واجهة حقيقية (Facade018A) للبرج والأبراج الجارة؛ الشبابيك بتضوي خفيف
+    const facade = (rx, ry) => { const m = tex("facade018a", 1, { emissive: 0xffe2b0, emissiveIntensity: 0.55 }, { metal: true }); m.emissiveMap = texLoader.load(`${API}/asset/t-facade018a-emit.jpg`); m.emissiveMap.colorSpace = THREE.SRGBColorSpace; m.emissiveMap.wrapS = m.emissiveMap.wrapT = THREE.RepeatWrapping; for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap"]) m[k].repeat.set(rx, ry); delete m.userData.uvm; return m; };
+    const facadeTower = facade(10, 40), facadeCity = facade(3, 6), facadeRound = facade(6, 30);
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, DROP, hd * 2), facadeTower); shaft.position.set(cxT, -DROP / 2 - 0.3, 0); scene.add(shaft);
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(hw * 4, 40, hd * 5), facade(12, 4)); podium.position.set(cxT, -DROP + 20, 0); scene.add(podium);
+    // ألواح شمسية على سطح المنصّة
+    { const sp = tex("solarpanel002", 1, { envMapIntensity: 1.5 }, { metal: true }); delete sp.userData.uvm; for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap"]) sp[k].repeat.set(hw * 4 / 3, hd * 5 / 3);
+      const roof = new THREE.Mesh(new THREE.PlaneGeometry(hw * 4 - 6, hd * 5 - 6), sp); roof.rotation.x = -Math.PI / 2; roof.position.set(cxT, -DROP + 40.05, 0); scene.add(roof); }
+    // شوارع حقيقية (Road007) بشبكة حوالين البرج
+    { const rd = tex("road007", 1); delete rd.userData.uvm; for (const k of ["map", "normalMap", "roughnessMap"]) rd[k].repeat.set(1, 500);
+      const geo = new THREE.PlaneGeometry(14, 7000); const NR = 30, im = new THREE.InstancedMesh(geo, rd, NR * 2), Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
+      for (let i = 0; i < NR; i++) { const off = (i - NR / 2) * 230 + 115; im.setMatrixAt(i, Mx.compose(new THREE.Vector3(cxT + off, -DROP - 3.9, 0), Q.setFromEuler(E.set(-Math.PI / 2, 0, 0)), new THREE.Vector3(1, 1, 1))); im.setMatrixAt(NR + i, Mx.compose(new THREE.Vector3(cxT, -DROP - 3.85, off), Q.setFromEuler(E.set(-Math.PI / 2, 0, Math.PI / 2)), new THREE.Vector3(1, 1, 1))); }
+      im.instanceMatrix.needsUpdate = true; im.userData.dynamic = true; im.frustumCulled = false; scene.add(im); }
     const g = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (x, w, h) => { x.fillStyle = "#4a4d48"; x.fillRect(0, 0, w, h); x.fillStyle = "#2c2f31"; for (let i = 0; i < w; i += 64) { x.fillRect(i, 0, 10, h); x.fillRect(0, i, w, 10); } for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(${Math.random() < .5 ? "70,90,60" : "120,115,100"},.5)`; x.fillRect(Math.random() * w, Math.random() * h, 8, 8); } }, [60, 60]), roughness: 1 }));
     g.rotation.x = -Math.PI / 2; g.position.y = -DROP - 4; scene.add(g);
     // ناطحات ومباني المدينة (رسمة وحدة على كرت الشاشة)
-    const N = QUALITY === "low" ? 900 : 2200, bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), tower, N);
+    const N = QUALITY === "low" ? 900 : 2200, bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), facadeCity, N);
     const Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sx = new THREE.Vector3(); let n = 0, seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     while (n < N) {
@@ -1114,7 +1137,7 @@ function buildWorld() {
     }).catch(e => console.warn("city:", e && e.message));
     // أبراج جارة عالية قريبة (أقل منّا)
     for (const [dx, dz, h, w] of [[-260, -340, 380, 46], [320, -280, 330, 40], [-380, 300, 300, 52], [420, 360, 410, 44], [80, 520, 260, 60]]) {
-      const t = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.35, w * 0.6, h, 8), tower); t.position.set(cxT + dx, -DROP + h / 2, dz); scene.add(t);
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.35, w * 0.6, h, 8), facadeRound); t.position.set(cxT + dx, -DROP + h / 2, dz); scene.add(t);
     }
   }
 
@@ -1197,7 +1220,7 @@ function buildWorld() {
   const BOOK_FRONT = 1;   // +1: وجه الموديل على +X
   const DOOR_GLASS = new THREE.MeshPhysicalMaterial({ color: 0xd6ecf2, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.28, envMapIntensity: 1.2, depthWrite: false });
   const FROST = new THREE.MeshStandardMaterial({ color: 0xf4f7f8, roughness: 0.9, transparent: true, opacity: 0.75, depthWrite: false });
-  const GOLD = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.9 });
+  const GOLD = tex("metal007", 0.5, { envMapIntensity: 1.4 }, { metal: true });
   function addDoor(cx, z, width, name, facing, style) {
     const g = new THREE.Group(); g.position.set(cx, 0, z); scene.add(g);
     box(width, 2.38, 0.05, M.glass, 0, 1.19, 0, { parent: g, cast: false });
@@ -1463,6 +1486,7 @@ function buildWorld() {
     plant(-25, -14.4); plant(-25, 14.4); plant(-13, -14.4, 1.3); plant(-13, 14.4, 1.3);
     // كيبورد الاستقبال، صالة انتظار، ستاند مجلات، لوحة ترحيب، بوابات أمن على مدخل الممر، ودرج للسطح
     kit("elec-kbd-kit", "KBF", -21.95, 0.62, -Math.PI / 2, { collide: false, y: 1.145 });
+    kit("room-table-clock-kit", "AC", -22.0, -0.9, Math.PI / 2, { collide: false, y: 1.145 }); kit("room-table-lamp-kit", "TS", -22.1, -1.6, 0, { collide: false, y: 1.145 }); kit("room-book-kit", "BKE", -22.0, 1.55, Math.PI / 2, { collide: false, y: 1.145 });
     kit("office-reception-sofa-kit", "S3", -16.2, 7.4, Math.PI, {}); kit("office-reception-sofa-kit", "S1", -14.2, 6.2, -Math.PI / 2, {}); kit("office-reception-sofa-kit", "S1", -18.2, 6.2, Math.PI / 2, {});
     kit("restaurant-waiting-area", "MR", -13.0, 8.6, -Math.PI / 2); kit("restaurant-waiting-area", "ES", -13.2, -3.6, -Math.PI / 2 - 0.3, { collide: false });
     kit("office-security-gate-kit", "FC", X0 - 0.7, -1.0, Math.PI / 2, { collide: false }); kit("office-security-gate-kit", "FO", X0 - 0.7, -0.05, Math.PI / 2, { collide: false }); kit("office-security-gate-kit", "SW", X0 - 0.7, 1.15, Math.PI / 2, { collide: false });
@@ -1650,6 +1674,9 @@ function buildWorld() {
       desk(cx, dz, 2.6, 1.1, M.walnut);
       const chairZ = dz - towardDoor * 0.95; if (!kit("office-oa-chair-kit", "HB", cx, chairZ, side > 0 ? Math.PI : 0, { collide: false })) chair(cx, chairZ, side > 0 ? Math.PI : 0);
       kit("elec-kbd-kit", "KBF", cx, dz - towardDoor * 0.28, side > 0 ? 0 : Math.PI, { collide: false, y: 0.76 });
+      const fr = side > 0 ? 0 : Math.PI, dy = { collide: false, y: 0.76 };
+      kit("room-table-lamp-kit", "DL", cx + 1.08, dz + towardDoor * 0.25, fr + 0.5, dy); kit("room-table-clock-kit", "MC", cx - 1.05, dz + towardDoor * 0.2, fr - 0.3, dy);
+      kit("room-book-kit", "BKS", cx - 1.0, dz - towardDoor * 0.3, fr + 0.2, dy); kit("office-binder-file-kit", "LT", cx + 0.95, dz - towardDoor * 0.3, fr, dy);
       for (const gx of [-0.75, 0.75]) kit("office-oa-chair-kit", "MB", cx + gx, dz + towardDoor * 1.05, side > 0 ? 0 : Math.PI);
       for (const [dx, a] of [[-0.75, 0.35], [0, 0], [0.75, -0.35]]) monitor(cx + dx, 0.76, dz + towardDoor * 0.15, (side > 0 ? 0 : Math.PI) + a);
       const apprMat = liveScreen(1.4, 0.8, async (x, cw, ch) => { const j = await getJSON(`${API}/approvals`); scr(x, cw, ch, "معلّق لقرارك"); kv(x, cw, ch, (j.items || []).slice(0, 5).map(a => [a.label, a.count, "#e0a63b"]).concat((j.items || []).length ? [] : [["لا شيء معلّق", "✓", "#3fb27f"]])); });
@@ -1730,7 +1757,8 @@ function buildWorld() {
     bookcase(r.x0 + 0.42, bz, Math.PI / 2); bookcase(r.x1 - 0.42, bz, -Math.PI / 2);
     const back = side > 0 ? r.z1 - 0.55 : r.z0 + 0.55, faceIn = side > 0 ? Math.PI : 0;
     kit("office-filing-cabinet-kit", d.id === "accounting" ? "LT" : "V4", r.x1 - 1.6, back, faceIn);
-    if (d.id === "accounting" || d.id === "staff") kit("office-filing-cabinet-kit", "V3", r.x1 - 2.8, back, faceIn);
+    // خزانة صغيرة عليها طابعة القسم وفايلات
+    if (kit("office-filing-cabinet-kit", "V3", r.x1 - 2.85, back, faceIn)) { kit("room-printer-kit", "PRN", r.x1 - 2.85, back, faceIn, { collide: false, y: 1.01 }); kit("office-binder-file-kit", "FB", r.x1 - 1.6 - 0.15, back, faceIn, { collide: false, y: d.id === "accounting" ? 1.11 : 1.33 }); kit("office-binder-file-kit", "BI", r.x1 - 1.6 + 0.12, back, faceIn, { collide: false, y: d.id === "accounting" ? 1.11 : 1.33 }); }
     if (d.id === "staff") { kit("room-oshiire-kit", "OSH", r.x0 + 1.6, side > 0 ? r.z1 - 0.5 : r.z0 + 0.5, faceIn); kit("office-reception-sofa-kit", "S1", r.x0 + 1.4, (r.z0 + r.z1) / 2 + towardDoor * 1.2, Math.PI / 2); }
   }
 
@@ -1985,7 +2013,9 @@ function buildWorld() {
     const arms = g.fbx ? { la: B("LeftArm"), lf: B("LeftForeArm"), lh: B("LeftHand"), ra: B("RightArm"), rf: B("RightForeArm"), rh: B("RightHand"), sp: B("Spine1"), sp2: B("Spine2") } : null;
     const legs = g.fbx ? ["Left", "Right"].map(sd => ({ up: root.getObjectByName(sd + "UpLeg"), knee: root.getObjectByName(sd + "Leg"), foot: root.getObjectByName(sd + "Foot") })) : null;
     if (g.fbx && p.seated) root.position.z = 0;
-    p.av = { fbx: !!g.fbx, legs, arms, ph: Math.random() * 100, gazeT: 0, gaze: 0, gazeX: 0, root, mixer, act, base, cur: base, morphs, head, neck, blinkT: 2 + Math.random() * 3, blink: 0, mouth: 0, lookY: 0 };
+    // وضع الراحة لكل مفصل: بيرجع إله كل إطار قبل الحركة، فإضافاتنا (قعدة/إيدين/راس) ما بتتراكم وتلف الجسم
+    const rest = []; root.traverse(b => { if (b.isBone) rest.push([b, b.quaternion.clone()]); });
+    p.av = { rest, fbx: !!g.fbx, legs, arms, ph: Math.random() * 100, gazeT: 0, gaze: 0, gazeX: 0, root, mixer, act, base, cur: base, morphs, head, neck, blinkT: 2 + Math.random() * 3, blink: 0, mouth: 0, lookY: 0 };
   }
   function setMorph(av, name, v) { for (const m of av.morphs) { const i = m.morphTargetDictionary[name]; if (i != null) m.morphTargetInfluences[i] = v; } }
   function avatarPlay(av, clipName) {
@@ -2002,6 +2032,7 @@ function buildWorld() {
   }
   function updateAvatar(p, dt, near) {
     const av = p.av; if (!av) return;
+    for (const [b, q] of av.rest) b.quaternion.copy(q);
     av.mixer.update(dt);
     // رمش طبيعي
     av.blinkT -= dt; if (av.blinkT <= 0) { av.blink = 0.15; av.blinkT = 2 + Math.random() * 4; }
@@ -2150,6 +2181,7 @@ function buildWorld() {
     const g = new THREE.Group(); g.add(root); scene.add(g);
     const B = (n) => root.getObjectByName(n);
     const av = { fbx: true, root, mixer, ph: 0, legs: ["Left", "Right"].map(sd => ({ up: B(sd + "UpLeg"), knee: B(sd + "Leg") })), arms: { la: B("LeftArm"), lf: B("LeftForeArm"), lh: B("LeftHand"), ra: B("RightArm"), rf: B("RightForeArm"), rh: B("RightHand"), sp: B("Spine1"), sp2: B("Spine2") } };
+    av.rest = []; root.traverse(b => { if (b.isBone) av.rest.push([b, b.quaternion.clone()]); });
     me = { g, av, idle, wk, last: new THREE.Vector3(), speed: 0, p: { g, seated: false } };
   }
   const _eu = new THREE.Euler(0, 0, 0, "YXZ");
@@ -2158,7 +2190,7 @@ function buildWorld() {
     me.g.visible = !top.on && !BIL.on;
     const v = Math.hypot(o.x - me.last.x, o.z - me.last.z) / Math.max(dt, 1e-3); me.last.copy(o); me.speed += (Math.min(v, 6) - me.speed) * Math.min(1, dt * 8);
     _eu.setFromQuaternion(camera.quaternion, "YXZ");
-    const av = me.av;
+    const av = me.av; for (const [b, q] of av.rest) b.quaternion.copy(q);
     if (sitting && seatInfo) {
       me.g.position.set(seatInfo.x, 0, seatInfo.z); me.g.rotation.y = seatInfo.yaw; me.wk.weight = 0; me.idle.weight = 1;
       av.mixer.update(dt); av.root.position.set(0, -0.43, 0.08); av.ph += dt; sitPose(av, 1); humanize({ ...me.p, typingUntil: performance.now() + 500 }, av, true, false, dt);
@@ -2633,6 +2665,7 @@ function buildWorld() {
     walkersState: () => Object.entries(empPeople).filter(([, p]) => p.walkingNow || p.chatting).map(([id, p]) => id + (p.walkingNow ? ":walk" : ":chat")),
     visit: (a, b) => { const A = empPeople[a], B = empPeople[b]; if (!A || !B) return; walkTo(A, B.home.x + Math.sin(B.home.rot) * 0.95, B.home.z + Math.cos(B.home.rot) * 0.95, Math.atan2(-Math.sin(B.home.rot), -Math.cos(B.home.rot)), () => { A.chatting = B.chatting = true; }); },
     lookOut(dy = 0.9) { const o = controls.getObject().position; sitting = false; o.set(-19, EYE, ZN - 0.6); camera.lookAt(-19, EYE - dy * 40, ZN + 40); },
+    drift(id) { const p = empPeople[id]; if (!p || !p.av) return null; const out = {}; p.av.root.traverse(b => { if (b.isBone && /Spine1|Spine2|LeftArm|RightForeArm|LeftUpLeg|Head|Neck/.test(b.name) && !/Hand|Toe/.test(b.name)) out[b.name] = b.quaternion.toArray().map(v => +v.toFixed(3)); }); return out; },
     walkers: () => walkersFbx.map(w => w.g.position.toArray().map(v => +v.toFixed(1))),
     bilSim: (sec = 25) => { let t = 0; while (t < sec) { const r = stepBilliards(0.05); BIL.pot.push(...r.potted); t += 0.05; if (!r.moving) break; } return { t: +t.toFixed(2), potted: BIL.pot.map(b => b.n) }; },
     billiards: (id) => startBilliards(id), bilState: () => ({ on: BIL.on, turn: BIL.turn, score: BIL.score, moving: BIL.moving, left: BIL.balls.filter(b => b.n && !b.in).length }), bilShoot: (a, sp) => shoot(a, sp), endBilliards: () => endBilliards(),
@@ -2674,7 +2707,7 @@ function buildWorld() {
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/bookcase.glb`); window.__bookGLB = g.scene; } catch (e) { console.warn("bookcase model:", e && e.message); }
   // 🪑 أطقم الأثاث المرفوعة (كل ملف فيه كذا موديل؛ كل موديل أجزاؤه بتبدأ بنفس البادئة)
   window.__kits = {};
-  await Promise.all(["office-oa-chair-kit", "office-meeting-chair-kit", "office-reception-sofa-kit", "office-security-gate-kit", "office-filing-cabinet-kit", "office-locker-kit", "office-projector-screen-kit", "town-alley-potted-plant-cluster", "nature-grass-reed-kit", "room-upright-piano-kit", "school-reed-organ-kit", "elec-kbd-kit", "restaurant-waiting-area", "room-oshiire-kit", "restaurant-zashiki-shoe-cabinet", "room-interior-stair-kit", "live-arena-seating-kit"]
+  await Promise.all(["office-oa-chair-kit", "office-meeting-chair-kit", "office-reception-sofa-kit", "office-security-gate-kit", "office-filing-cabinet-kit", "office-locker-kit", "office-projector-screen-kit", "town-alley-potted-plant-cluster", "nature-grass-reed-kit", "room-upright-piano-kit", "school-reed-organ-kit", "elec-kbd-kit", "restaurant-waiting-area", "room-oshiire-kit", "restaurant-zashiki-shoe-cabinet", "room-interior-stair-kit", "live-arena-seating-kit", "room-book-kit", "room-printer-kit", "office-binder-file-kit", "room-table-clock-kit", "room-table-lamp-kit"]
     .map(k => new GLTFLoader().loadAsync(`${API}/asset/kit-${k}.glb`).then(g => { window.__kits[k] = g.scene; }).catch(e => console.warn("kit", k, e && e.message))));
   window.__decor = {};
   await Promise.all(["corridor", "living", "props"].map(async (k) => { try { window.__decor[k] = (await new GLTFLoader().loadAsync(`${API}/asset/decor-${k}.glb`)).scene; } catch (e) { console.warn("decor", k, e && e.message); } }));
