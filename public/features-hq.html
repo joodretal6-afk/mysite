@@ -16,6 +16,29 @@
   #roomLabel { top:16px; left:50%; transform:translateX(-50%); font-size:13px; letter-spacing:.5px; color:var(--mute); background:rgba(10,12,16,.6); padding:5px 12px; border-radius:20px; border:1px solid var(--line); }
   #topbar { position:fixed; top:12px; right:12px; z-index:6; display:flex; gap:8px; }
   #topbar a, #topbar button { pointer-events:auto; background:rgba(14,17,24,.8); color:var(--text); border:1px solid var(--line); padding:7px 12px; border-radius:9px; font-size:13px; text-decoration:none; cursor:pointer; font-family:inherit; }
+  #engHud { position:fixed; top:12px; left:12px; z-index:6; width:310px; max-width:calc(100vw - 24px); background:rgba(14,17,24,.86); border:1px solid var(--line); border-radius:12px; padding:9px 11px; font-size:12.5px; direction:rtl; backdrop-filter:blur(6px); }
+  #engHud .eh-top { display:flex; align-items:center; gap:6px; }
+  #engHud .eh-top b { color:var(--gold); font-weight:600; font-size:13px; white-space:nowrap; }
+  #engHud .eh-top button, #engHud .eh-top span { white-space:nowrap; }
+  #engHud button { background:transparent; border:1px solid var(--line); color:var(--text); border-radius:7px; padding:2px 7px; font-size:12px; cursor:pointer; font-family:inherit; }
+  #engHud button.on { border-color:var(--gold); color:var(--gold); }
+  #engHud .eh-bar { height:5px; background:#1c2230; border-radius:3px; margin:7px 0 2px; overflow:hidden; }
+  #engHud .eh-bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#b8923f,#d8b46a); transition:width .6s ease; }
+  #engHud small { color:var(--mute); font-size:11px; }
+  #engHud ul { list-style:none; margin:6px 0 0; padding:0; display:flex; flex-direction:column; gap:4px; }
+  #engHud li { display:flex; gap:6px; align-items:center; color:var(--text); line-height:1.35; }
+  #engHud li.done { color:var(--mute); text-decoration:line-through; }
+  #engHud li .ck { width:15px; height:15px; border-radius:4px; border:1px solid var(--line); display:inline-flex; align-items:center; justify-content:center; font-size:10px; flex:none; }
+  #engHud li.done .ck { background:var(--ok); border-color:var(--ok); color:#fff; }
+  #engHud li .pg { margin-inline-start:auto; color:var(--mute); font-size:11px; font-variant-numeric:tabular-nums; }
+  #engHud li button { font-size:10.5px; padding:0 5px; }
+  #engHud.fold ul, #engHud.fold small { display:none; }
+  #engCards { position:fixed; top:52px; left:50%; transform:translateX(-50%); z-index:8; display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:none; width:min(420px, calc(100vw - 24px)); }
+  .ecard { pointer-events:auto; background:linear-gradient(135deg,rgba(30,26,14,.96),rgba(14,17,24,.96)); border:1px solid rgba(216,180,106,.55); border-radius:12px; padding:10px 16px; font-size:14px; text-align:center; box-shadow:0 8px 30px rgba(0,0,0,.4); animation:epop .45s cubic-bezier(.2,1.4,.4,1); direction:rtl; }
+  .ecard.out { opacity:0; transform:translateY(-10px); transition:all .4s ease; }
+  .ecard .row { display:flex; gap:8px; justify-content:center; margin-top:8px; }
+  @keyframes epop { from { opacity:0; transform:scale(.7) translateY(-12px); } to { opacity:1; transform:none; } }
+  #confetti { position:fixed; inset:0; width:100vw; height:100vh; z-index:8; pointer-events:none; display:none; }
   #toasts { position:fixed; left:14px; bottom:14px; z-index:7; display:flex; flex-direction:column; gap:8px; width:330px; max-width:calc(100vw - 28px); }
   .toast { background:var(--panel); border:1px solid var(--line); border-right:3px solid var(--gold); padding:10px 12px; border-radius:10px; font-size:13px; animation:in .3s ease; }
   @keyframes in { from { opacity:0; transform:translateY(8px);} to { opacity:1; transform:none; } }
@@ -155,6 +178,15 @@
   <a href="/admin">النظام التقليدي ↗</a>
 </div>
 <div id="toasts"></div>
+<!-- ═══ 🎯 طبقة الحماس: لوحة المستوى والمهام + بطاقات الفعاليات + الكونفيتي ═══ -->
+<div id="engHud" class="collapsed-no">
+  <div class="eh-top"><b id="ehLvl">⭐ —</b><span id="ehStreak" title="أيام ورا بعض"></span><span style="flex:1"></span>
+    <button id="ehFocus" title="جلسة شغل">⏱️ <span id="ehTimer">جلسة شغل</span></button><button id="ehTrophy" title="الأوسمة">🏆</button><button id="ehFold" title="طي">▾</button></div>
+  <div class="eh-bar"><i id="ehBar"></i></div><small id="ehXp"></small>
+  <ul id="ehMissions"></ul>
+</div>
+<div id="engCards"></div>
+<canvas id="confetti"></canvas>
 <div id="subs" class="hud"></div>
 <button id="roomMic" title="V">🎙️ احكي مع الغرفة (V)</button>
 <div id="callBar"></div>
@@ -381,7 +413,7 @@ async function runAction(i) {
   const body = { ...a.body }; if (a.actorField) body[a.actorField] = "المدير (من المقر)";
   try {
     const j = await getJSON(a.path, { method: a.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (j.ok || (j.__status >= 200 && j.__status < 300 && !j.error)) { h.actionState = "done"; h.actionResult = j.id ? `رقم السجل: ${j.id}` : ""; cache.sales = cache.warehouse = cache.shipping = cache.executive = null; toast("✅ " + a.summary); }
+    if (j.ok || (j.__status >= 200 && j.__status < 300 && !j.error)) { h.actionState = "done"; h.actionResult = j.id ? `رقم السجل: ${j.id}` : ""; cache.sales = cache.warehouse = cache.shipping = cache.executive = null; toast("✅ " + a.summary); window.__engage && window.__engage.action(a.path + ":" + JSON.stringify(a.body || {})); }
     else { h.actionState = "failed"; h.actionResult = j.error || "خطأ غير معروف"; }
   } catch (e) { h.actionState = "failed"; h.actionResult = "تعذّر الاتصال بالنظام"; }
   renderChat();
@@ -1002,6 +1034,124 @@ $("purBtn").onclick = openPurchases;
 
 function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; $("toasts").prepend(d); setTimeout(() => d.remove(), 9000); while ($("toasts").children.length > 4) $("toasts").lastChild.remove(); }
 async function pollNotifs() { try { const j = await getJSON(`${API}/notifications?since=${lastNotif}`); for (const it of j.items || []) { const k = it.kind + it.text; if (seen.has(k)) continue; seen.add(k); toast(it.text); } lastNotif = Date.now() - 60000; } catch {} }
+
+// ═════════════ 🎯 طبقة الحماس: مستوى، مهام يومية، فعاليات حيّة، جلسة شغل ═════════════
+// كل الأرقام من السيرفر (بيانات حقيقية). تحديث الـDOM بس لما تتغير الحالة — ولا إشي كل فريم.
+const ENG = { last: 0, sig: "", cardQ: [], cardBusy: false, lastCardAt: 0, focus: null, tmr: null, entered: false };
+const ENG_API = `${API}/engage`;
+const postJ = (u, b) => getJSON(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) });
+function engRender(st) {
+  const sig = JSON.stringify([st.xp, st.streak, st.missions]); if (sig === ENG.sig) return; ENG.sig = sig;
+  $("ehLvl").textContent = `⭐ ${st.level} · ${st.title}`;
+  $("ehStreak").textContent = st.streak && st.streak.current ? `🔥 ${st.streak.current}` : "";
+  $("ehBar").style.width = st.pct + "%";
+  $("ehXp").textContent = st.to ? `${st.xp} / ${st.to} نقطة` : `${st.xp} نقطة — أعلى مستوى`;
+  $("ehMissions").innerHTML = (st.missions || []).map(m => `<li class="${m.done ? "done" : ""}"><span class="ck">${m.done ? "✓" : ""}</span><span>${esc(m.title)}</span>` +
+    (m.done ? "" : m.manual ? `<button data-mdone="${esc(m.key)}">تم</button>` : m.target > 1 ? `<span class="pg">${m.progress}/${m.target}</span>` : "") + `</li>`).join("") || `<li style="color:var(--mute)">ما في مهام اليوم</li>`;
+  $("ehMissions").querySelectorAll("[data-mdone]").forEach(b => b.onclick = async () => { b.disabled = true; try { await postJ(`${ENG_API}/mission/${b.dataset.mdone}/done`); } catch {} engPoll(); });
+}
+// بطاقات الفعاليات: وحدة كل مرة، وبحد أقصى بطاقة كل 4 ثواني (ما في إزعاج)
+const ENG_BIG = new Set(["big_order", "milestone", "level", "badge"]);
+function engCard(text, kind, html) {
+  ENG.cardQ.push({ text, kind, html }); if (ENG.cardQ.length > 4) ENG.cardQ.splice(0, ENG.cardQ.length - 4); engNextCard();
+}
+function engNextCard() {
+  if (ENG.cardBusy || !ENG.cardQ.length) return;
+  const wait = ENG.lastCardAt + 4000 - Date.now(); if (wait > 0) return void setTimeout(engNextCard, wait);
+  const c = ENG.cardQ.shift(); ENG.cardBusy = true; ENG.lastCardAt = Date.now();
+  const d = document.createElement("div"); d.className = "ecard"; if (c.html) d.innerHTML = c.html; else d.textContent = c.text; $("engCards").appendChild(d);
+  const snd = window.__snd, big = ENG_BIG.has(c.kind);
+  if (snd && c.kind !== "stock" && c.kind !== "info") { if (big) snd.fanfare && snd.fanfare(); else snd.coin && snd.coin(); }
+  if (big || c.kind === "mission") confetti(big ? 110 : 45);
+  let gone = false; const done = () => { if (gone) return; gone = true; d.classList.add("out"); setTimeout(() => { d.remove(); ENG.cardBusy = false; engNextCard(); }, 420); };
+  setTimeout(done, c.html ? 14000 : 5200);
+  if (c.html) d.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (!b) return; done();
+    if (!window.__hq) return; if (b.dataset.a === "bil") window.__hq.billiardsInvite && window.__hq.billiardsInvite(); else window.__hq.teleport && window.__hq.teleport("lounge"); });
+}
+// 🎊 كونفيتي خفيف: كانفس ثنائي الأبعاد بيشتغل بس وقت الاحتفال وبيوقف لحاله
+const CF = { parts: [], raf: 0 };
+function confetti(n = 80) {
+  const cv = $("confetti"); try { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch {}
+  cv.width = innerWidth; cv.height = innerHeight; cv.style.display = "block";
+  const cols = ["#d8b46a", "#f3d98b", "#3fb27f", "#e2574c", "#6aa7e0", "#ffffff"];
+  for (let i = 0; i < n && CF.parts.length < 220; i++) CF.parts.push({ x: innerWidth / 2 + (Math.random() - .5) * 160, y: 70, vx: (Math.random() - .5) * 9, vy: -Math.random() * 7 - 2, r: Math.random() * 6, vr: (Math.random() - .5) * .3, w: 5 + Math.random() * 5, c: cols[i % cols.length], life: 0 });
+  if (!CF.raf) CF.raf = requestAnimationFrame(cfStep);
+}
+function cfStep() {
+  const cv = $("confetti"), g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
+  CF.parts = CF.parts.filter(p => (p.life++ < 160 && p.y < cv.height + 20));
+  for (const p of CF.parts) { p.vy += 0.18; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.globalAlpha = Math.max(0, 1 - p.life / 160); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); g.restore(); }
+  if (CF.parts.length) CF.raf = requestAnimationFrame(cfStep); else { CF.raf = 0; cv.style.display = "none"; }
+}
+async function engPoll() {
+  try {
+    const st = await getJSON(`${ENG_API}/state?since=${ENG.last}`); if (!st || !st.ok) return;
+    engRender(st);
+    if (ENG.last) for (const ev of st.events || []) engCard(ev.text, ev.kind);
+    ENG.last = Math.max(ENG.last, st.lastEvent || 0);
+  } catch {}
+}
+// 👋 تحية السكرتيرة: موجز اليوم مرة بكل فتحة للمقر
+async function engEnter() {
+  if (ENG.entered) return; ENG.entered = true;
+  try {
+    const st = await postJ(`${ENG_API}/enter`); engRender(st); ENG.last = Math.max(ENG.last, st.lastEvent || 0);
+    const sec = EMPLOYEES.find(e => e.secretary) || EMPLOYEES.find(e => e.dept === "executive");
+    const who = sec ? sec.name : "السكرتيرة", text = st.briefing ? st.briefing.text : "";
+    if (text) { engCard(`👋 ${who}: ${text}`, "info");
+      try { if (sec && tts && !voice.emp && window.__snd && window.__snd.on) speakEmp(sec, text); } catch {} }
+  } catch {}
+}
+// ⏱️ جلسة شغل (50 شغل / 10 استراحة) — العداد بيتحدث مرة بالثانية بس وقت التشغيل
+const FOCUS = { work: 50, rest: 10 };
+function focusLoad() { try { ENG.focus = JSON.parse(localStorage.getItem("hq-focus") || "null"); } catch { ENG.focus = null; } }
+function focusSave() { try { localStorage.setItem("hq-focus", JSON.stringify(ENG.focus)); } catch {} }
+function focusToggle() {
+  if (ENG.focus) { ENG.focus = null; focusSave(); focusTick(); return; }
+  ENG.focus = { mode: "work", end: Date.now() + FOCUS.work * 60000 }; focusSave(); focusTick(); toast(`⏱️ بلّشت جلسة شغل ${FOCUS.work} دقيقة — بالتوفيق!`);
+}
+function focusTick() {
+  const f = ENG.focus, el = $("ehTimer"), b = $("ehFocus");
+  if (!f) { el.textContent = "جلسة شغل"; b.classList.remove("on"); clearInterval(ENG.tmr); ENG.tmr = null; return; }
+  if (!ENG.tmr) ENG.tmr = setInterval(focusTick, 1000);
+  b.classList.add("on");
+  const left = f.end - Date.now();
+  if (left <= 0) {
+    if (f.mode === "work") {
+      ENG.focus = { mode: "rest", end: Date.now() + FOCUS.rest * 60000 }; focusSave();
+      postJ(`${ENG_API}/focus`).then(engPoll, () => {});
+      engCard("", "mission", `<div>☕ خلّصت جلسة شغل! استراحة ${FOCUS.rest} دقايق</div><div class="row"><button class="btn sm" data-a="bil">🎱 بلياردو</button><button class="btn ghost sm" data-a="lounge">🛋️ الاستراحة</button></div>`);
+    } else { ENG.focus = null; focusSave(); window.__snd && window.__snd.chime(); toast("💪 خلصت الاستراحة — يلا نرجع للشغل (⏱️)"); }
+    return focusTick();
+  }
+  const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+  el.textContent = `${f.mode === "work" ? "شغل" : "استراحة"} ${m}:${String(s).padStart(2, "0")}`;
+}
+function engShowTrophies() {
+  getJSON(`${ENG_API}/state?since=1e15`).then(st => {
+    unlockForUI(); panel.mode = "trophies"; $("chatbar").style.display = "none";
+    $("pTitle").textContent = "🏆 الأوسمة والإنجازات"; $("pSub").textContent = `مستوى ${st.level} · ${st.title} · ${st.xp} نقطة`;
+    const got = st.badges.filter(b => b.at).length;
+    $("pBody").innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+        <div class="kpi"><div class="v">${st.level}</div><div class="l">المستوى</div></div>
+        <div class="kpi"><div class="v">🔥 ${st.streak.current}</div><div class="l">أيام ورا بعض (أفضل: ${st.streak.best})</div></div>
+        <div class="kpi"><div class="v">${got}/${st.badges.length}</div><div class="l">الأوسمة</div></div></div>
+      <h3>الأوسمة</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${st.badges.map(b => `<div class="kpi" style="opacity:${b.at ? 1 : .4}"><div class="v">${b.at ? b.icon : "🔒"}</div><div class="l">${esc(b.name)}${b.at ? `<br>${new Date(b.at).toLocaleDateString("en-GB")}` : ""}</div></div>`).join("")}</div>
+      <h3>مهام اليوم</h3><table>${st.missions.map(m => `<tr><td>${m.done ? "✅" : "⬜"}</td><td>${esc(m.title)}</td><td>${m.progress}/${m.target}</td><td>+${m.xp}</td></tr>`).join("")}</table>`;
+    $("panel").classList.add("open");
+  }).catch(() => toast("تعذّر تحميل الأوسمة"));
+}
+function engStart() {
+  $("ehFold").onclick = () => { const f = $("engHud").classList.toggle("fold"); $("ehFold").textContent = f ? "▸" : "▾"; try { localStorage.setItem("hq-eng-fold", f ? "1" : "0"); } catch {} };
+  try { if (localStorage.getItem("hq-eng-fold") === "1") { $("engHud").classList.add("fold"); $("ehFold").textContent = "▸"; } } catch {}
+  $("ehFocus").onclick = focusToggle; $("ehTrophy").onclick = engShowTrophies;
+  focusLoad(); focusTick();
+  engPoll(); setInterval(() => { if (!document.hidden) engPoll(); }, 30000);
+  $("enterBtn").addEventListener("click", engEnter);
+  if (window.__hq && window.__hq.controls) window.__hq.controls.addEventListener("lock", engEnter);
+}
+window.__engage = { poll: engPoll, card: engCard, confetti, enter: engEnter, focus: focusToggle, trophies: engShowTrophies,
+  action: (ref) => postJ(`${ENG_API}/action`, { ref: String(ref).slice(0, 200) }).then(engPoll, () => {}) };
 
 // ═════════════ الوضع المبسّط ═════════════
 function fallback() {
@@ -2584,6 +2734,9 @@ function buildWorld() {
     function door(x, z) { if (!ctx) return; const pn = panner(x, 1.2, z, 2), t = ctx.currentTime, n = noiseSrc(false), bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 3; bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(1400, t + 0.6); const a = ctx.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.22, t + 0.1); a.gain.exponentialRampToValueAtTime(0.0001, t + 0.8); n.connect(bp); bp.connect(a); a.connect(pn); n.start(t); n.stop(t + 0.9); tone(pn, t + 0.75, 110, 0.15, 0.2); }
     function click(x, z, k = 0.5) { if (!ctx) return; const pn = panner(x, 0.85, z, 1); const t = ctx.currentTime; tone(pn, t, 2400 + Math.random() * 600, 0.03, 0.35 * k, "sine", 0.001); burst(pn, t, { dur: 0.02, f: 3500, q: 2, g: 0.3 * k }); }
     function chime() { if (!ctx) return; const t = ctx.currentTime; tone(bus.sfx, t, 880, 0.35, 0.18); tone(bus.sfx, t + 0.12, 1318, 0.5, 0.15); }
+    // 🎉 أصوات الاحتفال (طبقة الحماس): عملة صغيرة + فانفار قصير
+    function coin() { if (!ctx) return; const t = ctx.currentTime; tone(bus.sfx, t, 988, 0.09, 0.1, "square", 0.003); tone(bus.sfx, t + 0.08, 1319, 0.4, 0.09, "square", 0.003); }
+    function fanfare() { if (!ctx) return; const t = ctx.currentTime; [523, 659, 784, 1047].forEach((f, i) => { tone(bus.sfx, t + i * 0.11, f, i === 3 ? 0.9 : 0.18, 0.13, "triangle", 0.006); tone(bus.sfx, t + i * 0.11, f / 2, 0.25, 0.05, "sine", 0.006); }); }
     function ringback() { if (!ctx) return; const t = ctx.currentTime; for (let i = 0; i < 2; i++) tone(bus.sfx, t + i * 1.1, 425, 0.7, 0.12, "sine", 0.02); }
     function seat() { if (!ctx) return; burst(bus.sfx, ctx.currentTime, { dur: 0.25, f: 300, type: "lowpass", g: 0.35 }); }
     // كل إطار: مكان السامع + مستوى الموسيقى (بتخفّ كثير وقت الحكي أو قرب الموظفين)
@@ -2600,7 +2753,7 @@ function buildWorld() {
       const crowd = Object.values(empPeople).filter(p => Math.hypot(p.g.position.x - o.x, p.g.position.z - o.z) < 14).length;
       murmurGain.gain.setTargetAtTime(Math.min(0.9, crowd * 0.12) * (talking ? 0.3 : 1), ctx.currentTime, 0.5);
     }
-    return { init, tick, step, door, click, chime, ringback, seat, setVol, get vol() { return vol; }, get on() { return !!ctx && ctx.state === "running"; }, ring: (id) => { const p = empPeople[id]; if (p && ctx) ring(p.g.position.x, p.g.position.z, p); } };
+    return { init, tick, step, door, click, chime, coin, fanfare, ringback, seat, setVol, get vol() { return vol; }, get on() { return !!ctx && ctx.state === "running"; }, ring: (id) => { const p = empPeople[id]; if (p && ctx) ring(p.g.position.x, p.g.position.z, p); } };
   })();
   window.__snd = SND;
   $("bilEnd").onclick = () => endBilliards(); $("bilNew").onclick = () => { BIL.score = { me: 0, opp: 0 }; BIL.turn = "me"; rackBalls(); bilHud("لعبة جديدة — دورك"); };
@@ -2788,7 +2941,7 @@ function buildWorld() {
     drift(id) { const p = empPeople[id]; if (!p || !p.av) return null; const out = {}; p.av.root.traverse(b => { if (b.isBone && /Spine1|Spine2|LeftArm|RightForeArm|LeftUpLeg|Head|Neck/.test(b.name) && !/Hand|Toe/.test(b.name)) out[b.name] = b.quaternion.toArray().map(v => +v.toFixed(3)); }); return out; },
     walkers: () => walkersFbx.map(w => w.g.position.toArray().map(v => +v.toFixed(1))),
     bilSim: (sec = 25) => { let t = 0; while (t < sec) { const r = stepBilliards(0.05); BIL.pot.push(...r.potted); t += 0.05; if (!r.moving) break; } return { t: +t.toFixed(2), potted: BIL.pot.map(b => b.n) }; },
-    billiards: (id) => startBilliards(id), bilState: () => ({ on: BIL.on, turn: BIL.turn, score: BIL.score, moving: BIL.moving, left: BIL.balls.filter(b => b.n && !b.in).length }), bilShoot: (a, sp) => shoot(a, sp), endBilliards: () => endBilliards(),
+    billiards: (id) => startBilliards(id), billiardsInvite: () => openBilliardsInvite(), bilState: () => ({ on: BIL.on, turn: BIL.turn, score: BIL.score, moving: BIL.moving, left: BIL.balls.filter(b => b.n && !b.in).length }), bilShoot: (a, sp) => shoot(a, sp), endBilliards: () => endBilliards(),
     cam(x, y, z, lx, ly, lz) { const o = controls.getObject().position; sitting = false; o.set(x, y, z); camera.lookAt(lx, ly, lz); },
     bil: () => ({ cx: BIL.cx, cz: BIL.cz }), cityInfo: () => { const r = []; scene.traverse(o => { if (o.isMesh && /Asphalt|Concrete|tex/.test(o.material.name)) r.push(o.material.name); }); return r; },
     corridor(i) { const o = controls.getObject().position; sitting = false; const w = walkersFbx[i]; const x = w ? w.g.position.x - w.dir * 4 : X0 + 6; o.set(x, EYE, 0); camera.lookAt(w ? w.g.position.x : X0 + 30, 1.2, w ? w.g.position.z : 0); },
@@ -2840,6 +2993,7 @@ function buildWorld() {
   $("ldSkip").onclick = finish;
   world.ready.then(finish, finish);
   pollNotifs(); setInterval(pollNotifs, 30000);
+  engStart();
 })();
 </script>
 </body>
