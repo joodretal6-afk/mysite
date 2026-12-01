@@ -1960,7 +1960,7 @@ function buildWorld() {
   // قطعة من الطقم: rot = اتجاه وجهها (0 ⇒ +Z)، s = تكبير
   function kit(file, prefix, x, z, rot = 0, { collide = true, y = 0, s = 1 } = {}) {
     const t = kitTpl(file, prefix); if (!t) return null;
-    const g = t.g.clone(true); g.position.set(x, y, z); g.rotation.y = rot; g.scale.setScalar(s); scene.add(g);
+    const g = t.g.clone(true); g.position.set(x, y, z); g.rotation.y = rot; g.scale.setScalar(s); scene.add(g); (window.__kitLog ||= []).push([file, +x.toFixed(2), +y.toFixed(2), +z.toFixed(2)]);
     if (collide) { const w = t.size.x * s / 2, d = t.size.z * s / 2, c = Math.abs(Math.cos(rot)), n = Math.abs(Math.sin(rot)); const hx = c * w + n * d, hz = n * w + c * d; colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz }); }
     return g;
   }
@@ -2298,7 +2298,8 @@ function buildWorld() {
       const fr = side > 0 ? 0 : Math.PI, dy = { collide: false, y: 0.76 };
       kit("room-table-lamp-kit", "DL", cx + 1.08, dz + towardDoor * 0.25, fr + 0.5, dy); kit("room-table-clock-kit", "MC", cx - 1.05, dz + towardDoor * 0.2, fr - 0.3, dy);
       kit("room-book-kit", "BKS", cx - 1.0, dz - towardDoor * 0.3, fr + 0.2, dy); kit("office-binder-file-kit", "LT", cx + 0.95, dz - towardDoor * 0.3, fr, dy);
-      for (const gx of [-0.75, 0.75]) kit("office-oa-chair-kit", "MB", cx + gx, dz + towardDoor * 1.05, side > 0 ? 0 : Math.PI);
+      for (const gx of [-0.8, 0.8]) if (!kit("armchair01", "*", cx + gx, dz + towardDoor * 1.15, side > 0 ? 0 : Math.PI)) kit("office-oa-chair-kit", "MB", cx + gx, dz + towardDoor * 1.05, side > 0 ? 0 : Math.PI);
+      kit("chandelier02", "*", cx, dz, 0, { collide: false, y: H - 0.9 });
       for (const [dx, a] of [[-0.75, 0.35], [0, 0], [0.75, -0.35]]) monitor(cx + dx, 0.76, dz + towardDoor * 0.15, (side > 0 ? 0 : Math.PI) + a);
       const apprMat = liveScreen(1.4, 0.8, async (x, cw, ch) => { const j = await getJSON(`${API}/approvals`); scr(x, cw, ch, "معلّق لقرارك"); kv(x, cw, ch, (j.items || []).slice(0, 5).map(a => [a.label, a.count, "#e0a63b"]).concat((j.items || []).length ? [] : [["لا شيء معلّق", "✓", "#3fb27f"]])); });
       const ap = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), apprMat); ap.position.set(r.x0 + 0.14, 1.7, dz); ap.rotation.y = Math.PI / 2; scene.add(ap);
@@ -2416,6 +2417,12 @@ function buildWorld() {
       wallClock(mx + 2.4, north ? LG.z1 - 0.16 : LG.z0 + 0.16, faceIn);
     } else sofa(mx, mz, 0, 2.6);
     plant(LG.x1 - 0.8, mz);
+    // ☕ ركن قهوة: كاونتر خشب + 3 كراسي بار + لمبات معلّقة فوقه
+    if (KITS["barchair01"]) {
+      const bz = mz + (north ? 2.2 : -2.2), bx = LG.x0 + 0.55;
+      box(0.6, 1.0, 2.2, M.walnut, bx, 0.5, bz, { collide: true }); box(0.7, 0.05, 2.3, M.marble, bx, 1.02, bz);
+      for (const k of [-0.7, 0, 0.7]) { kit("barchair01", "*", bx + 0.75, bz + k, -Math.PI / 2, { collide: false }); kit("ceilinglamp01", "*", bx, bz + k, 0, { collide: false, y: H - 0.95 }); }
+    }
   }
 
   // ── حياة بالممر ──
