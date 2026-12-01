@@ -617,6 +617,11 @@ router.delete("/moves/:id", guard((req, res) => {
   // حركة التحويل ما بتنمسح لحالها — بتخلّي الطرف التاني معلّق وبيختلّ التوازن
   if (m.ref_type === "transfer")
     return bad(res, "هاي حركة تحويل — احذف التحويل نفسه حتى ينشال الطرفين مع بعض");
+  // حركة مربوطة بمستند بوحدة ثانية — بتنعكس من مصدرها بس، وإلا بيختلف الدفتران
+  if (m.ref_type === "procure_payment")
+    return bad(res, "هاي دفعة مورد — احذفها من وحدة المشتريات حتى تنعكس من الطرفين");
+  if (m.ref_type === "finance_expense")
+    return bad(res, "هاي حركة مصروف من دفتر المصاريف — احذف المصروف نفسه من وحدة المالية");
   db.prepare("DELETE FROM cash_moves WHERE id=?").run(Number(req.params.id));
   ok(res, {});
 }));
