@@ -1108,6 +1108,9 @@ for (const f of FEATURE_MODULES) {
   adminRouter.get("/f/" + f.slug, requireAuth, (req, res) =>
     res.sendFile(path.join(publicDir, "features-" + f.slug + ".html")));
 }
+// 🗺️ خريطة API الإدارة للسكرتيرة (تنبني من الراوترات نفسها)
+import { setRouteSources } from "../features/hq-routes.js";
+setRouteSources(adminRouter, FEATURE_MODULES);
 adminRouter.get("/features", requireAuth, (req, res) => res.sendFile(path.join(publicDir, "features.html")));
 adminRouter.get("/api/features-list", requireAuth, (req, res) =>
   res.json({ modules: FEATURE_MODULES.map(f => ({ slug: f.slug, title: f.title, icon: f.icon })) }));
