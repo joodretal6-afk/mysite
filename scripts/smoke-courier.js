@@ -52,11 +52,20 @@ const now = Date.now();
 const ins = db.prepare("INSERT INTO orders (page_id,page_name,phone,total,status,order_string,created_at) VALUES (?,?,?,?,?,?,?)");
 const o1 = Number(ins.run("p1", "أجبان عكا", "0791234567", 12, "جديد", "جبنة", now - 3 * 86400000).lastInsertRowid);
 const o1old = Number(ins.run("p1", "أجبان عكا", "0791234567", 30, "تم التسليم", "قديم", now - 90 * 86400000).lastInsertRowid);
-const o2 = Number(ins.run("p1", "أجبان عكا", "0781112222", 20, "تم التواصل", "لبنة", now - 2 * 86400000).lastInsertRowid);
+const o2 = Number(ins.run("p1", "أجبان عكا", "0781112222", 20, "تم التواصل", "عكاوي (2) + لبنة (٣) + حلوم (1)", now - 2 * 86400000).lastInsertRowid);
 const o3 = Number(ins.run("p1", "أجبان عكا", "0775556666", 15, "تم التسليم", "حلوم", now - 86400000).lastInsertRowid);
 db.prepare(`INSERT INTO stock_items (name,unit,barcode,cost,price,reorder_point,shelf_life,active,created_at) VALUES ('جبنة عكاوي','كيلو','',3,6,0,0,1,?)`).run(now);
 const item = Number(db.prepare("SELECT id FROM stock_items WHERE name='جبنة عكاوي'").get().id);
 stock.addMove({ item_id: item, qty: 100, kind: "استلام" });
+db.prepare(`INSERT INTO stock_items (name,unit,barcode,cost,price,reorder_point,shelf_life,active,created_at) VALUES ('لبنة بلدية','علبة','',1,2,0,0,1,?)`).run(now);
+const labneh = Number(db.prepare("SELECT id FROM stock_items WHERE name='لبنة بلدية'").get().id);
+stock.addMove({ item_id: labneh, qty: 50, kind: "استلام" });
+const qtyL = () => db.prepare("SELECT SUM(qty) s FROM stock_moves WHERE item_id=?").get(labneh).s;
+// تحليل نص الطلب
+const parsed = C.parseOrderItems("شخل (2) + سوبر (1)");
+ok(parsed.length === 2 && parsed[0].label === "شخل" && parsed[0].qty === 2 && parsed[1].qty === 1, "تحليل «شخل (2) + سوبر (1)»");
+ok(C.matchStockItem("عكاوي", [{ id: 1, name: "جبنة عكاوي" }, { id: 2, name: "جبنة نابلسية" }])?.id === 1, "مطابقة اسم المنتج بصنف المخزون");
+ok(C.matchStockItem("جبنة", [{ id: 1, name: "جبنة عكاوي" }, { id: 2, name: "جبنة نابلسية" }]) === null, "اسم غامض ⇒ بلا مطابقة (ما بنخمّن)");
 const qtyOf = () => db.prepare("SELECT SUM(qty) s FROM stock_moves WHERE item_id=?").get(item).s;
 
 // الحساب + التشفير
@@ -94,12 +103,17 @@ ok(db.prepare("SELECT order_id FROM courier_parcels WHERE ref='DZ-1'").get().ord
 ok(db.prepare("SELECT status FROM orders WHERE id=?").get(o1).status === "تم الشحن", "قيد التوصيل → تم الشحن");
 ok(db.prepare("SELECT status FROM orders WHERE id=?").get(o2).status === "تم التسليم", "تم التوصيل → تم التسليم");
 ok(db.prepare("SELECT status FROM orders WHERE id=?").get(o3).status === "تم التسليم", "الحالة ما رجعت لورا (تم التسليم ضل)");
-ok(r.deducted === 1 && qtyOf() === before - 2, "خصم المخزون لطرد مُسلّم (2 حبة)");
+ok(r.deducted === 1 && qtyOf() === before - 2, "خصم عكاوي حسب الطلب (2) مش صنف ثابت");
+ok(qtyL() === 47, "خصم لبنة (3) من نفس الطلب");
+const unm = db.prepare("SELECT * FROM courier_stock_unmatched WHERE ref='DZ-2'").all();
+ok(unm.length === 1 && unm[0].label === "حلوم" && unm[0].qty === 1, "حلوم بلا صنف مخزون ⇒ مسجّل غير مطابق وما انخصم بداله إشي");
+const unmApi = await (await fetch(apiBase + "/unmatched")).json();
+ok(unmApi.ok && unmApi.rows.some(x => x.label === "حلوم"), "GET /unmatched بيعرض غير المطابق");
 ok(db.prepare("SELECT COUNT(*) c FROM courier_parcels WHERE order_id=?").get(o1old).c === 0, "الطلب القديم بنفس الرقم ما انربط");
 
 // مزامنة 2: نفس البيانات → بلا خصم مكرر
 r = await C.syncAccount(id);
-ok(r.ok && r.deducted === 0 && qtyOf() === before - 2, "مزامنة مكررة ما خصمت مرتين");
+ok(r.ok && r.deducted === 0 && qtyOf() === before - 2 && qtyL() === 47, "مزامنة مكررة ما خصمت مرتين");
 // استدعاء مزامنة عبر المسار
 const viaRoute = await (await fetch(apiBase + "/sync/" + id, { method: "POST" })).json();
 ok(viaRoute.ok && viaRoute.deducted === 0, "POST /sync/:id شغّال وما خصم مرتين");
@@ -109,9 +123,9 @@ PARCELS = [P("DZ-1", "0791234567", 12, "قيد المراجعة"), P("DZ-2", "07
 r = await C.syncAccount(id);
 ok(db.prepare("SELECT status FROM courier_parcels WHERE ref='DZ-1'").get().status === "in_transit", "حالة الطرد ما رجعت من قيد التوصيل لقيد المراجعة");
 ok(db.prepare("SELECT status FROM orders WHERE id=?").get(o1).status === "تم الشحن", "حالة الطلب ما رجعت لورا");
-ok(r.restocked === 1 && qtyOf() === before, "الطرد المرجع رجّع المخزون");
+ok(r.restocked === 1 && qtyOf() === before && qtyL() === 50, "الطرد المرجع رجّع كل أصناف الطلب");
 r = await C.syncAccount(id);
-ok(r.restocked === 0 && qtyOf() === before, "الإرجاع ما تكرر");
+ok(r.restocked === 0 && qtyOf() === before && qtyL() === 50, "الإرجاع ما تكرر");
 ok(db.prepare("SELECT COUNT(*) c FROM courier_stock_applied").get().c === 2, "سجل الطرود المطبّقة: خصم + إرجاع");
 
 // حالة غير معروفة بتنسجّل
