@@ -11,6 +11,8 @@ import { withSessionLock } from "./lock.js";
 import { attributeReorder } from "../features/whatsapp.js";
 import { validateOrder, recordSource, sessionFingerprint } from "./validate.js";
 import { inboxUrl } from "../brain/links.js";
+import { sweepExpiredPrices, trainingAddendum } from "./botTraining.js";   // 🎓 تعليم البوت الحي
+import { captureInbound as captureFollowupReply } from "./followups.js";   // 📋 ردود متابعة الطلبات الناقصة
 import { askAI, extractOrderWithAI } from "./ai.js";
 import { saveOrder, updateOrder, updateOrderStatus, getKnowledge, logMessage, customerCompletedCount, customerCompletedCountBySender, addReview, getActiveAddons, getRecentOpenOrderId, getLatestEditableOrderId, getActiveCouponsList, incrementCouponUse, flagHandoff, isBotPaused, customerHistoryHint, isBlocked, priceOverrideMap, getSetting, lastCompletedOrder, setCancelReason, db, retryDb } from "../db/database.js";
 
@@ -285,6 +287,7 @@ async function _handleEvent(event, env, ctx) {
   // 💵 دمج أسعار الموقع (التعديلات اليدوية تتجاوز أسعار الكود) في نسخة فعّالة من إعداد الصفحة
   let effConfig = pageConfig;
   try {
+    try { sweepExpiredPrices(); } catch {}   // 🎓 أسعار «اليوم» المنتهية بترجع لحالها
     const ov = priceOverrideMap(recipientId);
     if (ov && Object.keys(ov).length) effConfig = { ...pageConfig, PRICES: { ...pageConfig.PRICES, ...ov } };
   } catch (e) { console.error("price override:", e && e.message); }
@@ -372,6 +375,8 @@ async function _handleEvent(event, env, ctx) {
     page_id: recipientId, page_name: pageConfig.name, sender_id: senderId,
     direction: "in", body: userMsg, created_at: Date.now()
   });
+  // 📋 زبون عليه متابعة طلب ناقص ردّ ⇒ منحفظ رده للمالك ومنصنّفه (البوت بيكمّل رده عادي)
+  try { captureFollowupReply({ page_id: recipientId, sender_id: senderId, text: userMsg }); } catch {}
 
   // 🛑 إيقاف عام للبوت (بطلب المالك): نؤرشف الرسالة فقط ولا نرد إطلاقاً
   if (CONFIG.GLOBAL_PAUSE) return;
@@ -932,6 +937,7 @@ async function _handleEvent(event, env, ctx) {
     }
   } else {
     let extraKnowledge = getKnowledge(recipientId);
+    try { extraKnowledge += trainingAddendum(recipientId); } catch {}   // 🎓 أسعار/قواعد المالك الحية
     if (activeAddons.length) {
       extraKnowledge += "\n\n[أصناف إضافية متوفّرة للبيع فعلاً — لا تنكر وجودها أبداً. اعرضها وبِعها عادي، وإذا طلبها الزبون أضِفها لطلبه بسعرها]:\n" +
         activeAddons.map(a => `• ${a.name} — ${a.price}د${a.weight ? ` (${a.weight})` : ""}${a.description ? ` — ${a.description}` : ""}`).join("\n");
@@ -940,7 +946,7 @@ async function _handleEvent(event, env, ctx) {
     if (memory.gender === "f") {
       extraKnowledge += "\n\n[هام جداً] الزبونة أنثى — خاطبها دائماً بصيغة المؤنث (حياكي الله، تفضلي، يا هلا فيكي، شو حابة، بدك تطلبي) ولا تستخدم أبداً صيغ المذكر (يا أخوي، يا غالي، يا شيخ، يا زعيم، حابب). وإذا كان لهذه الصفحة أسلوب نداء خاص بها فالتزم به هو.";
     }
-    reply = await askAI(memory.history, userMsg, audioPart, pageConfig, memory, crmData, extraKnowledge);
+    reply = await askAI(memory.history, userMsg, audioPart, effConfig, memory, crmData, extraKnowledge);
 
     // 🛡️ حارس منتجات التنظيف
     if (pageConfig.BUNDLE_OFFERS && /(?:ريفان|فاتي|كمبرلاند|تنظيف|غسيل|كلور|فلاش)/i.test(pageConfig.name || "")) {

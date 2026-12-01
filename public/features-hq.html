@@ -848,6 +848,7 @@ async function startRealtime(emp, tok, lines, say) {
 }
 // 🛒 أداة الصوت المباشر: الموظف نادى record_purchase ⇒ بننفّذ فوراً بالسيرفر ونرجّع النتيجة للنموذج ليأكّد بجملة
 async function rtToolCall(emp, rt, callId, name, args) {
+  if (callId && name !== "record_purchase" && window.__hqBotlabTool) return window.__hqBotlabTool(emp, rt, callId, name, args, () => voice.rt === rt);   // 🎓📋 hq-botlab.js
   if (!callId || name !== "record_purchase") return;
   rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
   let j; try { j = await getJSON(`${API}/voice-purchase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, args }) }); }
@@ -860,6 +861,7 @@ async function rtToolCall(emp, rt, callId, name, args) {
   rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: j.ok ? "أكّد للمدير بجملة قصيرة وحدة شو انسجّل والمجموع." : "قول للمدير باختصار ليش ما انسجّل واسأله سؤال واحد عن الناقص." } }));
 }
 function purchaseToast(summary, orderId) {
+  if (String(orderId).startsWith("botlab:") && window.__hqBotlabExecuted) return window.__hqBotlabExecuted(summary, String(orderId).slice(7));   // 🎓 تعليم البوت
   window.__questPoll && window.__questPoll();
   const d = document.createElement("div"); d.className = "toast"; d.textContent = "✅ انسجلت: " + summary + " ";
   const b = document.createElement("button"); b.className = "undo"; b.textContent = "↩️ تراجع";
@@ -3124,5 +3126,6 @@ function buildWorld() {
   engStart();
 })();
 </script>
+<script src="/admin/f-api/hq/botlab/ui.js" defer></script><!-- 🎓 غرفة تعليم البوت + 📋 مشاكل الطلبات الناقصة -->
 </body>
 </html>

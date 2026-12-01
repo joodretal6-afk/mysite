@@ -63,7 +63,7 @@ ok(/نصية/.test(sess.instructions) && /record_purchase/.test(sess.instruction
 aiCalls.length = 0;
 await post("/realtime/session", { employee: "omar" });
 const so = (aiCalls.find(c => /client_secrets/.test(c.url)) || {}).body?.session || {};
-ok(!so.tools, "عمر ما إله أدوات بالصوت المباشر");
+ok(!(so.tools || []).some(t => t.name === "record_purchase"), "عمر ما إله أداة تسجيل مشتريات بالصوت (أدواته بس متابعة الطلبات الناقصة)");
 
 // 🎤 أداة الصوت: «اشتريت 65 نصية من هيثم سعر النصية 9.5 غنم»
 const args = JSON.stringify({ item: "جبنة غنم", qty: 65, unit_cost: 9.5, supplier: "هيثم", unit: "نصية" });

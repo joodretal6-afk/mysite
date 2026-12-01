@@ -15,6 +15,7 @@ import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/
 import { checkPurchase, purchaseSummary, recordPurchase, resetPlan, resetStock, undoPurchase, purchasesToday, purchasedToday, purchaseNames } from "./hq-warehouse.js";
 import { router as engageRouter, tick as engageTick } from "./hq-engage.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
+import * as botlab from "./hq-botlab.js";   // 🎓 تعليم البوت + 📋 متابعة الطلبات الناقصة
 
 export const slug = "hq";
 export const title = "مقر الشركة 3D";
@@ -353,6 +354,7 @@ export function validateAction(emp, proposal) {
     proposal.summary = `تصفير ${pl.count} صنف (مجموع ${pl.units} وحدة) بحركات «تسوية جرد» — السجل القديم بيضل محفوظ: ` +
       pl.rows.slice(0, 8).map(r => `${r.name} (${r.qty})`).join("، ") + (pl.count > 8 ? "…" : "");
   }
+  const bl = botlab.actionSummary(name, p); if (bl && !bl.ok) return { ok: false, error: bl.error }; if (bl) proposal.summary = bl.summary;
   const path = def.path.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(String(p[k])));
   const body = {}; for (const k of def.body) if (p[k] != null && p[k] !== "") body[k] = p[k];
   return { ok: true, action: { name, title: def.title, method: def.method, path, body, actorField: def.actorField || null,
@@ -407,6 +409,10 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
         let r; try { r = recordPurchase(v.action.body, { source: mode === "voice" ? "voice" : "ask", employee: emp.id }); } catch (e) { r = { ok: false, error: e && e.message }; }
         if (r.ok) executed = { name: "stock_purchase", summary: v.action.summary, order_id: r.order_id, bill_id: r.bill_id, total: r.total, stock: r.stock };
         else actionError = r.error || "تعذّر تسجيل الشراء";
+      } else if (v.ok && botlab.BOTLAB_DIRECT.has(v.action.name)) {
+        // 🎓 تعليم البوت: المالك بدّه التطبيق فوراً (وفي تراجع)
+        const r = await botlab.runDirect(v.action.name, v.action.body, mode === "voice" ? "voice:" + emp.id : "ask:" + emp.id);
+        if (r.ok) executed = r.executed; else actionError = r.error;
       } else if (v.ok) action = v.action; else actionError = v.error;
     }
   }
@@ -460,6 +466,7 @@ export function deptOverview(deptId) {
 export const router = Router();
 router.use(express.json({ limit: "200kb" }));
 router.use("/engage", engageRouter);   // 🎯 مهام يومية، نقاط، أوسمة، فعاليات حيّة
+router.use(botlab.router);   // 🎓 /botlab/* و 📋 /followups/*
 // ═══ ⚡ صوت لحظي (Realtime): الموظف بيسمع وبيرد بنفس اللحظة زي الإنسان، وبتقدر تقاطعه ═══
 //   السيرفر بيجهّز جلسة قصيرة العمر (مفتاح مؤقت) فيها شخصية الموظف وبياناته الحقيقية،
 //   والمتصفح بيتصل مباشرة بالصوت (WebRTC). المفتاح الأصلي ما بيطلع من السيرفر أبداً.
@@ -474,10 +481,12 @@ export function realtimeInstructions(emp) {
     `ممنوع تخترع أي رقم: الأرقام بس من البيانات تحت، وإذا مش موجودة قول ما عندي هالرقم هلأ.\n\n` +
     (PURCHASE_VOICE.has(emp.id) ? PURCHASE_RULES.replace(/ACTION: \{[^\n]*\}/, "نادِ الأداة record_purchase") +
       "- بالمحادثة الصوتية: أول ما تكتمل المعلومات نادِ الأداة record_purchase فوراً بدون ما تطلب تأكيد، وبعد نتيجتها أكّد بجملة قصيرة وحدة (شو انسجّل والمجموع). إذا رجعت خطأ قوله باختصار واسأل عن الناقص.\n" : "") +
+    botlab.voiceRules(emp) +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts.slice(0, 12000)}`;
 }
 // 🛠️ أدوات الصوت المباشر: تسجيل شراء (لليلى وخالد بس)
 export function realtimeTools(emp) {
+  const bt = botlab.voiceTools(emp); if (bt.length) return bt;
   if (!emp || !PURCHASE_VOICE.has(emp.id) || !(emp.actions || []).includes("stock_purchase")) return [];
   return [{ type: "function", name: "record_purchase",
     description: "تسجيل شراء بضاعة من مورد مباشرة بالنظام (مخزون + أمر شراء مستلم + فاتورة مورد). نادِها لما المدير يحكي إنه اشترى بضاعة وتكون كل الحقول معروفة.",
