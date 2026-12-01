@@ -5,7 +5,7 @@
 // أداء الكوبونات، لوحة KPI تنفيذية
 // ═══════════════════════════════════════════════════════════
 import { Router } from "express";
-import { db, retryDb } from "../db/database.js";
+import { db, retryDb, perPagePnl } from "../db/database.js";
 import { CONFIG } from "../config.js";
 
 export const slug = "reports";
@@ -257,6 +257,14 @@ router.get("/pages", (req, res) => {
       .sort((a, b) => b.cur_sales - a.cur_sales);
     res.json({ this_month: ymCur, last_month: ymPrev, pages });
   } catch (e) { console.error(e); res.status(500).json({ error: "فشل مقارنة الصفحات" }); }
+});
+
+// 💹 ربح وخسارة لكل صفحة (P&L) — مسلّم فقط، تكلفة فعلية من المشتريات
+router.get("/page-pnl", (req, res) => {
+  try {
+    const { from, to } = parsePeriod(req, 30);
+    res.json(perPagePnl({ from, to }));
+  } catch (e) { console.error(e); res.status(500).json({ error: "فشل حساب أرباح الصفحات" }); }
 });
 
 // ═══════════════════════════════════════════════════════════

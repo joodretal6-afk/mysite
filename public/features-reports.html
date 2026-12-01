@@ -77,6 +77,7 @@
       <button data-tab="weekly" class="on">🖨️ التقرير الأسبوعي</button>
       <button data-tab="monthly">📅 شهر بشهر</button>
       <button data-tab="pages">📄 مقارنة الصفحات</button>
+      <button data-tab="pnl">💹 ربح كل صفحة</button>
       <button data-tab="mix">🧀 مزيج المنتجات</button>
       <button data-tab="funnel">🔻 القمع اليومي</button>
       <button data-tab="cancel">🚫 الإلغاءات</button>
@@ -136,6 +137,30 @@
           </table>
         </div>
         <div class="empty" id="pgEmpty" style="display:none">لا توجد طلبات بالشهرين الأخيرين 📭</div>
+      </div>
+    </section>
+
+    <!-- 3b) ربح وخسارة كل صفحة -->
+    <section class="tab-page" id="tab-pnl">
+      <div class="card">
+        <h3>💹 الربح والخسارة لكل صفحة</h3>
+        <div class="form">
+          <div class="fld"><label>من</label><input type="date" id="pnlFrom"></div>
+          <div class="fld"><label>إلى</label><input type="date" id="pnlTo"></div>
+          <button class="btn" onclick="loadPnl()">عرض</button>
+          <span class="muted">اتركهما فارغين = آخر 30 يوماً</span>
+        </div>
+        <div class="msg" id="pnlMsg"></div>
+        <div class="stats" id="pnlStats" style="margin:10px 0"></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>الصفحة</th><th>طلبات مسلّمة / الكل</th><th>بالطريق</th><th>مرتجع</th><th>ملغي</th><th>الإيراد</th><th>تكلفة البضاعة</th><th>أجور التوصيل</th><th>الربح الإجمالي</th><th>الهامش %</th><th>الصافي بعد التوصيل</th></tr></thead>
+            <tbody id="pnlRows"></tbody>
+          </table>
+        </div>
+        <p class="muted" style="margin-top:8px">الإيراد = الطلبات «تم التسليم» فقط (بدون اللي بالطريق أو الملغية أو المرتجعة). تكلفة البضاعة = متوسط سعر الشراء الفعلي من سجل المشتريات، ولو ما في مشتريات للصنف بنستخدم التكلفة الثابتة ومنعلّم عليها. أجور التوصيل من البوالص المسجّلة فقط.</p>
+        <div class="msg err" id="pnlFlags" style="display:none"></div>
+        <div class="empty" id="pnlEmpty" style="display:none">لا توجد طلبات بهذه الفترة 📭</div>
       </div>
     </section>
 
@@ -313,7 +338,7 @@
       document.querySelectorAll('.tab-page').forEach(function(x){ x.classList.remove('on'); });
       b.classList.add('on');
       document.getElementById('tab-'+b.dataset.tab).classList.add('on');
-      var loaders = { weekly:loadWeekly, monthly:loadMonthly, pages:loadPages, mix:loadMix, funnel:loadFunnel,
+      var loaders = { weekly:loadWeekly, monthly:loadMonthly, pages:loadPages, pnl:loadPnl, mix:loadMix, funnel:loadFunnel,
                       cancel:loadCancel, govs:loadGovs, chats:loadChats, coupons:loadCoupons, kpi:loadKpi };
       if (loaders[b.dataset.tab]) loaders[b.dataset.tab]();
     });
@@ -409,6 +434,36 @@
             '<td>'+fmt(p.prev_orders)+'</td><td>'+fmt(p.prev_sales)+' د</td><td>'+changePill(p.change_pct)+'</td></tr>');
         });
       } catch(e){ if(e.message!=='unauthorized') showMsg('pgMsg', e.message, false); }
+    }
+
+    // ═══ 3b) ربح كل صفحة ═══
+    async function loadPnl(){
+      try {
+        var j = await api('/page-pnl'+qs('pnlFrom','pnlTo'));
+        var t = j.totals, tb = document.getElementById('pnlRows'); tb.innerHTML = '';
+        document.getElementById('pnlEmpty').style.display = j.pages.length ? 'none' : 'block';
+        document.getElementById('pnlStats').innerHTML =
+          statCard('الإيراد المسلّم', fmt(t.revenue)+' د', fmt(t.orders_delivered)+' طلب مسلّم من '+fmt(t.orders_total)) +
+          statCard('تكلفة البضاعة', fmt(t.cogs)+' د', j.cost_estimated ? '⚠️ فيها تقدير' : 'من المشتريات الفعلية') +
+          statCard('الربح الإجمالي', fmt(t.gross_profit)+' د', t.margin_pct==null ? '—' : 'هامش '+t.margin_pct+'%') +
+          statCard('الصافي بعد التوصيل', fmt(t.net_profit)+' د', 'أجور توصيل: '+fmt(t.delivery_fees)+' د');
+        j.pages.forEach(function(p){
+          var neg = p.gross_profit < 0 ? ' style="color:#c62828"' : '';
+          tb.insertAdjacentHTML('beforeend',
+            '<tr><td class="wrapcell"><b>'+esc(p.page_name)+'</b></td><td>'+fmt(p.orders_delivered)+' / '+fmt(p.orders_total)+'</td>'+
+            '<td>'+fmt(p.orders_in_transit)+'</td><td>'+fmt(p.orders_returned)+'</td><td>'+fmt(p.orders_cancelled)+'</td>'+
+            '<td><b>'+fmt(p.revenue)+' د</b></td><td>'+fmt(p.cogs)+' د</td>'+
+            '<td>'+(p.fees_known ? fmt(p.delivery_fees)+' د' : '<span class="muted">غير معروف</span>')+'</td>'+
+            '<td'+neg+'><b>'+fmt(p.gross_profit)+' د</b></td><td>'+(p.margin_pct==null?'—':p.margin_pct+'%')+'</td>'+
+            '<td>'+fmt(p.net_profit)+' د</td></tr>');
+        });
+        var fl = document.getElementById('pnlFlags');
+        if (j.cost_flags && j.cost_flags.length){
+          fl.style.display = 'block';
+          fl.innerHTML = '⚠️ أصناف بدون مشتريات مسجّلة: ' + j.cost_flags.map(function(f){
+            return esc(f.product)+' ('+(f.reason==='static'?'تكلفة ثابتة':'بدون تكلفة — محسوبة صفر')+')'; }).join('، ');
+        } else fl.style.display = 'none';
+      } catch(e){ if(e.message!=='unauthorized') showMsg('pnlMsg', e.message, false); }
     }
 
     // ═══ 4) مزيج المنتجات ═══

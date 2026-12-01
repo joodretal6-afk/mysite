@@ -943,27 +943,155 @@ export function deleteCost(product) {
 }
 // حساب تكلفة الطلبات (من order_string: "صنف (عدد وحدة) + ...") مقابل خريطة التكاليف
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
-export function profitReport({ from, to } = {}) {
-  const where = ["status != 'ملغي'", "status != 'ناقص'"];
-  const params = {};
+// ── حالات الطلب (من ordersops.js) ──
+// الإيراد = الطلبات المسلّمة فقط. «تم الشحن» = لسا مع المندوب (مش مبيعات بعد)،
+// «ملغي»/«ناقص»/«جديد»/«تم التواصل» مستثناة، وأي طلب بوليصته مرتجعة/مرفوضة/ضايعة
+// مستثنى حتى لو حالته «تم التسليم».
+export const DELIVERED_STATUSES = ["تم التسليم"];
+export const RETURN_WAYBILL_STATUSES = ["مرتجع", "رفض عند الاستلام", "ضايع"];
+function tableExists(name) {
+  try { return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name); } catch { return false; }
+}
+// تكلفة الوحدة الفعلية = متوسط مرجّح لكل المشتريات الحقيقية (سجل مشتريات المقر + استلامات المخزون بسعر)
+// والاحتياط = جدول التكاليف الثابت (مع علامة source='static').
+export function actualUnitCosts() {
+  const agg = {};
+  const add = (name, qty, total) => {
+    name = String(name || "").trim(); qty = Number(qty) || 0; total = Number(total) || 0;
+    if (!name || qty <= 0) return;
+    if (!agg[name]) agg[name] = { qty: 0, total: 0, purchases: 0 };
+    agg[name].qty += qty; agg[name].total += total; agg[name].purchases++;
+  };
+  const hasLog = tableExists("hq_purchase_log");
+  if (hasLog) {
+    try {
+      for (const r of db.prepare("SELECT item_name, qty, total, unit_cost FROM hq_purchase_log WHERE undone_at IS NULL").all())
+        add(r.item_name, r.qty, r.total != null ? r.total : (Number(r.qty) || 0) * (Number(r.unit_cost) || 0));
+    } catch (e) { console.error("actualUnitCosts/log:", e && e.message); }
+  }
+  if (tableExists("stock_moves") && tableExists("stock_items")) {
+    try {
+      // استلامات بسعر حقيقي — بدون تكرار حركات سجل المشتريات (ولا حركات التراجع)
+      const excl = hasLog
+        ? "AND m.id NOT IN (SELECT move_id FROM hq_purchase_log WHERE move_id IS NOT NULL UNION SELECT undo_move_id FROM hq_purchase_log WHERE undo_move_id IS NOT NULL)"
+        : "";
+      for (const r of db.prepare(`SELECT i.name, m.qty, m.unit_cost FROM stock_moves m JOIN stock_items i ON i.id=m.item_id
+                                  WHERE m.kind='استلام' AND m.qty > 0 AND m.unit_cost > 0 ${excl}`).all())
+        add(r.name, r.qty, Number(r.qty) * Number(r.unit_cost));
+    } catch (e) { console.error("actualUnitCosts/moves:", e && e.message); }
+  }
+  const out = {};
+  for (const [n, a] of Object.entries(agg))
+    if (a.qty > 0) out[n] = { cost: a.total / a.qty, source: "purchases", purchases: a.purchases, qty: a.qty };
+  for (const c of getCosts())
+    if (!out[c.product]) out[c.product] = { cost: Number(c.cost) || 0, source: "static" };
+  return out;
+}
+function orderLines(orderString) {
+  const out = [];
+  for (const part of String(orderString || "").split("+")) {
+    const m = part.match(/(.+?)\s*\((\d+(?:\.\d+)?)/);   // "غنم (2 نصية)"
+    if (m) out.push({ name: m[1].trim(), qty: parseFloat(m[2]) || 0 });
+  }
+  return out;
+}
+function returnedOrderIds() {
+  const s = new Set();
+  if (!tableExists("delivery_waybills")) return s;
+  try {
+    const ph = RETURN_WAYBILL_STATUSES.map(() => "?").join(",");
+    for (const r of db.prepare(`SELECT DISTINCT order_id FROM delivery_waybills WHERE order_id IS NOT NULL AND status IN (${ph})`).all(...RETURN_WAYBILL_STATUSES))
+      s.add(Number(r.order_id));
+  } catch {}
+  return s;
+}
+function deliveryFeesByOrder() {
+  const m = new Map();
+  if (!tableExists("delivery_waybills")) return m;
+  try {
+    for (const r of db.prepare("SELECT order_id, SUM(fee) f FROM delivery_waybills WHERE order_id IS NOT NULL AND fee IS NOT NULL GROUP BY order_id").all())
+      m.set(Number(r.order_id), Number(r.f) || 0);
+  } catch {}
+  return m;
+}
+// قلب الحساب: كل طلبات الفترة مع (محسوب؟ مرتجع؟ تكلفته، أجرة توصيله)
+function computeProfitRows({ from, to } = {}) {
+  const where = [], params = {};
   if (from) { where.push("created_at >= @from"); params.from = from; }
   if (to)   { where.push("created_at <= @to");   params.to = to; }
-  const clause = "WHERE " + where.join(" AND ");
-  const rows = retryDb(() => db.prepare(`SELECT order_string, total FROM orders ${clause}`).all(params));
-  const costs = {};
-  for (const c of getCosts()) costs[c.product] = c.cost;
-  let revenue = 0, cost = 0;
+  const clause = where.length ? "WHERE " + where.join(" AND ") : "";
+  const rows = retryDb(() => db.prepare(`SELECT id, page_id, page_name, order_string, total, status FROM orders ${clause}`).all(params));
+  const costs = actualUnitCosts();
+  const returned = returnedOrderIds();
+  const fees = deliveryFeesByOrder();
+  const flagged = {};   // صنف → static (تكلفة ثابتة بلا مشتريات) / missing (بلا أي تكلفة)
+  const out = [];
   for (const r of rows) {
-    revenue += Number(r.total) || 0;
-    for (const part of String(r.order_string || "").split("+")) {
-      const m = part.match(/(.+?)\s*\((\d+(?:\.\d+)?)/);   // "غنم (2 نصية)"
-      if (m) {
-        const name = m[1].trim(); const qty = parseFloat(m[2]) || 0;
-        if (costs[name] != null) cost += costs[name] * qty;
+    const isReturned = returned.has(Number(r.id));
+    const row = { ...r, counted: DELIVERED_STATUSES.includes(r.status) && !isReturned, returned: isReturned,
+      cogs: 0, fee: fees.has(Number(r.id)) ? fees.get(Number(r.id)) : null };
+    if (row.counted) {
+      for (const l of orderLines(r.order_string)) {
+        const c = costs[l.name];
+        if (!c) { flagged[l.name] = "missing"; continue; }
+        if (c.source !== "purchases") flagged[l.name] = "static";
+        row.cogs += c.cost * l.qty;
       }
     }
+    out.push(row);
   }
-  return { revenue: round2(revenue), cost: round2(cost), profit: round2(revenue - cost), orders: rows.length };
+  return { rows: out, flagged: Object.entries(flagged).map(([product, reason]) => ({ product, reason })) };
+}
+export function profitReport({ from, to } = {}) {
+  const { rows, flagged } = computeProfitRows({ from, to });
+  let revenue = 0, cost = 0, n = 0, inTransit = 0, cancelled = 0, returnedN = 0;
+  for (const r of rows) {
+    if (r.counted) { revenue += Number(r.total) || 0; cost += r.cogs; n++; }
+    else if (r.returned) returnedN++;
+    else if (r.status === "تم الشحن") inTransit++;
+    else if (r.status === "ملغي") cancelled++;
+  }
+  return {
+    revenue: round2(revenue), cost: round2(cost), profit: round2(revenue - cost), orders: n,
+    basis: "delivered_only",
+    excluded: { in_transit: inTransit, cancelled, returned: returnedN, other: rows.length - n - inTransit - cancelled - returnedN },
+    cost_flags: flagged, cost_estimated: flagged.length > 0
+  };
+}
+// 📄 ربح وخسارة لكل صفحة (إيراد مسلّم، تكلفة بضاعة فعلية، أجور توصيل معروفة، هامش، عدّادات)
+export function perPagePnl({ from, to } = {}) {
+  const { rows, flagged } = computeProfitRows({ from, to });
+  const by = {};
+  for (const r of rows) {
+    const key = r.page_id || r.page_name || "unknown";
+    if (!by[key]) by[key] = { page_id: r.page_id || "", page_name: r.page_name || "غير معروف",
+      orders_total: 0, orders_delivered: 0, orders_in_transit: 0, orders_cancelled: 0, orders_returned: 0, orders_open: 0,
+      revenue: 0, cogs: 0, delivery_fees: 0, fees_known: 0 };
+    const p = by[key];
+    if (p.page_name === "غير معروف" && r.page_name) p.page_name = r.page_name;
+    p.orders_total++;
+    if (r.counted || r.returned) {
+      if (r.fee != null) { p.delivery_fees += r.fee; p.fees_known++; }   // أجرة المرتجع خسارة على الصفحة كمان
+    }
+    if (r.counted) { p.orders_delivered++; p.revenue += Number(r.total) || 0; p.cogs += r.cogs; }
+    else if (r.returned) p.orders_returned++;
+    else if (r.status === "تم الشحن") p.orders_in_transit++;
+    else if (r.status === "ملغي") p.orders_cancelled++;
+    else p.orders_open++;
+  }
+  const pct = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : null;
+  const pages = Object.values(by).map(p => {
+    const gross = p.revenue - p.cogs, net = gross - p.delivery_fees;
+    return { ...p, revenue: round2(p.revenue), cogs: round2(p.cogs), delivery_fees: round2(p.delivery_fees),
+      gross_profit: round2(gross), net_profit: round2(net), margin_pct: pct(gross, p.revenue), net_margin_pct: pct(net, p.revenue) };
+  }).sort((a, b) => b.gross_profit - a.gross_profit);
+  const sum = k => round2(pages.reduce((a, p) => a + (Number(p[k]) || 0), 0));
+  const totals = { revenue: sum("revenue"), cogs: sum("cogs"), delivery_fees: sum("delivery_fees"),
+    gross_profit: sum("gross_profit"), net_profit: sum("net_profit"),
+    orders_total: sum("orders_total"), orders_delivered: sum("orders_delivered"),
+    orders_in_transit: sum("orders_in_transit"), orders_returned: sum("orders_returned"), orders_cancelled: sum("orders_cancelled") };
+  totals.margin_pct = pct(totals.gross_profit, totals.revenue);
+  return { from: from || null, to: to || null, pages, totals, cost_flags: flagged, cost_estimated: flagged.length > 0 };
 }
 
 // ═══════════════════════════════════════════════════════════
