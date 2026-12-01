@@ -2,7 +2,14 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>body{margin:0;padding:22px;background:#0b0d12;color:#eef1f6;font-family:"Segoe UI",Tahoma,Arial}label{color:#98a2b3;font-size:13px}
 input{width:100%;box-sizing:border-box;margin:8px 0 16px;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:#12161e;color:#eef1f6;font-size:14px;direction:ltr}
-button{background:#d8b46a;border:0;color:#14110a;padding:10px 22px;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}</style></head>
+button{background:#d8b46a;border:0;color:#14110a;padding:10px 22px;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
+button.alt{background:#232a36;color:#eef1f6;font-weight:600;font-size:13px;padding:8px 14px}
+.dl{margin:8px 0 10px;padding:10px;border-radius:10px;background:#12161e;border:1px solid rgba(255,255,255,.15);direction:ltr;text-align:left;font-size:13px;word-break:break-all}
+hr{border:0;border-top:1px solid rgba(255,255,255,.1);margin:20px 0}</style></head>
 <body><label>عنوان نظام الشركة (السيرفر على Render)</label><input id="u"><button id="s">حفظ وفتح</button>
+<hr><label>مجلد التنزيلات (ملفات PDF و Excel بتنحفظ فيه مباشرة)</label><div class="dl" id="dl"></div>
+<button class="alt" id="pick">تغيير المجلد…</button> <button class="alt" id="open">فتح المجلد</button> <button class="alt" id="reset">الافتراضي (التنزيلات)</button>
 <script>const q=new URLSearchParams(location.search);document.getElementById("u").value=q.get("url")||"";
+function setDl(d){document.getElementById("dl").textContent=d||""}setDl(q.get("dl"));
+for(const k of ["pick","open","reset"])document.getElementById(k).onclick=()=>{location.href="https://save.local/?"+({pick:"pickdir",open:"opendir",reset:"resetdir"})[k]+"=1"};
 document.getElementById("s").onclick=()=>{location.href="https://save.local/?save="+encodeURIComponent(document.getElementById("u").value.trim())};</script></body></html>
