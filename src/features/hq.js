@@ -372,6 +372,52 @@ export function deptOverview(deptId) {
 
 export const router = Router();
 router.use(express.json({ limit: "200kb" }));
+// ═══ ⚡ صوت لحظي (Realtime): الموظف بيسمع وبيرد بنفس اللحظة زي الإنسان، وبتقدر تقاطعه ═══
+//   السيرفر بيجهّز جلسة قصيرة العمر (مفتاح مؤقت) فيها شخصية الموظف وبياناته الحقيقية،
+//   والمتصفح بيتصل مباشرة بالصوت (WebRTC). المفتاح الأصلي ما بيطلع من السيرفر أبداً.
+const RT_VOICES = { m: ["ash", "echo", "verse", "ballad", "cedar"], f: ["coral", "shimmer", "sage", "marin"] };
+export function realtimeInstructions(emp) {
+  const st = employeeStatus(emp);
+  const facts = employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك:\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
+  const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role})`).join("، ");
+  return `أنت ${emp.name}، ${emp.role} في «${emp.deptName}» بشركة أجبان ومواد تنظيف أردنية بتبيع عبر فيسبوك. ${emp.persona}\n` +
+    `زملاؤك: ${colleagues}.\n${RULES}` +
+    `هاد حكي صوتي مباشر وجهاً لوجه مع المدير العام: احكي بلهجة أردنية طبيعية ودافية، جمل قصيرة، ردّ فوراً وبلا مقدمات، وإذا قاطعك اسكت واسمعه. الأرقام بالكلام الطبيعي. ما تقرأ قوائم.\n` +
+    `ممنوع تخترع أي رقم: الأرقام بس من البيانات تحت، وإذا مش موجودة قول ما عندي هالرقم هلأ.\n\n` +
+    `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts.slice(0, 12000)}`;
+}
+router.post("/realtime/session", async (req, res) => {
+  const emp = EMPLOYEES.find(e => e.id === String(req.body?.employee || ""));
+  if (!emp) return res.status(404).json({ ok: false, error: "موظف غير معروف" });
+  if (emp.web || emp.id === "fares") return res.json({ ok: false, error: "هالموظف بيحتاج أدوات (بحث بالنت/تصدير) — بيرد بالطريقة العادية" });
+  const { aiConfig } = await import("../bot/aiCore.js");
+  const c = await aiConfig(); if (!c.key) return res.json({ ok: false, error: "مفتاح الذكاء مش مضبوط" });
+  const voice = voiceOf(emp, RT_VOICES), instructions = realtimeInstructions(emp);
+  const H = { "Content-Type": "application/json", Authorization: `Bearer ${c.key}` }, errs = [];
+  // الإصدار الحالي (GA)
+  for (const model of ["gpt-realtime", "gpt-realtime-mini"]) {
+    try {
+      const r = await fetch(`${c.base}/realtime/client_secrets`, { method: "POST", headers: H, signal: AbortSignal.timeout(15000), body: JSON.stringify({ session: {
+        type: "realtime", model, instructions,
+        audio: { input: { transcription: { model: "gpt-4o-mini-transcribe", language: "ar" }, turn_detection: { type: "server_vad", silence_duration_ms: 420, prefix_padding_ms: 250 } }, output: { voice } } } }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && (d.value || d.client_secret?.value)) return res.json({ ok: true, ga: true, model, voice, key: d.value || d.client_secret.value, url: `${c.base}/realtime/calls` });
+      errs.push(`${model}: ${d?.error?.message || r.status}`);
+    } catch (e) { errs.push(`${model}: ${e && e.message}`); }
+  }
+  // الإصدار القديم (beta)
+  for (const model of ["gpt-4o-realtime-preview", "gpt-4o-mini-realtime-preview"]) {
+    try {
+      const r = await fetch(`${c.base}/realtime/sessions`, { method: "POST", headers: H, signal: AbortSignal.timeout(15000), body: JSON.stringify({
+        model, voice, instructions, input_audio_transcription: { model: "whisper-1", language: "ar" }, turn_detection: { type: "server_vad", silence_duration_ms: 420, prefix_padding_ms: 250 } }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.client_secret?.value) return res.json({ ok: true, ga: false, model, voice, key: d.client_secret.value, url: `${c.base}/realtime?model=${encodeURIComponent(model)}` });
+      errs.push(`${model}: ${d?.error?.message || r.status}`);
+    } catch (e) { errs.push(`${model}: ${e && e.message}`); }
+  }
+  res.json({ ok: false, error: errs.slice(0, 4).join(" | ") });
+});
+
 // ═══ 📱 تلفون المدير: واتساب داخلي مع الموظفين (محفوظ بالقاعدة) ═══
 try {
   db.exec(`CREATE TABLE IF NOT EXISTS hq_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, sender TEXT NOT NULL,
@@ -595,6 +641,7 @@ export const CONCERNS = {
     return out;
   },
   executive() { return approvals().map(a => C("request", `${a.label}: ${a.count} — بحاجة قرارك.`)); },
+  staff() { return approvals().map(a => C("request", `${a.label}: ${a.count} — بحاجة قرارك.`)); },
   reception() { return []; }, meeting() { return []; }
 };
 
@@ -875,7 +922,7 @@ const HQ_ASSETS = { "desk.glb": "model/gltf-binary", "office-desk.glb": "model/g
   "pbr-wood-diff.jpg": "image/jpeg", "pbr-wood-nor.jpg": "image/jpeg", "pbr-wood-rough.jpg": "image/jpeg",
   "pbr-tiles-diff.jpg": "image/jpeg", "pbr-tiles-nor.jpg": "image/jpeg", "pbr-tiles-rough.jpg": "image/jpeg",
   "sky-sunset.hdr": "application/octet-stream",
-  "city-night.glb": "model/gltf-binary", "man-1.fbx": "application/octet-stream", "man-2.fbx": "application/octet-stream", "man-3.fbx": "application/octet-stream", "man-4.fbx": "application/octet-stream" };
+  "city-night.glb": "model/gltf-binary", "bookcase.glb": "model/gltf-binary", "man-1.fbx": "application/octet-stream", "man-2.fbx": "application/octet-stream", "man-3.fbx": "application/octet-stream", "man-4.fbx": "application/octet-stream" };
 router.get("/asset/:name", (req, res) => {
   const n = String(req.params.name || ""); if (!HQ_ASSETS[n]) return res.status(404).end();
   res.set("Cache-Control", "private, max-age=604800").type(HQ_ASSETS[n]).sendFile(pathx.resolve("public/hq-assets", n));
