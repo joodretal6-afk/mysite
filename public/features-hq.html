@@ -411,6 +411,9 @@ async function openSettings() {
     <p style="color:var(--mute);font-size:12.5px">«تلقائي» بيخفّض الدقة لحاله عشان يثبّت الحركة. ما في متصفح بيرسم أسرع من معدل الشاشة (120 بده شاشة 120Hz).</p>
     <h3>جودة الرسوم</h3><div class="chips">${opt("q", "low", st.quality, "منخفضة")}${opt("q", "medium", st.quality, "متوسطة")}${opt("q", "high", st.quality, "عالية")}${opt("q", "ultra", st.quality, "فائقة")}</div>
     <p style="color:var(--mute);font-size:12.5px">منخفضة: أسرع شي بدون ظلال · عالية: ظلال ناعمة · فائقة: أعلى دقة وظلال مفصّلة وتفاصيل خامات كاملة (بدها كرت شاشة قوي).</p>
+    <h3>🔊 الأصوات</h3>
+    ${[["master", "الصوت العام"], ["music", "الموسيقى الهادية"], ["amb", "جو الشركة (تكييف، همهمة)"], ["sfx", "خطوات، تلفونات، كيبورد، أبواب"]].map(([k, l]) => `<label style="display:flex;align-items:center;gap:10px;margin:6px 0;font-size:13px"><span style="width:190px">${l}</span><input type="range" min="0" max="1" step="0.05" value="${window.__snd ? window.__snd.vol[k] : 0.7}" data-vol="${k}" style="flex:1"></label>`).join("")}
+    <p style="color:var(--mute);font-size:12.5px">الموسيقى بتخفّ لحالها كثير لما تقرب من موظف أو تحكي مع حدا.</p>
     <h3>🌈 ألوان المكان</h3><div class="chips">${opt("theme", "lux", st.theme, "فخم كلاسيكي")}${opt("theme", "fresh", st.theme, "منعش (ألوان فاتحة)")}${opt("theme", "ocean", st.theme, "بحري هادئ")}</div>
     <h3>🧑‍💼 الشخصيات</h3><div class="chips">${opt("real", 1, st.realistic ? 1 : 0, "بشر واقعيين")}${opt("real", 0, st.realistic ? 1 : 0, "شكل مبسّط (أخف)")}</div>
     <p style="color:var(--mute);font-size:12.5px">الشخصيات الواقعية بتنبنى أول مرة بالتدريج (الأقرب أول) وبتنحفظ بالمتصفح، فالمرات الجاية بتفتح فوراً. ${world && world.avatarStatus() ? "الجاهز: " + world.avatarStatus() : ""}</p>
@@ -420,6 +423,7 @@ async function openSettings() {
     <div class="chips" style="margin-top:10px"><button class="btn sm" id="texGen">ولّد الخامات الناقصة</button><button class="btn ghost sm" id="texRegen">أعد توليد الكل</button></div>`;
   $("pBody").querySelectorAll("[data-fps]").forEach(b => b.onclick = () => { world.applyFps(Number(b.dataset.fps)); openSettings(); });
   $("pBody").querySelectorAll("[data-q]").forEach(b => b.onclick = () => { world.applyQuality(b.dataset.q); openSettings(); });
+  $("pBody").querySelectorAll("[data-vol]").forEach(r => r.oninput = () => window.__snd && window.__snd.setVol(r.dataset.vol, Number(r.value)));
   $("pBody").querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { world.applyTheme(b.dataset.theme); openSettings(); });
   $("pBody").querySelectorAll("[data-real]").forEach(b => b.onclick = () => { if ((b.dataset.real === "1") !== !!st.realistic) world.setRealistic(b.dataset.real === "1"); });
   $("texGen").onclick = () => startTex(false); $("texRegen").onclick = () => { if (confirm("إعادة توليد كل الخامات بتكلّف من رصيد المفتاح. متأكد؟")) startTex(true); };
@@ -822,13 +826,14 @@ function phoneCall(id) {
   phoneOpen(false); closePanel();
   $("callBar").style.display = "block"; $("callBar").textContent = `📞 مكالمة مع ${e.name} — احكي… (E لإنهاء المكالمة)`;
   if (world) world.relock();
-  startVoice(e);
+  if (window.__snd) window.__snd.ringback();
+  setTimeout(() => startVoice(e), 1800);
 }
 $("phoneBtn").onclick = () => phoneOpen(); $("phClose").onclick = () => phoneOpen(false);
 $("phBack").onclick = () => phoneTab(phone.tab);
 $("phTabs").querySelectorAll("button").forEach(b => b.onclick = () => phoneTab(b.dataset.t));
 $("phSend").onclick = phoneSend; $("phText").addEventListener("keydown", (e) => { if (e.key === "Enter") phoneSend(); });
-setInterval(async () => { try { const j = await getJSON(`${API}/phone/threads`); const n = (j.threads || []).reduce((a, t) => a + t.unread, 0); if (n > phone.unread) toast(`📱 وصلتك ${n - phone.unread} رسالة جديدة على واتساب الشركة (P)`); phoneBadge(n); } catch {} }, 90000);
+setInterval(async () => { try { const j = await getJSON(`${API}/phone/threads`); const n = (j.threads || []).reduce((a, t) => a + t.unread, 0); if (n > phone.unread) { window.__snd && window.__snd.chime(); } if (n > phone.unread) toast(`📱 وصلتك ${n - phone.unread} رسالة جديدة على واتساب الشركة (P)`); phoneBadge(n); } catch {} }, 90000);
 // 🔔 استدعاء السكرتيرة: بتمشي لعندك وبتبلّش تحكي معك
 function summonSecretary() {
   const sec = EMPLOYEES.find(e => e.secretary) || EMPLOYEES.find(e => e.dept === "executive");
@@ -1011,7 +1016,7 @@ function buildWorld() {
     const Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sx = new THREE.Vector3(); let n = 0, seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     while (n < N) {
-      const a = rnd() * Math.PI * 2, r = 160 + Math.pow(rnd(), 0.7) * 3800, x = cxT + Math.cos(a) * r, z = Math.sin(a) * r;
+      const a = rnd() * Math.PI * 2, r = 820 + Math.pow(rnd(), 0.7) * 3300, x = cxT + Math.cos(a) * r, z = Math.sin(a) * r;
       const near = 1 - Math.min(1, r / 2500), h = 15 + rnd() * 60 + (rnd() < 0.08 ? 120 + rnd() * 220 * near : 0) + near * 60 * rnd();
       const w = 18 + rnd() * 40, d = 18 + rnd() * 40;
       bm.setMatrixAt(n++, Mx.compose(V.set(x, -DROP + h / 2, z), Q.setFromAxisAngle(V.clone().set(0, 1, 0), Math.round(rnd() * 4) * Math.PI / 2 + (rnd() < .2 ? 0.3 : 0)), Sx.set(w, h, d)));
@@ -1019,6 +1024,13 @@ function buildWorld() {
     const C = new THREE.Color(); for (let i = 0; i < N; i++) bm.setColorAt(i, C.setHSL(0.55 + rnd() * 0.1 - (rnd() < .3 ? 0.5 : 0), 0.08 + rnd() * 0.18, 0.45 + rnd() * 0.35));
     bm.instanceColor.needsUpdate = true;
     bm.instanceMatrix.needsUpdate = true; bm.userData.dynamic = true; bm.frustumCulled = false; scene.add(bm);
+    // 🌃 المدينة المرفوعة (city_at_night) تحت البرج مباشرة — المباني المولّدة بس بالأطراف البعيدة
+    new GLTFLoader().loadAsync(`${API}/asset/city-night.glb`).then(gc => {
+      const c = gc.scene, k = 1.5, bx = new THREE.Box3().setFromObject(c), ctr = bx.getCenter(new THREE.Vector3());
+      c.scale.setScalar(k); c.position.set(cxT - ctr.x * k, -DROP - bx.min.y * k + 0.5, -ctr.z * k);
+      c.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.matrixAutoUpdate = false; for (const m of [o.material].flat()) { if (m.map) m.map.anisotropy = 4; if (m.emissiveMap) m.emissiveIntensity = Math.max(m.emissiveIntensity || 1, 1.2); } } });
+      c.updateMatrixWorld(true); c.traverse(o => o.matrixAutoUpdate = false); scene.add(c);
+    }).catch(e => console.warn("city:", e && e.message));
     // أبراج جارة عالية قريبة (أقل منّا)
     for (const [dx, dz, h, w] of [[-260, -340, 380, 46], [320, -280, 330, 40], [-380, 300, 300, 52], [420, 360, 410, 44], [80, 520, 260, 60]]) {
       const t = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.35, w * 0.6, h, 8), tower); t.position.set(cxT + dx, -DROP + h / 2, dz); scene.add(t);
@@ -1603,6 +1615,8 @@ function buildWorld() {
     const clip = (re) => g.animations.find(a => re.test(a.name));
     const act = g.fbx ? { idle: clip(/Idle/i), talk: clip(/Idle/i), sit: clip(/Idle/i), walk: clip(/Walk/i) } : { idle: clip(/^Idle$/i), talk: clip(/Talk/i), sit: clip(/Sit idle/i), wave: clip(/Wave/i) };
     const base = mixer.clipAction(p.seated ? act.sit : act.idle); base.play();
+    // كل واحد بإيقاعه: بداية عشوائية وسرعة مختلفة شوي (مش كلهم بيتنفسوا سوا)
+    base.time = Math.random() * (base.getClip().duration || 1); mixer.timeScale = 0.88 + Math.random() * 0.22;
     const morphs = []; let head = null, neck = null;
     root.traverse(o => { if (o.morphTargetDictionary && o.morphTargetInfluences) morphs.push(o); if (o.isBone && o.name === "Head") head = o; if (o.isBone && o.name === "Neck") neck = o; });
     // إخفاء الشخصية القديمة (المبنية بالأشكال) والإبقاء على اسم الموظف
@@ -1610,9 +1624,11 @@ function buildWorld() {
     p.g.add(root); if (p.seated) root.position.z = 0.6;
     try { if (renderer.compileAsync) renderer.compileAsync(root, camera, scene); } catch {}
     if (p.tag) p.tag.position.y = p.seated ? 1.55 : 2.05;
+    const B = (n) => root.getObjectByName(n);
+    const arms = g.fbx ? { la: B("LeftArm"), lf: B("LeftForeArm"), lh: B("LeftHand"), ra: B("RightArm"), rf: B("RightForeArm"), rh: B("RightHand"), sp: B("Spine1"), sp2: B("Spine2") } : null;
     const legs = g.fbx ? ["Left", "Right"].map(sd => ({ up: root.getObjectByName(sd + "UpLeg"), knee: root.getObjectByName(sd + "Leg"), foot: root.getObjectByName(sd + "Foot") })) : null;
     if (g.fbx && p.seated) root.position.z = 0;
-    p.av = { fbx: !!g.fbx, legs, root, mixer, act, base, cur: base, morphs, head, neck, blinkT: 2 + Math.random() * 3, blink: 0, mouth: 0, lookY: 0 };
+    p.av = { fbx: !!g.fbx, legs, arms, ph: Math.random() * 100, gazeT: 0, gaze: 0, gazeX: 0, root, mixer, act, base, cur: base, morphs, head, neck, blinkT: 2 + Math.random() * 3, blink: 0, mouth: 0, lookY: 0 };
   }
   function setMorph(av, name, v) { for (const m of av.morphs) { const i = m.morphTargetDictionary[name]; if (i != null) m.morphTargetInfluences[i] = v; } }
   function avatarPlay(av, clipName) {
@@ -1635,7 +1651,8 @@ function buildWorld() {
     setMorph(av, "eyeBlinkLeft", b); setMorph(av, "eyeBlinkRight", b);
     // الكلام: الفم مع الصوت + حركة إيدين للواقفين
     const talking = !!p.speakingNow;
-    const target = talking ? mouthLevel() : 0; av.mouth += (target - av.mouth) * Math.min(1, dt * 18);
+    const onPhone = p.phoneTalk > performance.now(), tt = performance.now() / 1000 + (av.ph || 0);
+    const target = talking ? mouthLevel() : onPhone ? (Math.sin(tt * 1.3) > -0.2 ? (Math.sin(tt * 11) * 0.5 + 0.5) * 0.45 : 0) : 0; av.mouth += (target - av.mouth) * Math.min(1, dt * 18);
     const vis = ["viseme_aa", "viseme_O", "viseme_E", "viseme_U"]; const vi = Math.floor(performance.now() / 120) % vis.length;
     for (const v of vis) setMorph(av, v, v === vis[vi] ? av.mouth : av.mouth * 0.2);
     setMorph(av, "jawOpen", av.mouth * 0.35); setMorph(av, "mouthSmile", near ? 0.25 : 0.1);
@@ -1644,6 +1661,8 @@ function buildWorld() {
     avatarPlay(av, seatedNow ? "sit" : talking ? "talk" : "idle");
     // حركة القعدة بتحط الورك ~55سم ورا أصل الشخصية ⇒ منقدّمها عشان تقعد على الكرسي نفسه (مقاسة على محطة العمل)
     const tz = av.fbx ? (seatedNow ? 0.08 : p.seated ? 0.35 : 0) : seatedNow ? 0.6 : p.seated ? 0.2 : 0; av.root.position.z += (tz - av.root.position.z) * Math.min(1, dt * 6);
+    av.ph += dt;
+    if (av.fbx && av.arms) humanize(p, av, seatedNow, talking, dt);
     if (av.fbx) { const ty = seatedNow ? -0.43 : 0; av.root.position.y += (ty - av.root.position.y) * Math.min(1, dt * 6); av.sitK = (av.sitK || 0) + ((seatedNow ? 1 : 0) - (av.sitK || 0)) * Math.min(1, dt * 6); if (av.sitK > 0.01) sitPose(av, av.sitK); }
     // الالتفات للمدير (بعد الحركة)
     if (av.head && near) {
@@ -1651,11 +1670,49 @@ function buildWorld() {
       let a = Math.atan2(cp.x - wp.x, cp.z - wp.z) - p.g.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); a = Math.max(-0.9, Math.min(0.9, a));
       av.lookY += (a - av.lookY) * Math.min(1, dt * 4);
     } else av.lookY *= 0.95;
-    if (av.head) av.head.rotation.y += av.lookY * 0.6; if (av.neck) av.neck.rotation.y += av.lookY * 0.4;
+    // نظرات طبيعية: كل كم ثانية بيطلّع على إشي (شاشة، زميل، ساعة)، وحركة راس خفيفة مع الكلام
+    av.gazeT -= dt; if (av.gazeT <= 0) { av.gazeT = 1.5 + Math.random() * 4; av.gazeTo = (Math.random() - 0.5) * (p.seated ? 0.5 : 0.9); av.gazeXTo = (Math.random() - 0.5) * 0.18; }
+    av.gaze += ((av.gazeTo || 0) - av.gaze) * Math.min(1, dt * 3); av.gazeX += ((av.gazeXTo || 0) - av.gazeX) * Math.min(1, dt * 3);
+    const nod = talking ? Math.sin(av.ph * 4.2) * 0.05 + Math.sin(av.ph * 1.7) * 0.03 : 0;
+    if (av.head) { av.head.rotation.y += av.lookY * 0.6 + (near ? 0 : av.gaze * 0.6); av.head.rotation.x += av.gazeX + nod; }
+    if (av.neck) av.neck.rotation.y += av.lookY * 0.4 + (near ? 0 : av.gaze * 0.4);
   }
   const tmp2 = new THREE.Vector3();
   // وضعية القعدة للموديلات اللي ما فيها حركة قعدة: الفخذ لقدّام 90° والساق لتحت (بعد الحركة كل إطار)
   const _ax = new THREE.Vector3(), _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _q = new THREE.Quaternion();
+  // 🦾 حركة بشرية للمفاصل (بعد الحركة المسجّلة كل إطار): إيدين على الكيبورد وهو قاعد وبيطبع،
+  //    إشارات بالإيدين وهو بيحكي، ورفع التلفون للأذن لما يرد على مكالمة
+  function rotW(av, bone, ax, ang) {
+    if (!bone || !ang) return; bone.parent.getWorldQuaternion(_pq);
+    _ax.copy(ax).applyQuaternion(_rq).applyQuaternion(_pq.invert()).normalize(); bone.quaternion.premultiply(_q.setFromAxisAngle(_ax, ang)); bone.updateMatrixWorld(true);
+  }
+  const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+  function humanize(p, av, seatedNow, talking, dt) {
+    const A = av.arms, t = av.ph, nowMs = performance.now();
+    const phone = p.phoneTalk > nowMs, typing = seatedNow && !talking && !phone && (p.typingUntil > nowMs || Math.sin(t * 0.21 + p.g.position.x) > -0.2);
+    const k = (av.poseK = av.poseK || { type: 0, talk: 0, phone: 0 });
+    k.type += ((seatedNow && !phone ? 1 : 0) - k.type) * Math.min(1, dt * 4); k.talk += ((talking ? 1 : 0) - k.talk) * Math.min(1, dt * 4); k.phone += ((phone ? 1 : 0) - k.phone) * Math.min(1, dt * 3);
+    av.root.updateMatrixWorld(true); av.root.getWorldQuaternion(_rq);
+    // قاعد: ميلان خفيف لقدّام، الإيدين لقدّام على المكتب، والأصابع بتطبع
+    if (k.type > 0.01) {
+      rotW(av, A.sp, AX, 0.12 * k.type);
+      const tp = typing ? 1 : 0.25;
+      for (const [a, f, h, s] of [[A.la, A.lf, A.lh, 1], [A.ra, A.rf, A.rh, -1]]) {
+        rotW(av, a, AX, -0.75 * k.type); rotW(av, a, AZ, s * 0.18 * k.type);
+        rotW(av, f, AX, -0.95 * k.type); rotW(av, f, AY, -s * 0.35 * k.type);
+        rotW(av, h, AX, (0.25 + Math.sin(t * 13 + s * 1.7) * 0.07 * tp) * k.type);
+      }
+    }
+    // بيحكي: إشارات بالإيدين (يمين أكثر) وكتف بيتحرك
+    if (k.talk > 0.01) {
+      const g1 = Math.sin(t * 2.3) * 0.5 + 0.5, g2 = Math.sin(t * 1.6 + 1.3) * 0.5 + 0.5;
+      rotW(av, A.ra, AX, -(0.25 + g1 * 0.35) * k.talk); rotW(av, A.rf, AX, -(0.55 + g1 * 0.5) * k.talk); rotW(av, A.rf, AY, Math.sin(t * 3.1) * 0.3 * k.talk);
+      rotW(av, A.la, AX, -(0.1 + g2 * 0.2) * k.talk); rotW(av, A.lf, AX, -(0.35 + g2 * 0.35) * k.talk);
+      rotW(av, A.sp2, AY, Math.sin(t * 1.1) * 0.06 * k.talk);
+    }
+    // على التلفون: الإيد اليمين للأذن
+    if (k.phone > 0.01) { rotW(av, A.ra, AX, -0.35 * k.phone); rotW(av, A.ra, AZ, -0.12 * k.phone); rotW(av, A.rf, AX, -2.35 * k.phone); rotW(av, A.rf, AY, 0.5 * k.phone); }
+  }
   function sitPose(av, k) {
     av.root.updateMatrixWorld(true);
     av.root.getWorldQuaternion(_rq);
@@ -1689,7 +1746,39 @@ function buildWorld() {
     try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera); } catch {}
     renderer.shadowMap.needsUpdate = true;
   }
-  const ready = (async () => { await new Promise(r => setTimeout(r, 0)); await loadAvatars(); await hdrReady; await prewarm(); loadDone = true; })();
+  // 🚶 موظفين ماشيين بالممر (نفس موديلات الرجال، حركة مشي حقيقية بلا انزلاق، وصوت خطواتهم)
+  const walkersFbx = [];
+  async function makeWalkers() {
+    if (!REALISTIC) return; let men; try { men = (await loadMen()).filter(Boolean); } catch { return; } if (!men.length) return;
+    const tpl0 = men[0], wclip = tpl0.animations.find(a => /walk/i.test(a.name)); if (!wclip) return;
+    // المشي بالمكان: نشيل حركة الورك لقدّام ونحسب سرعتها الحقيقية عشان القدمين ما يتزحلقوا
+    const clip = wclip.clone(); let speed = 1.3;
+    for (const tr of clip.tracks) if (/Hips\.position$/.test(tr.name)) { const v = tr.values, n = v.length; const dz = Math.hypot(v[n - 3] - v[0], v[n - 1] - v[2]) * 0.01; if (dz > 0.2) speed = dz / clip.duration; const x0 = v[0], z0 = v[2]; for (let i = 0; i < n; i += 3) { v[i] = x0; v[i + 2] = z0; } }
+    const lanes = [[1.4, 1, 0], [-1.4, -1, 1], [0.9, -1, 2]];
+    for (const [z, dir, mi] of lanes) {
+      const tpl = men[mi % men.length], root = skelClone(tpl), mixer = new THREE.AnimationMixer(root), a = mixer.clipAction(clip); a.play(); a.time = Math.random() * clip.duration;
+      root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      const g = new THREE.Group(); g.add(root); scene.add(g); const x = X0 + 4 + Math.random() * (XEND - X0 - 8); g.position.set(x, 0, z);
+      walkersFbx.push({ g, mixer, dir, speed: speed * (0.92 + Math.random() * 0.12), lastStep: 0, clipDur: clip.duration, act: a, turn: 0 });
+    }
+    // الشكل القديم البسيط للماشيين بينخفى
+    for (const w of [walker, walker2]) { w.g.visible = false; const i = people.indexOf(w); if (i >= 0) people.splice(i, 1); }
+  }
+  function updateWalkers(dt) {
+    const o = controls.getObject().position;
+    for (const w of walkersFbx) {
+      w.mixer.update(dt * (w.speed / 1.3));
+      const g = w.g; g.position.x += w.dir * w.speed * dt;
+      if (g.position.x > XEND - 3 && w.dir > 0 || g.position.x < X0 + 3 && w.dir < 0) w.dir *= -1;
+      const want = w.dir > 0 ? Math.PI / 2 : -Math.PI / 2; let da = want - g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); g.rotation.y += da * Math.min(1, dt * 5);
+      // ما بيدعس فيك: لو قريب منك بيوقف لحظة
+      const dist = Math.hypot(o.x - g.position.x, o.z - g.position.z);
+      if (dist < 1.1 && Math.sign(o.x - g.position.x) === w.dir) g.position.x -= w.dir * w.speed * dt;
+      // خطوتين بكل دورة مشي
+      const ph = (w.act.time / w.clipDur) * 2, st = Math.floor(ph); if (st !== w.lastStep) { w.lastStep = st; if (dist < 16) SND.step(g.position.x, g.position.z, true, false, 0.7); }
+    }
+  }
+  const ready = (async () => { await new Promise(r => setTimeout(r, 0)); await loadAvatars(); await makeWalkers(); await hdrReady; await prewarm(); loadDone = true; })();
 
   // ═════════ 🎨 خامات الذكاء الاصطناعي (لو متولّدة) ═════════
   const TEX_MAP = { floor_wood: ["oak", 6], carpet: ["carpet", 8], carpet_warm: ["carpet2", 8], marble: ["marble", 6], concrete: ["concrete", 6], wall: ["wall", 3], wall_dark: ["wallDark", 3], ceiling: ["ceiling", 20], desk: ["desk", 1], walnut: ["walnut", 1], leather: ["leather", 1], fabric: ["fabric", 1], steel: ["steel", 1], cardboard: ["box", 1], rack: ["rack", 1] };
@@ -1741,7 +1830,7 @@ function buildWorld() {
   controls.addEventListener("lock", () => { $("overlay").style.display = "none"; lockedForUI = false; });
   controls.addEventListener("unlock", () => { if (!lockedForUI && !panel.mode && !mapOpen) $("overlay").style.display = "flex"; });
   $("enterBtn").onclick = () => controls.lock();
-  sit = (x, z, lookZ) => { sitting = true; controls.getObject().position.set(x, 1.18, z); camera.lookAt(x, 1.0, lookZ); toast("جالس على مكتبك — E على الشاشات، أو E للوقوف"); stand = () => { sitting = false; controls.getObject().position.set(x, EYE, z + (z - lookZ) * 1.2); }; };
+  sit = (x, z, lookZ) => { sitting = true; try { SND.seat(); } catch {} controls.getObject().position.set(x, 1.18, z); camera.lookAt(x, 1.0, lookZ); toast("جالس على مكتبك — E على الشاشات، أو E للوقوف"); stand = () => { sitting = false; controls.getObject().position.set(x, EYE, z + (z - lookZ) * 1.2); }; };
 
   // 🏢 المدير دايماً بيبلّش من مكتبه (مكتب المدير العام) قاعد على كرسيه
   if (ceoSeat) { sit(ceoSeat.x, ceoSeat.z, ceoSeat.lookZ); setTimeout(() => toast("أهلاً بك بمكتبك — 📱 P للتلفون · 🔔 B للسكرتيرة · E للوقوف"), 1500); }
@@ -1804,6 +1893,115 @@ function buildWorld() {
     try { localStorage.setItem("hq-quality", q); } catch {}
   }
   function applyFps(cap) { FPS_CAP = cap; try { localStorage.setItem("hq-fps", String(cap)); } catch {} if (cap !== 0) { dpr = MAX_DPR; renderer.setPixelRatio(dpr); } }
+  // ═════════ 🔊 أصوات الشركة (كلها مولّدة بالمتصفح — بلا ملفات): موسيقى هادية، جو مكتب، خطوات، تلفونات، كيبوردات، أبواب ═════════
+  const SND = (() => {
+    let ctx = null, master, bus = {}, noiseBuf, verb, musicGain, ambGain, murmurGain, started = false;
+    let vol = { master: 0.8, music: 0.5, amb: 0.6, sfx: 0.8 }; try { Object.assign(vol, JSON.parse(localStorage.getItem("hq-audio") || "{}")); } catch {}
+    const R = (a, b) => a + Math.random() * (b - a);
+    function init() {
+      if (ctx) { ctx.resume(); return; }
+      try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+      master = ctx.createGain(); master.connect(ctx.destination);
+      for (const k of ["music", "amb", "sfx"]) { bus[k] = ctx.createGain(); bus[k].connect(master); }
+      applyVol();
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+      // ريفيرب صغير (صدى مكتب/ممر)
+      verb = ctx.createConvolver(); const L = ctx.sampleRate * 2.6, ir = ctx.createBuffer(2, L, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / L, 3.2); }
+      verb.buffer = ir; const vg = ctx.createGain(); vg.gain.value = 0.35; verb.connect(vg); vg.connect(bus.music);
+      musicGain = ctx.createGain(); musicGain.gain.value = 0; musicGain.connect(bus.music); musicGain.connect(verb);
+      ambGain = ctx.createGain(); ambGain.connect(bus.amb);
+      // تكييف/تهوية: ضجة بنية خفيفة جداً
+      const hv = noiseSrc(true), lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 260; const hg = ctx.createGain(); hg.gain.value = 0.05; hv.connect(lp); lp.connect(hg); hg.connect(ambGain);
+      // همهمة ناس بعيدة (بتزيد كل ما في موظفين حواليك)
+      murmurGain = ctx.createGain(); murmurGain.gain.value = 0; murmurGain.connect(ambGain);
+      for (let i = 0; i < 4; i++) { const n = noiseSrc(true), bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 350 + i * 180; bp.Q.value = 6; const g = ctx.createGain(); g.gain.value = 0; n.connect(bp); bp.connect(g); g.connect(murmurGain);
+        const wob = () => { if (!ctx) return; const t = ctx.currentTime; g.gain.setTargetAtTime(Math.random() < 0.45 ? 0 : R(0.05, 0.16), t, R(0.06, 0.2)); bp.frequency.setTargetAtTime(R(280, 900), t, 0.1); setTimeout(wob, R(90, 380)); }; wob(); }
+      started = true; music(); phones(); typing();
+    }
+    function applyVol() { if (!ctx) return; master.gain.value = vol.master; bus.music.gain.value = vol.music * 0.55; bus.amb.gain.value = vol.amb; bus.sfx.gain.value = vol.sfx; }
+    function setVol(k, v) { vol[k] = v; try { localStorage.setItem("hq-audio", JSON.stringify(vol)); } catch {} applyVol(); }
+    function noiseSrc(loop) { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = !!loop; if (loop) s.start(0, Math.random() * 1.9); return s; }
+    function panner(x, y, z, ref = 1.5) { const p = ctx.createPanner(); p.panningModel = "equalpower"; p.distanceModel = "inverse"; p.refDistance = ref; p.maxDistance = 60; p.rolloffFactor = 1.4;
+      if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); p.connect(bus.sfx); return p; }
+    function burst(dest, t, { dur = 0.05, f = 1200, type = "bandpass", q = 1, g = 0.5 }) {
+      const n = noiseSrc(false), fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const a = ctx.createGain();
+      a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(g, t + 0.004); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      n.connect(fl); fl.connect(a); a.connect(dest); n.start(t, Math.random() * 1.8); n.stop(t + dur + 0.05);
+    }
+    function tone(dest, t, f, dur, g = 0.2, type = "sine", attack = 0.01) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; const a = ctx.createGain();
+      a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(g, t + attack); a.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(a); a.connect(dest); o.start(t); o.stop(t + dur + 0.05); return o; }
+    // 🎵 موسيقى هادية مولّدة (لاونج/أمبينت): كوردات ناعمة + نقرات بيانو خفيفة
+    const CH = [[48, 55, 59, 64, 67], [45, 52, 55, 60, 64], [41, 48, 52, 57, 60], [43, 50, 55, 59, 62], [40, 47, 52, 55, 59], [41, 48, 53, 57, 64]];
+    const mf = (n) => 440 * Math.pow(2, (n - 69) / 12);
+    let ci = 0;
+    function music() {
+      if (!ctx) return; const t = ctx.currentTime + 0.05, ch = CH[ci++ % CH.length], len = 9;
+      const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900; lp.connect(musicGain);
+      for (const n of ch) for (const det of [-6, 6]) { const o = ctx.createOscillator(); o.type = n < 50 ? "sine" : "triangle"; o.frequency.value = mf(n); o.detune.value = det; const a = ctx.createGain();
+        a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(n < 50 ? 0.05 : 0.022, t + 3); a.gain.setValueAtTime(n < 50 ? 0.05 : 0.022, t + len - 2.5); a.gain.linearRampToValueAtTime(0.0001, t + len + 1.5);
+        o.connect(a); a.connect(lp); o.start(t); o.stop(t + len + 1.6); }
+      // بيانو: نغمات من نفس الكورد (أوكتاف أعلى) بأوقات عشوائية
+      let k = t + R(0.5, 1.5);
+      while (k < t + len - 1) { const n = ch[Math.floor(Math.random() * ch.length)] + 12 + (Math.random() < 0.3 ? 12 : 0);
+        tone(musicGain, k, mf(n), R(1.8, 3), 0.05, "sine", 0.005); tone(musicGain, k, mf(n) * 2, 1.2, 0.012, "sine", 0.005); k += R(0.6, 2.2); }
+      setTimeout(music, (len - 0.5) * 1000);
+    }
+    // ☎️ تلفونات المكاتب: بترن عند موظف عشوائي قريب وهو بيرد
+    function ring(x, z, p) {
+      const pn = panner(x, 0.9, z, 2.2), t0 = ctx.currentTime + 0.05, rings = 2 + Math.floor(Math.random() * 2);
+      for (let r = 0; r < rings; r++) for (let i = 0; i < 14; i++) { const t = t0 + r * 3 + i * 0.075; tone(pn, t, i % 2 ? 1320 : 1560, 0.07, 0.11, "square", 0.004); }
+      if (p) setTimeout(() => { p.phoneTalk = performance.now() + R(5000, 11000); burst(pn, ctx.currentTime, { dur: 0.06, f: 900, g: 0.25 }); }, rings * 3000 - 800);
+    }
+    function phones() {
+      setTimeout(phones, R(18000, 45000));
+      if (!ctx || document.hidden) return; const o = controls.getObject().position;
+      const near = Object.values(empPeople).filter(p => p.seated && !p.inMeeting && !p.summoned && !p.speakingNow && Math.hypot(p.g.position.x - o.x, p.g.position.z - o.z) < 26);
+      if (!near.length) return; const p = near[Math.floor(Math.random() * near.length)]; ring(p.g.position.x, p.g.position.z, p);
+    }
+    // ⌨️ كيبوردات: أقرب الموظفين القاعدين بيطبعوا (مقاطع كتابة ووقفات)
+    function typing() {
+      setTimeout(typing, R(700, 2200));
+      if (!ctx || document.hidden) return; const o = controls.getObject().position;
+      const near = Object.values(empPeople).filter(p => p.seated && !p.inMeeting && !p.summoned && !p.speakingNow && !(p.phoneTalk > performance.now()) && p !== (voice.emp && empPeople[voice.emp.id]))
+        .map(p => [p, Math.hypot(p.g.position.x - o.x, p.g.position.z - o.z)]).filter(([, d]) => d < 9).sort((a, b) => a[1] - b[1]).slice(0, 3);
+      for (const [p] of near) { if (Math.random() < 0.35) continue; const pn = panner(p.g.position.x - Math.sin(p.g.rotation.y) * 0.5, 0.78, p.g.position.z - Math.cos(p.g.rotation.y) * 0.5, 0.8);
+        let t = ctx.currentTime + R(0, 0.4); const n = 4 + Math.floor(Math.random() * 18); p.typingUntil = performance.now() + n * 140 + 400;
+        for (let i = 0; i < n; i++) { burst(pn, t, { dur: R(0.018, 0.03), f: R(2200, 4200), q: 2, g: R(0.12, 0.25) }); if (Math.random() < 0.08) burst(pn, t + 0.01, { dur: 0.05, f: 900, g: 0.18 }); t += R(0.07, 0.19) + (Math.random() < 0.1 ? R(0.2, 0.5) : 0); } }
+    }
+    // 👣 خطوات (السطح حسب الغرفة: موكيت مكتوم، رخام/خشب بطقطقة كعب)
+    function step(x, z, hard, run, g = 1) {
+      if (!ctx) return; const t = ctx.currentTime, dest = x == null ? bus.sfx : panner(x, 0.05, z, 1.2);
+      const k = (run ? 1.35 : 1) * g * R(0.85, 1.1);
+      tone(dest, t, R(70, 95), 0.09, 0.35 * k, "sine", 0.004);
+      if (hard) { burst(dest, t, { dur: 0.045, f: R(2500, 3600), q: 1.4, g: 0.32 * k }); burst(dest, t + 0.012, { dur: 0.08, f: 700, g: 0.16 * k }); }
+      else burst(dest, t, { dur: 0.11, f: 420, type: "lowpass", q: 0.7, g: 0.42 * k });
+    }
+    function door(x, z) { if (!ctx) return; const pn = panner(x, 1.2, z, 2), t = ctx.currentTime, n = noiseSrc(false), bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 3; bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(1400, t + 0.6); const a = ctx.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.22, t + 0.1); a.gain.exponentialRampToValueAtTime(0.0001, t + 0.8); n.connect(bp); bp.connect(a); a.connect(pn); n.start(t); n.stop(t + 0.9); tone(pn, t + 0.75, 110, 0.15, 0.2); }
+    function chime() { if (!ctx) return; const t = ctx.currentTime; tone(bus.sfx, t, 880, 0.35, 0.18); tone(bus.sfx, t + 0.12, 1318, 0.5, 0.15); }
+    function ringback() { if (!ctx) return; const t = ctx.currentTime; for (let i = 0; i < 2; i++) tone(bus.sfx, t + i * 1.1, 425, 0.7, 0.12, "sine", 0.02); }
+    function seat() { if (!ctx) return; burst(bus.sfx, ctx.currentTime, { dur: 0.25, f: 300, type: "lowpass", g: 0.35 }); }
+    // كل إطار: مكان السامع + مستوى الموسيقى (بتخفّ كثير وقت الحكي أو قرب الموظفين)
+    const fw = new THREE.Vector3(); let duck = 1;
+    function tick(roomId, nearestEmp) {
+      if (!ctx || !started) return; const o = controls.getObject().position, L = ctx.listener; camera.getWorldDirection(fw);
+      if (L.positionX) { L.positionX.value = o.x; L.positionY.value = o.y; L.positionZ.value = o.z; L.forwardX.value = fw.x; L.forwardY.value = fw.y; L.forwardZ.value = fw.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+      else { L.setPosition(o.x, o.y, o.z); L.setOrientation(fw.x, fw.y, fw.z, 0, 1, 0); }
+      const talking = !!voice.emp || roomVoice.on || !player.paused || $("meet").classList.contains("open");
+      const open = /corridor|reception|lounge/.test(roomId), base = top.on ? 0.8 : open ? 1 : roomId === "executive" ? 0.55 : 0.45;
+      const d = talking ? 0.08 : nearestEmp < 2.5 ? 0.25 : nearestEmp < 4.5 ? 0.55 : 1; duck += (d - duck) * 0.08;
+      musicGain.gain.setTargetAtTime(base * duck, ctx.currentTime, 0.25);
+      ambGain.gain.setTargetAtTime(talking ? 0.35 : 1, ctx.currentTime, 0.3);
+      const crowd = Object.values(empPeople).filter(p => Math.hypot(p.g.position.x - o.x, p.g.position.z - o.z) < 14).length;
+      murmurGain.gain.setTargetAtTime(Math.min(0.9, crowd * 0.12) * (talking ? 0.3 : 1), ctx.currentTime, 0.5);
+    }
+    return { init, tick, step, door, chime, ringback, seat, setVol, get vol() { return vol; }, get on() { return !!ctx && ctx.state === "running"; }, ring: (id) => { const p = empPeople[id]; if (p && ctx) ring(p.g.position.x, p.g.position.z, p); } };
+  })();
+  window.__snd = SND;
+  controls.addEventListener("lock", () => SND.init());
+  addEventListener("pointerdown", () => SND.init(), { once: true });
+  addEventListener("keydown", () => SND.init(), { once: true });
+
   // 🌈 ثيمات الألوان (بتتغير فوراً لأن الأجسام المدموجة بتشارك نفس المواد)
   const THEMES = {
     lux: { wall: 0xe8e5df, carpet: 0xffffff, carpet2: 0xffffff, fabric: 0x5b6470, desk: 0xf2f0ec, hemi: 0xeef3ff, amb: 0xfff4e6 },
@@ -1878,11 +2076,13 @@ function buildWorld() {
         const dx = (fwd.x * mz + right.x * mx) * sp, dz = (fwd.z * mz + right.z * mx) * sp;
         if (!blocked(obj.position.x + dx, obj.position.z)) obj.position.x += dx;
         if (!blocked(obj.position.x, obj.position.z + dz)) obj.position.z += dz;
-        bob += dt * spd * 2.2; obj.position.y = EYE + Math.sin(bob) * 0.025;
+        const pb = bob; bob += dt * spd * 2.2; obj.position.y = EYE + Math.sin(bob) * 0.025;
+        if (Math.floor(pb / Math.PI) !== Math.floor(bob / Math.PI)) SND.step(null, null, !/^(sales|service|crm|accounting|marketing|hr|tech|development|operations|procurement|meeting|export)$/.test(curRoom), spd > 4);
       }
     }
     for (const d of doors) {
       if (d.target && performance.now() > d.closeAt && Math.hypot(obj.position.x - d.pos.x, obj.position.z - d.pos.z) > 2.4) d.target = 0;
+      if (d.target !== d.lastT) { if (d.lastT !== undefined) SND.door(d.pos.x, d.pos.z); d.lastT = d.target; }
       if (Math.abs(d.target - d.open) > 0.001) { d.open += (d.target - d.open) * Math.min(1, dt * 5); if (d.leaves) { const a = d.open * 1.45 * -d.facing; d.leaves[0].rotation.y = -a; d.leaves[1].rotation.y = a; } else d.g.children[0].position.x = d.open * d.width * 0.95; d.col.disabled = d.open > 0.6; }
     }
     const pp = obj.position;
@@ -1906,6 +2106,8 @@ function buildWorld() {
       else if (focus) { $("prompt").innerHTML = `<kbd>E</kbd>${esc(focus.label)}`; $("prompt").style.display = "block"; } else $("prompt").style.display = "none";
       const r = roomAt(obj.position.x, obj.position.z); if (r.id !== curRoom) { curRoom = r.id; $("roomLabel").textContent = r.name; }
     } else $("prompt").style.display = "none";
+    updateWalkers(dt);
+    if (now - (frame.lastSnd || 0) > 100) { frame.lastSnd = now; let ne = 99; for (const p of Object.values(empPeople)) ne = Math.min(ne, Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z)); SND.tick(curRoom, ne); }
     renderer.render(scene, camera);
   }
   addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -1919,6 +2121,8 @@ function buildWorld() {
     },
     release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
     lookOut(dy = 0.9) { const o = controls.getObject().position; sitting = false; o.set(-19, EYE, ZN - 0.6); camera.lookAt(-19, EYE - dy * 40, ZN + 40); },
+    walkers: () => walkersFbx.map(w => w.g.position.toArray().map(v => +v.toFixed(1))),
+    corridor(i) { const o = controls.getObject().position; sitting = false; const w = walkersFbx[i]; const x = w ? w.g.position.x - w.dir * 4 : X0 + 6; o.set(x, EYE, 0); camera.lookAt(w ? w.g.position.x : X0 + 30, 1.2, w ? w.g.position.z : 0); },
     summon(id) {
       const p = empPeople[id]; if (!p) return;
       const o = controls.getObject().position; camera.getWorldDirection(tmp); tmp.y = 0; if (tmp.lengthSq() < 1e-4) tmp.set(0, 0, -1); tmp.normalize();
