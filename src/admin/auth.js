@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import { WEB } from "../config.js";
 import { getUser } from "../db/database.js";
+import { internalAuthOk } from "../features/hq-routes.js";
 
 const COOKIE_NAME = "ajban_sid";
 
@@ -58,6 +59,8 @@ export function clearAuthCookie(res) {
 export function requireAuth(req, res, next) {
   const token = req.cookies?.[COOKIE_NAME];
   const session = verifyToken(token);
+  // 🔐 قراءة داخلية للسكرتيرة: GET فقط، من 127.0.0.1 فقط، وبسرّ عشوائي لكل عملية
+  if (!session && internalAuthOk(req)) { req.user = "hq-internal"; return next(); }
   if (!session) {
     // طلبات الـ API ترجع 401 (وليس تحويلاً) حتى تتعامل معها الواجهة بشكل صحيح.
     // ملاحظة: وحدات الميزات مركّبة على /admin/f-api/<slug> فيكون req.path هو المسار الداخلي فقط،

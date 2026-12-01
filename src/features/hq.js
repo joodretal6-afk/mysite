@@ -12,6 +12,7 @@
 import { Router } from "express";
 import express from "express";
 import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
+import { checkPurchase, purchaseSummary, recordPurchase, resetPlan, resetStock } from "./hq-warehouse.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
 
 export const slug = "hq";
@@ -164,6 +165,7 @@ function factsFor(dept) {
 
 // ═══ الموظفين (من سجل الشركة) ═══
 import { DEPARTMENTS as ORG, ACTIONS, allEmployees, SPECIAL_PAGES } from "./hq-registry.js";
+import { getCatalog, matchRoute, blockedReason, writableCatalogText, internalGet } from "./hq-routes.js";
 export const EMPLOYEES = allEmployees();
 
 // لقطة جداول الوحدة: عدد السجلات + آخر السجلات (بدون أي حقول حسّاسة)
@@ -210,8 +212,18 @@ const RULES =
   "   ACTION: {\"action\":\"<اسم العملية>\",\"params\":{...}}\n" +
   "   واشرح قبلها شو رح يصير. لو ناقصك معلومة (مثل رقم الطلب) اسأل عنها بدل التخمين.\n" +
   "5) لو العملية مش من صلاحياتك، دلّ المدير على الزميل المختص أو على شاشة النظام عندك (الكمبيوتر).\n";
-const STYLE_TEXT = "6) ردّ مختصر (3-8 أسطر)، أرقام واضحة بالدينار، بلا Markdown.\n";
-const STYLE_VOICE = "6) هاد حكي بالصوت وجهاً لوجه: ردّ زي ما بيحكي الإنسان — جملتين لأربع جمل قصيرة، بلا قوائم ولا رموز ولا Markdown، والأرقام بالكلام الطبيعي. وممكن تسأله سؤال قصير ترجع فيه الحديث إذا مناسب.\n";
+const SECRETARY_RULES = (cat) =>
+  "صلاحية خاصة (admin_api): بتقدري تعدّلي أي إشي بالموقع عبر API الإدارة.\n" +
+  "- ردّك جملة أو جملتين بس.\n" +
+  "- أي تعديل بيطلبه المدير (أسعار، كوبونات، منتجات، إعدادات الصفحات، ردود البوت ومعلوماته، حالة الطلبات...) اقترحيه بسطر:\n" +
+  "  ACTION: {\"action\":\"admin_api\",\"params\":{\"method\":\"POST\",\"path\":\"/admin/api/...\",\"body\":{...},\"why\":\"...\"}}\n" +
+  "- لقراءة بيانات قبل الرد اكتبي سطر: READ: GET /admin/api/...\n" +
+  "- ممنوع نهائياً: الدخول/الجلسات، المستخدمين وكلمات السر، المفاتيح والتوكنات وإعدادات الذكاء، النسخ الاحتياطي/الاستيراد/المسح، والمقر نفسه.\n" +
+  "- لو مش متأكدة من المسار أو قيمة، اسألي سؤال واحد قصير.\n" +
+  "- ميزة جديدة أو تغيير تصميم/كود: قولي باختصار إنك رح تحوّليه للمطوّر واقترحي team_task.\n" +
+  "مسارات التعديل المتاحة:\n" + cat + "\n";
+const STYLE_TEXT = "6) المدير ما بحب الحكي الطويل نهائياً: ردّ بجملة أو جملتين بس (إلا إذا طلب قائمة أو تفصيل)، أرقام واضحة بالدينار، بلا مقدمات ولا Markdown.\n";
+const STYLE_VOICE = "6) هاد حكي بالصوت وجهاً لوجه: ردّ زي ما بيحكي الإنسان — جملة وحدة أو جملتين قصار بالكثير (المدير ما بحب الحكي الطويل)، بلا قوائم ولا رموز ولا Markdown، والأرقام بالكلام الطبيعي. وممكن تسأله سؤال قصير ترجع فيه الحديث إذا مناسب.\n";
 
 async function askAI(prompt) {
   try {
@@ -255,9 +267,43 @@ export async function webResearch(query) {
 }
 const STRATEGY_RULES = `
 أسلوبك: عقلية حرب أسواق — جريء، داهية، هجومي، وبتحكي بصراحة جارحة عن المنافس. بتطلّع نقاط ضعفه (أسعار، توصيل، جودة، ردود بطيئة، شكاوي زباين، فجوات بالمنتجات أو المناطق) وبتحوّل كل نقطة لخطة هجوم مباشرة: عرض مضاد، استهداف إعلاني لجمهوره، رسالة تسويقية بتضرب على وجعه، سحب زباينه، احتلال مناطق ما بيغطيها، سرعة أعلى، ضمان أقوى.
-رتّب الرد: 1) شو لقيت عن الخصم (مع المصدر) 2) نقاط ضعفه 3) خطة الهجوم خطوة بخطوة 4) شو نعمل هالأسبوع بالضبط.
+المدير بحب الرد المختصر: بحد أقصى 4 أسطر قصيرة — نقطة الضعف الأهم، والضربة اللي نعملها هالأسبوع، والمصدر برابط واحد. إذا طلب تفصيل بتفصّل.
 الخطط كلها لازم تكون قانونية: بنضرب بالسعر والجودة والسرعة والتسويق الذكي — مش بالكذب عليه، ولا تقييمات مزيفة، ولا اختراق، ولا انتحال، ولا تشهير. إذا المدير طلب إشي من هذول، قول بذكاء إنه بيرجع عليه وأعطه بديل أقوى وقانوني.
 إذا ما لقيت معلومة بالنت قول «ما لقيت» — ممنوع تخترع أرقام أو حقائق عن المنافس.`;
+
+// 🗝️ admin_api: السكرتيرة بتقترح أي استدعاء لـ API الإدارة — بتحقّق صارم وملخّص عربي واضح
+const VERB_AR = { POST: "إضافة/تعديل", PUT: "تعديل", PATCH: "تعديل", DELETE: "حذف نهائي" };
+function adminApiSummary(method, p, route, body) {
+  const fields = Object.entries(body || {}).map(([k, v]) => `${k} = ${typeof v === "object" ? JSON.stringify(v) : v}`).join("، ");
+  let s = `${VERB_AR[method] || method}: ${route.desc} (${method} ${p})` + (fields ? ` — القيم الجديدة: ${fields}` : " — بدون بيانات إضافية");
+  let m;
+  if ((m = p.match(/^\/admin\/api\/orders\/(\d+)\/status$/))) {
+    const o = one(`SELECT id, status, total, order_string FROM orders WHERE id=?`, Number(m[1]));
+    if (o) s = `تغيير حالة طلب #${o.id} (${o.order_string} — ${r2(o.total)}د): «${o.status}» ← «${body.status}»`;
+  } else if (p === "/admin/api/coupons" && method === "POST") {
+    s = `إنشاء كوبون «${body.code}»: خصم ${body.value}${body.type === "fixed" ? " دينار" : "%"}`;
+  } else if ((m = p.match(/^\/admin\/api\/coupons\/([^/]+)$/)) && method === "DELETE") {
+    s = `حذف الكوبون «${decodeURIComponent(m[1])}» نهائياً`;
+  }
+  return s;
+}
+function validateAdminApi(emp, p) {
+  if (emp.id !== "layla" || !emp.secretary) return { ok: false, error: "admin_api للسكرتيرة فقط" };
+  const method = String(p.method || "").toUpperCase();
+  const pth = String(p.path || "").trim();
+  if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method)) return { ok: false, error: `طريقة غير مسموحة: ${p.method}` };
+  if (!/^\/admin\/(api|f-api)\//.test(pth) || /\.\.|\/\/|[\s#]/.test(pth)) return { ok: false, error: "المسار لازم يبدأ بـ /admin/api/ أو /admin/f-api/" };
+  const why = blockedReason(pth); if (why) return { ok: false, error: `ممنوع: ${why}` };
+  const route = matchRoute(method, pth);
+  if (!route) return { ok: false, error: `مسار غير معروف بالنظام: ${method} ${pth}` };
+  if (route.blocked) return { ok: false, error: `ممنوع: ${route.blocked}` };
+  if (method === "GET") return { ok: false, error: "القراءة (GET) ما بدها بطاقة — بتصير داخلياً" };
+  const body = p.body && typeof p.body === "object" && !Array.isArray(p.body) ? p.body : {};
+  if (JSON.stringify(body).length > 20000) return { ok: false, error: "البيانات كبيرة زيادة" };
+  const summary = adminApiSummary(method, pth, route, body) + ` ‖ (تبرير الذكاء، تأكّد منه: ${String(p.why).slice(0, 200)})`;
+  return { ok: true, action: { name: "admin_api", title: ACTIONS.admin_api.title + " — " + route.desc, method, path: pth, body,
+    actorField: null, sensitive: true, summary } };
+}
 
 // تحقّق صارم من العملية المقترحة: من صلاحيات الموظف + الحقول المطلوبة + القيم المسموحة
 export function validateAction(emp, proposal) {
@@ -265,6 +311,9 @@ export function validateAction(emp, proposal) {
   const name = String(proposal.action || "");
   if (!(emp.actions || []).includes(name)) return { ok: false, error: `العملية «${name}» مش من صلاحيات ${emp.name}` };
   const def = ACTIONS[name]; const p = proposal.params && typeof proposal.params === "object" ? proposal.params : {};
+  if (!def) return { ok: false, error: `عملية غير معروفة: ${name}` };
+  for (const k of def.required) if (p[k] == null || String(p[k]).trim() === "") return { ok: false, error: `ناقص: ${def.params[k] || k}` };
+  if (name === "admin_api") return validateAdminApi(emp, p);
   for (const k of def.required) if (p[k] == null || String(p[k]).trim() === "") return { ok: false, error: `ناقص: ${def.params[k] || k}` };
   for (const [k, vals] of Object.entries(def.enums || {})) if (p[k] != null && p[k] !== "" && !vals.includes(String(p[k]))) return { ok: false, error: `قيمة غير مسموحة لـ ${k}: ${p[k]}` };
   if (p.id != null && !/^\d+$/.test(String(p.id))) return { ok: false, error: "رقم الطلب لازم يكون رقم" };
@@ -278,6 +327,19 @@ export function validateAction(emp, proposal) {
     if (!it) return { ok: false, error: `الصنف #${p.item_id} مش موجود بالجرد` };
     if (!(Number(p.qty) > 0)) return { ok: false, error: "الكمية لازم تكون رقم موجب" };
     proposal.summary = `${p.kind} ${p.qty} من «${it.name}»`;
+  }
+  if (name === "stock_purchase") {
+    const c = checkPurchase(p);
+    if (!c.ok) return { ok: false, error: c.error };
+    p.qty = c.qty; p.unit_cost = c.unit_cost; p.item = c.item; p.supplier = c.supplier;
+    proposal.summary = purchaseSummary(c);
+  }
+  if (name === "stock_reset") {
+    const pl = resetPlan(p.item);
+    if (!pl.ok) return { ok: false, error: pl.error };
+    if (!pl.count) return { ok: false, error: "ما في ولا صنف رصيده مش صفر — المخزون أصلاً مصفّر" };
+    proposal.summary = `تصفير ${pl.count} صنف (مجموع ${pl.units} وحدة) بحركات «تسوية جرد» — السجل القديم بيضل محفوظ: ` +
+      pl.rows.slice(0, 8).map(r => `${r.name} (${r.qty})`).join("، ") + (pl.count > 8 ? "…" : "");
   }
   const path = def.path.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(String(p[k])));
   const body = {}; for (const k of def.body) if (p[k] != null && p[k] !== "") body[k] = p[k];
@@ -303,17 +365,24 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
   const facts = (research ? (research.ok ? `نتائج البحث الحقيقي بالنت الآن:\n${research.text.slice(0, 6000)}\nالمصادر: ${research.sources.map(x => x.url).join(" ")}\n\n` : `⚠️ البحث بالنت فشل: ${research.error}\n\n`) : "") + employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
   const acts = (emp.actions || []).map(a => `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
+  const secRules = emp.secretary && (emp.actions || []).includes("admin_api") ? SECRETARY_RULES(writableCatalogText()) : "";
   const hist = (Array.isArray(history) ? history : []).slice(-6)
     .map(h => `${h.role === "me" ? "المدير" : emp.name}: ${String(h.text || "").slice(0, 400)}`).join("\n");
   const prompt =
     `أنت ${emp.name}، ${emp.role} في «${emp.deptName}» بشركة أجبان ومواد تنظيف أردنية تبيع عبر فيسبوك. ${emp.persona}\n` +
     `شاشات النظام على كمبيوترك: ${(emp.pages || []).map(p => p.title).join("، ")}.\n` +
-    `زملاؤك: ${colleagues}.\n${RULES}${emp.web ? STRATEGY_RULES : ""}${mode === "voice" ? STYLE_VOICE : STYLE_TEXT}\nالعمليات المسموحة لك:\n${acts}\n\n` +
+    `زملاؤك: ${colleagues}.\n${RULES}${emp.web ? STRATEGY_RULES : ""}${mode === "voice" ? STYLE_VOICE : STYLE_TEXT}\nالعمليات المسموحة لك:\n${acts}\n${secRules}\n` +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts}\n\n` +
     (hist ? `المحادثة السابقة:\n${hist}\n\n` : "") +
     `كلام المدير: «${question}»\nردّ ${emp.name}:`;
   let answer = await askAI(prompt);
   let action = null, actionError = null;
+  // قراءة داخلية للسكرتيرة: READ: GET /admin/... ⇒ منجيب البيانات ومنعيد السؤال مرة وحدة
+  const rd = answer && secRules ? answer.trim().split("\n")[0].match(/^READ:\s*GET\s+(\S+)\s*$/) : null;
+  if (rd) {
+    const got = await internalGet(rd[1]);
+    answer = await askAI(prompt + `\n(قرأتِ ${rd[1]} من النظام: ${got.ok ? got.text : "فشل: " + (got.error || got.status)})\nردّ ${emp.name} النهائي بدون READ:`);
+  }
   if (answer) {
     const m = answer.match(/ACTION:\s*(\{[\s\S]*\})\s*$/m);
     if (m) {
@@ -382,7 +451,7 @@ export function realtimeInstructions(emp) {
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role})`).join("، ");
   return `أنت ${emp.name}، ${emp.role} في «${emp.deptName}» بشركة أجبان ومواد تنظيف أردنية بتبيع عبر فيسبوك. ${emp.persona}\n` +
     `زملاؤك: ${colleagues}.\n${RULES}` +
-    `هاد حكي صوتي مباشر وجهاً لوجه مع المدير العام: احكي بلهجة أردنية طبيعية ودافية، جمل قصيرة، ردّ فوراً وبلا مقدمات، وإذا قاطعك اسكت واسمعه. الأرقام بالكلام الطبيعي. ما تقرأ قوائم.\n` +
+    `هاد حكي صوتي مباشر وجهاً لوجه مع المدير العام: احكي بلهجة أردنية طبيعية ودافية. ردّك جملة أو جملتين قصار بالكثير — المدير ما بحب الحكي الطويل نهائياً. ردّ فوراً وبلا مقدمات، وإذا قاطعك اسكت واسمعه. الأرقام بالكلام الطبيعي. ما تقرأ قوائم.\n` +
     `ممنوع تخترع أي رقم: الأرقام بس من البيانات تحت، وإذا مش موجودة قول ما عندي هالرقم هلأ.\n\n` +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts.slice(0, 12000)}`;
 }
@@ -495,6 +564,7 @@ router.get("/export.xlsx", async (req, res) => {
 });
 
 const publicEmp = ({ persona, facts, tables, ...e }) => ({ ...e, actions: (e.actions || []).map(a => ({ id: a, title: ACTIONS[a].title })) });
+router.get("/routes", (req, res) => { const c = getCatalog(); res.json({ ok: true, count: c.length, routes: c }); });
 router.get("/registry", (req, res) => res.json({ ok: true,
   departments: ORG.map(d => ({ id: d.id, name: d.name, kind: d.kind, employees: d.employees.map(e => publicEmp({ ...e, dept: d.id, deptName: d.name })) })),
   special: SPECIAL_PAGES, actions: ACTIONS }));
@@ -514,6 +584,15 @@ router.post("/ask", async (req, res) => {
   if (!q) return res.status(400).json({ ok: false, error: "اكتب سؤالك" });
   try { res.json(await employeeAnswer(String(req.body?.employee || ""), q, req.body?.history, req.body?.mode === "voice" ? "voice" : "text")); }
   catch (e) { console.error("hq/ask:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر الرد" }); }
+});
+// 📦 عمليات المستودع (خالد): كل وحدة بطلب واحد وبمعاملة وحدة
+router.post("/warehouse/purchase", (req, res) => {
+  try { const r = recordPurchase(req.body || {}); res.status(r.ok ? 200 : 400).json(r); }
+  catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر تسجيل الشراء" }); }
+});
+router.post("/warehouse/reset", (req, res) => {
+  try { const r = resetStock(req.body?.item); res.status(r.ok ? 200 : 400).json(r); }
+  catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر التصفير" }); }
 });
 // تحقّق من عملية مكتوبة يدوياً (من بطاقة العمليات) قبل تأكيد المدير
 router.post("/validate", (req, res) => {
@@ -721,7 +800,7 @@ router.post("/meeting/:id/end", (req, res) => { db.prepare(`UPDATE hq_meetings S
 // ═══════════════════════════════════════════════════════════
 const GROUP_RULES =
   "أنت بمحادثة صوتية جماعية مع المدير وزملائك بنفس الغرفة. ردّك رح ينقرأ بصوت، فخليه:\n" +
-  "- جملتين إلى أربع جمل قصيرة، لهجة أردنية طبيعية، بلا رموز ولا قوائم ولا Markdown.\n" +
+  "- جملة أو جملتين قصار بالكثير، لهجة أردنية طبيعية، بلا رموز ولا قوائم ولا Markdown.\n" +
   "- من «البيانات» و«بنود وضعك» فقط؛ ممنوع اختراع أرقام.\n" +
   "- لا تكرر كلام زميل سبقك؛ كمّل عليه أو صحّحه أو أضف من اختصاصك، وممكن تخاطبه باسمه.\n" +
   "- لو السؤال مش من اختصاصك وما عندك إضافة حقيقية، اكتب كلمة PASS فقط.\n" +

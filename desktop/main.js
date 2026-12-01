@@ -3,7 +3,7 @@
 // نافذة مستقلة بتفتح نفس النظام الحقيقي (نفس البيانات والطلبات والصلاحيات)،
 // مع حفظ تسجيل الدخول والشخصيات المخزّنة، وإذن المايك تلقائياً لموقعك فقط.
 // ═══════════════════════════════════════════════════════════
-const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog, Notification } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 
@@ -39,13 +39,60 @@ function boostPriority() {
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
+// ⬇️ التنزيلات: كل ملف مرفق (PDF، Excel، CSV…) بينحفظ مباشرة بمجلد التنزيلات بدون نافذة «حفظ باسم»
+//    (ملفات PDF اللي بتنفتح كصفحة عادية — بدون attachment — بتضل تنعرض جوّا البرنامج متل ما هي)
+const downloadDir = () => { const d = cfg && cfg.downloadDir; try { if (d && fs.statSync(d).isDirectory()) return d; } catch {} return app.getPath("downloads"); };
+function uniquePath(dir, name) {
+  const clean = String(name || "file").replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").trim() || "file";
+  const ext = path.extname(clean), base = clean.slice(0, clean.length - ext.length);
+  let p = path.join(dir, clean), i = 1;
+  while (fs.existsSync(p) || reserved.has(p)) p = path.join(dir, `${base} (${i++})${ext}`);
+  return p;
+}
+const reserved = new Set();   // أسماء محجوزة لتنزيلات لسا شغالة (عشان ما يتصادم ملفين بنفس الاسم)
+function setupDownloads(ses) {
+  ses.on("will-download", (e, item) => {
+    const dir = downloadDir();
+    try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+    const target = uniquePath(dir, item.getFilename());
+    reserved.add(target);
+    item.setSavePath(target);   // بدون نافذة حفظ
+    item.once("done", (ev, state) => {
+      reserved.delete(target);
+      const name = path.basename(target);
+      if (state !== "completed") {
+        if (state === "interrupted" && Notification.isSupported()) new Notification({ title: "فشل التنزيل", body: name }).show();
+        return;
+      }
+      if (Notification.isSupported()) {
+        const n = new Notification({ title: "تم تنزيل الملف: " + name, body: "اضغط لفتح الملف", actions: [{ type: "button", text: "إظهار في المجلد" }] });
+        n.on("click", () => shell.openPath(target));
+        n.on("action", () => shell.showItemInFolder(target));
+        n.show();
+      } else if (win && !win.isDestroyed()) {
+        dialog.showMessageBox(win, { type: "info", title: "تم التنزيل", message: "تم تنزيل الملف: " + name, buttons: ["فتح الملف", "إظهار في المجلد", "إغلاق"], cancelId: 2 })
+          .then(({ response }) => { if (response === 0) shell.openPath(target); else if (response === 1) shell.showItemInFolder(target); });
+      }
+    });
+  });
+}
+
 function openSettings(parent) {
-  const w = new BrowserWindow({ parent, modal: !!parent, width: 520, height: 300, resizable: false, title: "إعدادات البرنامج", autoHideMenuBar: true,
+  const w = new BrowserWindow({ parent, modal: !!parent, width: 520, height: 420, resizable: false, title: "إعدادات البرنامج", autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, preload: undefined } });
-  w.loadFile(path.join(__dirname, "settings.html"), { query: { url: cfg.url } });
-  w.webContents.on("will-navigate", (e, u) => {
+  w.loadFile(path.join(__dirname, "settings.html"), { query: { url: cfg.url, dl: downloadDir() } });
+  w.webContents.on("will-navigate", async (e, u) => {
     // settings.html بيبعت العنوان الجديد كـ hash بدل ما نفتح صلاحيات Node للصفحة
     e.preventDefault();
+    let sp = null; try { sp = new URL(u).searchParams; } catch {}
+    if (sp && sp.has("pickdir")) {
+      const r = await dialog.showOpenDialog(w, { title: "اختر مجلد التنزيلات", defaultPath: downloadDir(), properties: ["openDirectory", "createDirectory"] });
+      if (!r.canceled && r.filePaths[0]) { cfg.downloadDir = r.filePaths[0]; saveCfg(cfg); }
+      w.webContents.executeJavaScript(`setDl(${JSON.stringify(downloadDir())})`).catch(() => {});
+      return;
+    }
+    if (sp && sp.has("resetdir")) { delete cfg.downloadDir; saveCfg(cfg); w.webContents.executeJavaScript(`setDl(${JSON.stringify(downloadDir())})`).catch(() => {}); return; }
+    if (sp && sp.has("opendir")) { shell.openPath(downloadDir()); return; }
     try { const q = new URL(u).searchParams.get("save"); if (q) { const nu = new URL(q); if (!/^https?:$/.test(nu.protocol)) throw 0; cfg.url = nu.origin; saveCfg(cfg); w.close(); if (win) win.loadURL(cfg.url + "/admin/hq"); } }
     catch { dialog.showErrorBox("عنوان غير صحيح", "اكتب عنوان كامل يبدأ بـ https://"); }
   });
@@ -58,6 +105,7 @@ function createWindow() {
     const okOrigin = String(details.requestingUrl || wc.getURL()).startsWith(origin());
     cb(okOrigin && ["media", "microphone", "pointerLock", "fullscreen", "clipboard-sanitized-write"].includes(perm));
   });
+  setupDownloads(ses);   // نفس الجلسة لكل النوافذ والـ iframes والنوافذ المفتوحة بـ window.open
   ses.setPermissionCheckHandler((wc, perm, reqOrigin) => String(reqOrigin || "").startsWith(origin()) && ["media", "microphone", "pointerLock", "fullscreen"].includes(perm));
 
   win = new BrowserWindow({
@@ -92,7 +140,8 @@ function createWindow() {
       { type: "separator" },
       { label: "إعادة تحميل", accelerator: "F5", click: () => win.webContents.reload() },
       { label: "ملء الشاشة", accelerator: "F11", click: () => win.setFullScreen(!win.isFullScreen()) },
-      { label: "عنوان الموقع…", click: () => openSettings(win) },
+      { label: "الإعدادات (عنوان الموقع ومجلد التنزيلات)…", click: () => openSettings(win) },
+      { label: "فتح مجلد التنزيلات", click: () => shell.openPath(downloadDir()) },
       { label: "وضع الرسم الآمن (لو الشاشة بتصير بيضا)", type: "checkbox", checked: !!cfg.gpuSafe, click: (it) => { cfg.gpuSafe = it.checked; saveCfg(cfg); app.relaunch(); app.exit(0); } },
       { label: "مسح البيانات المحفوظة (تسجيل خروج)", click: async () => { await ses.clearStorageData(); win.loadURL(cfg.url + "/admin/login"); } },
       { type: "separator" },
