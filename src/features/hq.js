@@ -12,7 +12,8 @@
 import { Router } from "express";
 import express from "express";
 import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
-import { checkPurchase, purchaseSummary, recordPurchase, resetPlan, resetStock } from "./hq-warehouse.js";
+import { checkPurchase, purchaseSummary, recordPurchase, resetPlan, resetStock, undoPurchase, purchasesToday, purchasedToday, purchaseNames } from "./hq-warehouse.js";
+import { router as engageRouter } from "./hq-engage.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
 
 export const slug = "hq";
@@ -212,6 +213,17 @@ const RULES =
   "   ACTION: {\"action\":\"<اسم العملية>\",\"params\":{...}}\n" +
   "   واشرح قبلها شو رح يصير. لو ناقصك معلومة (مثل رقم الطلب) اسأل عنها بدل التخمين.\n" +
   "5) لو العملية مش من صلاحياتك، دلّ المدير على الزميل المختص أو على شاشة النظام عندك (الكمبيوتر).\n";
+// 🛒 قواعد تسجيل المشتريات (ليلى وخالد): المدير بيحكي باللهجة وبينسجّل مباشرة
+export const PURCHASE_RULES =
+  "تسجيل المشتريات (stock_purchase): لما المدير يحكي إنه اشترى بضاعة، سجّليها/سجّلها بالحقول {item, qty, unit_cost, supplier, unit}.\n" +
+  "- «نصية / تنكة / كرتونة / كيلو / علبة» وحدات (unit) مش أصناف.\n" +
+  "- «غنم / بقر / شخل / عكاوي / نابلسي / حلوم» أنواع جبنة ⇒ item = «جبنة غنم» «جبنة عكاوي»... (وإذا قال اسم صنف كامل خذه زي ما هو).\n" +
+  "- «من هيثم» ⇒ supplier = «هيثم». «سعر النصية 9.5» أو «ب9.5» ⇒ unit_cost = 9.5 (سعر الوحدة مش المجموع؛ إذا حكى المجموع بس اقسمه على العدد).\n" +
+  "- مثال: «اشتريت 65 نصية من هيثم سعر النصية 9.5 غنم» ⇒ ACTION: {\"action\":\"stock_purchase\",\"params\":{\"item\":\"جبنة غنم\",\"qty\":65,\"unit_cost\":9.5,\"supplier\":\"هيثم\",\"unit\":\"نصية\"}}\n" +
+  "- إذا ناقص إشي (العدد أو السعر أو المورد أو الصنف) اسأل سؤال واحد قصير بس، وما تخمّن.\n";
+// الموظفين اللي إلهم أداة تسجيل الشراء بالصوت المباشر، واللي بيتنفّذ شراؤهم فوراً بدون بطاقة
+export const PURCHASE_VOICE = new Set(["layla", "khaled"]);
+export const PURCHASE_DIRECT = new Set(["layla"]);
 const SECRETARY_RULES = (cat) =>
   "صلاحية خاصة (admin_api): بتقدري تعدّلي أي إشي بالموقع عبر API الإدارة.\n" +
   "- ردّك جملة أو جملتين بس.\n" +
@@ -365,7 +377,8 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
   const facts = (research ? (research.ok ? `نتائج البحث الحقيقي بالنت الآن:\n${research.text.slice(0, 6000)}\nالمصادر: ${research.sources.map(x => x.url).join(" ")}\n\n` : `⚠️ البحث بالنت فشل: ${research.error}\n\n`) : "") + employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
   const acts = (emp.actions || []).map(a => `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
-  const secRules = emp.secretary && (emp.actions || []).includes("admin_api") ? SECRETARY_RULES(writableCatalogText()) : "";
+  const secRules = (emp.secretary && (emp.actions || []).includes("admin_api") ? SECRETARY_RULES(writableCatalogText()) : "") +
+    ((emp.actions || []).includes("stock_purchase") ? PURCHASE_RULES : "");
   const hist = (Array.isArray(history) ? history : []).slice(-6)
     .map(h => `${h.role === "me" ? "المدير" : emp.name}: ${String(h.text || "").slice(0, 400)}`).join("\n");
   const prompt =
@@ -376,9 +389,9 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
     (hist ? `المحادثة السابقة:\n${hist}\n\n` : "") +
     `كلام المدير: «${question}»\nردّ ${emp.name}:`;
   let answer = await askAI(prompt);
-  let action = null, actionError = null;
+  let action = null, actionError = null, executed = null;
   // قراءة داخلية للسكرتيرة: READ: GET /admin/... ⇒ منجيب البيانات ومنعيد السؤال مرة وحدة
-  const rd = answer && secRules ? answer.trim().split("\n")[0].match(/^READ:\s*GET\s+(\S+)\s*$/) : null;
+  const rd = answer && emp.secretary ? answer.trim().split("\n")[0].match(/^READ:\s*GET\s+(\S+)\s*$/) : null;
   if (rd) {
     const got = await internalGet(rd[1]);
     answer = await askAI(prompt + `\n(قرأتِ ${rd[1]} من النظام: ${got.ok ? got.text : "فشل: " + (got.error || got.status)})\nردّ ${emp.name} النهائي بدون READ:`);
@@ -389,12 +402,17 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
       answer = answer.replace(m[0], "").trim();
       let parsed = null; try { parsed = JSON.parse(m[1]); } catch {}
       const v = validateAction(emp, parsed);
-      if (v.ok) action = v.action; else actionError = v.error;
+      if (v.ok && v.action.name === "stock_purchase" && PURCHASE_DIRECT.has(emp.id)) {
+        // المدير طلب التسجيل المباشر: بينسجّل فوراً وفي زر «تراجع»
+        let r; try { r = recordPurchase(v.action.body, { source: mode === "voice" ? "voice" : "ask", employee: emp.id }); } catch (e) { r = { ok: false, error: e && e.message }; }
+        if (r.ok) executed = { name: "stock_purchase", summary: v.action.summary, order_id: r.order_id, bill_id: r.bill_id, total: r.total, stock: r.stock };
+        else actionError = r.error || "تعذّر تسجيل الشراء";
+      } else if (v.ok) action = v.action; else actionError = v.error;
     }
   }
   return {
     ok: true, employee: { id: emp.id, name: emp.name, role: emp.role },
-    answer: answer || null, ai_available: !!answer, action, action_error: actionError,
+    answer: answer || null, ai_available: !!answer, action, action_error: actionError, executed,
     facts, status_items: st.items.map(i => ({ problem: "⚠️ ", complaint: "😟 ", request: "🙏 ", suggestion: "💡 ", idea: "✨ ", good: "✅ " }[i.type] || "") + i.text),
     note: answer ? null : `الذكاء الاصطناعي غير مربوط حالياً — هذا وضع شغلي من النظام:`
   };
@@ -441,6 +459,7 @@ export function deptOverview(deptId) {
 
 export const router = Router();
 router.use(express.json({ limit: "200kb" }));
+router.use("/engage", engageRouter);   // 🎯 مهام يومية، نقاط، أوسمة، فعاليات حيّة
 // ═══ ⚡ صوت لحظي (Realtime): الموظف بيسمع وبيرد بنفس اللحظة زي الإنسان، وبتقدر تقاطعه ═══
 //   السيرفر بيجهّز جلسة قصيرة العمر (مفتاح مؤقت) فيها شخصية الموظف وبياناته الحقيقية،
 //   والمتصفح بيتصل مباشرة بالصوت (WebRTC). المفتاح الأصلي ما بيطلع من السيرفر أبداً.
@@ -453,7 +472,36 @@ export function realtimeInstructions(emp) {
     `زملاؤك: ${colleagues}.\n${RULES}` +
     `هاد حكي صوتي مباشر وجهاً لوجه مع المدير العام: احكي بلهجة أردنية طبيعية ودافية. ردّك جملة أو جملتين قصار بالكثير — المدير ما بحب الحكي الطويل نهائياً. ردّ فوراً وبلا مقدمات، وإذا قاطعك اسكت واسمعه. الأرقام بالكلام الطبيعي. ما تقرأ قوائم.\n` +
     `ممنوع تخترع أي رقم: الأرقام بس من البيانات تحت، وإذا مش موجودة قول ما عندي هالرقم هلأ.\n\n` +
+    (PURCHASE_VOICE.has(emp.id) ? PURCHASE_RULES.replace(/ACTION: \{[^\n]*\}/, "نادِ الأداة record_purchase") +
+      "- بالمحادثة الصوتية: أول ما تكتمل المعلومات نادِ الأداة record_purchase فوراً بدون ما تطلب تأكيد، وبعد نتيجتها أكّد بجملة قصيرة وحدة (شو انسجّل والمجموع). إذا رجعت خطأ قوله باختصار واسأل عن الناقص.\n" : "") +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts.slice(0, 12000)}`;
+}
+// 🛠️ أدوات الصوت المباشر: تسجيل شراء (لليلى وخالد بس)
+export function realtimeTools(emp) {
+  if (!emp || !PURCHASE_VOICE.has(emp.id) || !(emp.actions || []).includes("stock_purchase")) return [];
+  return [{ type: "function", name: "record_purchase",
+    description: "تسجيل شراء بضاعة من مورد مباشرة بالنظام (مخزون + أمر شراء مستلم + فاتورة مورد). نادِها لما المدير يحكي إنه اشترى بضاعة وتكون كل الحقول معروفة.",
+    parameters: { type: "object", additionalProperties: false, required: ["item", "qty", "unit_cost", "supplier"], properties: {
+      item: { type: "string", description: "اسم الصنف، مثلاً «جبنة غنم» (غنم/بقر/شخل/عكاوي/نابلسي/حلوم أنواع جبنة)" },
+      qty: { type: "number", description: "العدد/الكمية (أكبر من صفر)" },
+      unit_cost: { type: "number", description: "سعر الوحدة بالدينار (مش المجموع)" },
+      supplier: { type: "string", description: "اسم المورد، مثلاً «هيثم» من «من هيثم»" },
+      unit: { type: "string", description: "الوحدة إذا انذكرت: نصية / تنكة / كرتونة / كيلو / علبة" } } } }];
+}
+/** 🎤 تنفيذ شراء من أداة الصوت المباشر: نفس تحقّق validateAction(stock_purchase) ثم تسجيل فوري */
+export function voicePurchase(empId, args) {
+  const emp = EMPLOYEES.find(e => e.id === String(empId || ""));
+  if (!emp) return { ok: false, status: 404, error: "موظف غير معروف" };
+  if (!PURCHASE_VOICE.has(emp.id)) return { ok: false, status: 403, error: `${emp.name} ما إله صلاحية تسجيل المشتريات` };
+  let a = args; if (typeof a === "string") { try { a = JSON.parse(a); } catch { a = null; } }
+  if (!a || typeof a !== "object" || Array.isArray(a)) return { ok: false, status: 400, error: "بيانات الشراء مش مفهومة" };
+  const params = {}; for (const k of ["item", "qty", "unit_cost", "supplier", "unit"]) if (a[k] != null) params[k] = a[k];
+  const v = validateAction(emp, { action: "stock_purchase", params });
+  if (!v.ok) return { ok: false, status: 400, error: v.error };
+  let r; try { r = recordPurchase(v.action.body, { source: "voice", employee: emp.id }); } catch (e) { r = { ok: false, error: (e && e.message) || "تعذّر التسجيل" }; }
+  if (!r.ok) return { ok: false, status: 400, error: r.error };
+  return { ok: true, summary: v.action.summary, order_id: r.order_id, bill_id: r.bill_id, move_id: r.move_id,
+    item: r.item, supplier: r.supplier, qty: r.qty, unit_cost: r.unit_cost, total: r.total, stock: r.stock };
 }
 router.post("/realtime/session", async (req, res) => {
   const emp = EMPLOYEES.find(e => e.id === String(req.body?.employee || ""));
@@ -461,16 +509,17 @@ router.post("/realtime/session", async (req, res) => {
   if (emp.web || emp.id === "fares") return res.json({ ok: false, error: "هالموظف بيحتاج أدوات (بحث بالنت/تصدير) — بيرد بالطريقة العادية" });
   const { aiConfig } = await import("../bot/aiCore.js");
   const c = await aiConfig(); if (!c.key) return res.json({ ok: false, error: "مفتاح الذكاء مش مضبوط" });
-  const voice = voiceOf(emp, RT_VOICES), instructions = realtimeInstructions(emp);
+  const voice = voiceOf(emp, RT_VOICES), instructions = realtimeInstructions(emp), tools = realtimeTools(emp);
+  const toolCfg = tools.length ? { tools, tool_choice: "auto" } : {};
   const H = { "Content-Type": "application/json", Authorization: `Bearer ${c.key}` }, errs = [];
   // الإصدار الحالي (GA)
   for (const model of ["gpt-realtime", "gpt-realtime-mini"]) {
     try {
       const r = await fetch(`${c.base}/realtime/client_secrets`, { method: "POST", headers: H, signal: AbortSignal.timeout(15000), body: JSON.stringify({ session: {
         type: "realtime", model, instructions,
-        audio: { input: { transcription: { model: "gpt-4o-mini-transcribe", language: "ar" }, turn_detection: { type: "server_vad", silence_duration_ms: 420, prefix_padding_ms: 250 } }, output: { voice } } } }) });
+        audio: { input: { transcription: { model: "gpt-4o-mini-transcribe", language: "ar" }, turn_detection: { type: "server_vad", silence_duration_ms: 420, prefix_padding_ms: 250 } }, output: { voice } }, ...toolCfg } }) });
       const d = await r.json().catch(() => ({}));
-      if (r.ok && (d.value || d.client_secret?.value)) return res.json({ ok: true, ga: true, model, voice, key: d.value || d.client_secret.value, url: `${c.base}/realtime/calls` });
+      if (r.ok && (d.value || d.client_secret?.value)) return res.json({ ok: true, ga: true, model, voice, tools: tools.map(t => t.name), key: d.value || d.client_secret.value, url: `${c.base}/realtime/calls` });
       errs.push(`${model}: ${d?.error?.message || r.status}`);
     } catch (e) { errs.push(`${model}: ${e && e.message}`); }
   }
@@ -478,9 +527,9 @@ router.post("/realtime/session", async (req, res) => {
   for (const model of ["gpt-4o-realtime-preview", "gpt-4o-mini-realtime-preview"]) {
     try {
       const r = await fetch(`${c.base}/realtime/sessions`, { method: "POST", headers: H, signal: AbortSignal.timeout(15000), body: JSON.stringify({
-        model, voice, instructions, input_audio_transcription: { model: "whisper-1", language: "ar" }, turn_detection: { type: "server_vad", silence_duration_ms: 420, prefix_padding_ms: 250 } }) });
+        model, voice, instructions, input_audio_transcription: { model: "whisper-1", language: "ar" }, turn_detection: { type: "server_vad", silence_duration_ms: 420, prefix_padding_ms: 250 }, ...toolCfg }) });
       const d = await r.json().catch(() => ({}));
-      if (r.ok && d.client_secret?.value) return res.json({ ok: true, ga: false, model, voice, key: d.client_secret.value, url: `${c.base}/realtime?model=${encodeURIComponent(model)}` });
+      if (r.ok && d.client_secret?.value) return res.json({ ok: true, ga: false, model, voice, tools: tools.map(t => t.name), key: d.client_secret.value, url: `${c.base}/realtime?model=${encodeURIComponent(model)}` });
       errs.push(`${model}: ${d?.error?.message || r.status}`);
     } catch (e) { errs.push(`${model}: ${e && e.message}`); }
   }
@@ -507,7 +556,20 @@ function pushStatusMessages() {
       chatAdd(e.id, e.id, ({ problem: "⚠️ ", request: "🙏 ", complaint: "😟 " }[it.type] || "") + it.text, `${e.id}|${day}|${it.text}`.slice(0, 300));
     } }
 }
+// ⏰ تذكير ليلى الساعة 9 بالليل (توقيت الأردن): إذا ما انسجّلت مشتريات اليوم والمدير بالمقر — مرة وحدة باليوم
+let hqSeenAt = 0;
+export const markHqSeen = (t = Date.now()) => { hqSeenAt = t; };
+export function purchaseReminder(now = Date.now()) {
+  const local = new Date(now + 108e5), day = local.toISOString().slice(0, 10);
+  if (local.getUTCHours() < 21) return { sent: false, why: "before-21" };
+  if (now - hqSeenAt > 15 * 60000) return { sent: false, why: "owner-away" };
+  if (safe(() => purchasedToday(now), true)) return { sent: false, why: "has-purchases" };
+  const r = chatAdd("layla", "layla", "سجّلت مشتريات اليوم؟ 🛒 احكيلي إياها أو افتح خانة المشتريات.", `purchase-reminder|${day}`);
+  return { sent: !!(r && r.changes), why: r && r.changes ? "sent" : "already" };
+}
+{ const t = setInterval(() => { try { purchaseReminder(); } catch {} }, 5 * 60000); t.unref && t.unref(); }
 export function phoneThreads() {
+  markHqSeen(); try { purchaseReminder(); } catch {}
   pushStatusMessages();
   const last = new Map(all(`SELECT thread, text, at, sender FROM hq_chat WHERE id IN (SELECT MAX(id) FROM hq_chat GROUP BY thread)`).map(r => [r.thread, r]));
   const unread = new Map(all(`SELECT thread, COUNT(*) c FROM hq_chat WHERE seen=0 GROUP BY thread`).map(r => [r.thread, r.c]));
@@ -594,6 +656,17 @@ router.post("/warehouse/reset", (req, res) => {
   try { const r = resetStock(req.body?.item); res.status(r.ok ? 200 : 400).json(r); }
   catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر التصفير" }); }
 });
+// 🛒 خانة المشتريات + الشراء بالصوت المباشر + التراجع
+router.post("/voice-purchase", (req, res) => { const r = voicePurchase(req.body?.employee, req.body?.args); const { status, ...out } = r; res.status(r.ok ? 200 : status || 400).json(out); });
+router.post("/purchases", (req, res) => {
+  // من خانة المشتريات: المدير نفسه بيدخل ⇒ نفس التحقّق (بصلاحية ليلى) وتسجيل فوري
+  const r = voicePurchase("layla", req.body || {}); const { status, ...out } = r;
+  if (r.ok) safe(() => db.prepare("UPDATE hq_purchase_log SET source='box' WHERE order_id=?").run(r.order_id), null);
+  res.status(r.ok ? 200 : status || 400).json(out);
+});
+router.post("/purchases/:id/undo", (req, res) => { try { const r = undoPurchase(req.params.id); res.status(r.ok ? 200 : 400).json(r); } catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر التراجع" }); } });
+router.get("/purchases/today", (req, res) => res.json(purchasesToday()));
+router.get("/purchases/names", (req, res) => res.json(purchaseNames()));
 // تحقّق من عملية مكتوبة يدوياً (من بطاقة العمليات) قبل تأكيد المدير
 router.post("/validate", (req, res) => {
   const emp = EMPLOYEES.find(e => e.id === String(req.body?.employee || ""));

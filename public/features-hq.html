@@ -16,6 +16,29 @@
   #roomLabel { top:16px; left:50%; transform:translateX(-50%); font-size:13px; letter-spacing:.5px; color:var(--mute); background:rgba(10,12,16,.6); padding:5px 12px; border-radius:20px; border:1px solid var(--line); }
   #topbar { position:fixed; top:12px; right:12px; z-index:6; display:flex; gap:8px; }
   #topbar a, #topbar button { pointer-events:auto; background:rgba(14,17,24,.8); color:var(--text); border:1px solid var(--line); padding:7px 12px; border-radius:9px; font-size:13px; text-decoration:none; cursor:pointer; font-family:inherit; }
+  #engHud { position:fixed; top:12px; left:12px; z-index:6; width:310px; max-width:calc(100vw - 24px); background:rgba(14,17,24,.86); border:1px solid var(--line); border-radius:12px; padding:9px 11px; font-size:12.5px; direction:rtl; backdrop-filter:blur(6px); }
+  #engHud .eh-top { display:flex; align-items:center; gap:6px; }
+  #engHud .eh-top b { color:var(--gold); font-weight:600; font-size:13px; white-space:nowrap; }
+  #engHud .eh-top button, #engHud .eh-top span { white-space:nowrap; }
+  #engHud button { background:transparent; border:1px solid var(--line); color:var(--text); border-radius:7px; padding:2px 7px; font-size:12px; cursor:pointer; font-family:inherit; }
+  #engHud button.on { border-color:var(--gold); color:var(--gold); }
+  #engHud .eh-bar { height:5px; background:#1c2230; border-radius:3px; margin:7px 0 2px; overflow:hidden; }
+  #engHud .eh-bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#b8923f,#d8b46a); transition:width .6s ease; }
+  #engHud small { color:var(--mute); font-size:11px; }
+  #engHud ul { list-style:none; margin:6px 0 0; padding:0; display:flex; flex-direction:column; gap:4px; }
+  #engHud li { display:flex; gap:6px; align-items:center; color:var(--text); line-height:1.35; }
+  #engHud li.done { color:var(--mute); text-decoration:line-through; }
+  #engHud li .ck { width:15px; height:15px; border-radius:4px; border:1px solid var(--line); display:inline-flex; align-items:center; justify-content:center; font-size:10px; flex:none; }
+  #engHud li.done .ck { background:var(--ok); border-color:var(--ok); color:#fff; }
+  #engHud li .pg { margin-inline-start:auto; color:var(--mute); font-size:11px; font-variant-numeric:tabular-nums; }
+  #engHud li button { font-size:10.5px; padding:0 5px; }
+  #engHud.fold ul, #engHud.fold small { display:none; }
+  #engCards { position:fixed; top:52px; left:50%; transform:translateX(-50%); z-index:8; display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:none; width:min(420px, calc(100vw - 24px)); }
+  .ecard { pointer-events:auto; background:linear-gradient(135deg,rgba(30,26,14,.96),rgba(14,17,24,.96)); border:1px solid rgba(216,180,106,.55); border-radius:12px; padding:10px 16px; font-size:14px; text-align:center; box-shadow:0 8px 30px rgba(0,0,0,.4); animation:epop .45s cubic-bezier(.2,1.4,.4,1); direction:rtl; }
+  .ecard.out { opacity:0; transform:translateY(-10px); transition:all .4s ease; }
+  .ecard .row { display:flex; gap:8px; justify-content:center; margin-top:8px; }
+  @keyframes epop { from { opacity:0; transform:scale(.7) translateY(-12px); } to { opacity:1; transform:none; } }
+  #confetti { position:fixed; inset:0; width:100vw; height:100vh; z-index:8; pointer-events:none; display:none; }
   #toasts { position:fixed; left:14px; bottom:14px; z-index:7; display:flex; flex-direction:column; gap:8px; width:330px; max-width:calc(100vw - 28px); }
   .toast { background:var(--panel); border:1px solid var(--line); border-right:3px solid var(--gold); padding:10px 12px; border-radius:10px; font-size:13px; animation:in .3s ease; }
   @keyframes in { from { opacity:0; transform:translateY(8px);} to { opacity:1; transform:none; } }
@@ -124,6 +147,18 @@
   #phone .bub small { display:block; color:#00a884; font-size:11px; margin-bottom:2px; }
   #phone .ph-in { display:flex; gap:6px; padding:8px; background:#202c33; }
   #phone .ph-in input { flex:1; background:#2a3942; border:0; border-radius:18px; color:#e9edef; padding:9px 12px; font-family:inherit; }
+  #phone .pur { padding:10px; display:flex; flex-direction:column; gap:7px; font-size:13px; }
+  #phone .pur .f { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  #phone .pur input { background:#2a3942; border:1px solid #2a3942; border-radius:9px; color:#e9edef; padding:8px 10px; font-family:inherit; font-size:13px; min-width:0; }
+  #phone .pur input:focus { outline:none; border-color:#00a884; }
+  #phone .pur .go { background:#00a884; color:#111; border:0; border-radius:10px; padding:11px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; }
+  #phone .pur .mic { background:#202c33; color:#e9edef; border:1px solid #00a884; border-radius:10px; padding:8px; cursor:pointer; font-family:inherit; }
+  #phone .pur .row { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:7px 4px; border-bottom:1px solid #1f2c33; }
+  #phone .pur .row.undone { opacity:.45; text-decoration:line-through; }
+  #phone .pur .row small { color:#8696a0; display:block; }
+  #phone .pur .undo, .toast .undo { background:none; border:1px solid #8696a0; color:inherit; border-radius:7px; padding:2px 8px; cursor:pointer; font-family:inherit; font-size:12px; flex:none; }
+  #phone .pur .tot { background:#202c33; border-radius:10px; padding:8px 10px; }
+  #phone .pur .err { color:#f15c6d; min-height:16px; }
   #phone .ph-in button { background:#00a884; border:0; border-radius:50%; width:38px; height:38px; cursor:pointer; font-size:16px; }
   #callBar { position:fixed; top:60px; left:50%; transform:translateX(-50%); z-index:31; background:#0f5132; color:#fff; padding:8px 16px; border-radius:20px; display:none; font-size:14px; }
 </style>
@@ -139,9 +174,19 @@
   <button id="mapBtn" title="انتقال سريع">🗺️ انتقال سريع</button>
   <button id="phoneBtn" title="التلفون (P)">📱 التلفون <span id="phoneBadge"></span></button>
   <button id="secBtn" title="استدعاء السكرتيرة (B)">🔔 السكرتيرة</button>
+  <button id="purBtn" title="خانة المشتريات">🛒 المشتريات</button>
   <a href="/admin">النظام التقليدي ↗</a>
 </div>
 <div id="toasts"></div>
+<!-- ═══ 🎯 طبقة الحماس: لوحة المستوى والمهام + بطاقات الفعاليات + الكونفيتي ═══ -->
+<div id="engHud" class="collapsed-no">
+  <div class="eh-top"><b id="ehLvl">⭐ —</b><span id="ehStreak" title="أيام ورا بعض"></span><span style="flex:1"></span>
+    <button id="ehFocus" title="جلسة شغل">⏱️ <span id="ehTimer">جلسة شغل</span></button><button id="ehTrophy" title="الأوسمة">🏆</button><button id="ehFold" title="طي">▾</button></div>
+  <div class="eh-bar"><i id="ehBar"></i></div><small id="ehXp"></small>
+  <ul id="ehMissions"></ul>
+</div>
+<div id="engCards"></div>
+<canvas id="confetti"></canvas>
 <div id="subs" class="hud"></div>
 <button id="roomMic" title="V">🎙️ احكي مع الغرفة (V)</button>
 <div id="callBar"></div>
@@ -150,7 +195,7 @@
   <span style="width:120px;height:8px;background:#222;border-radius:4px;overflow:hidden;display:inline-block"><span id="bilPow" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#3fb27f,#e0a63b,#e2574c)"></span></span>
   <button class="btn sm" id="bilNew">لعبة جديدة</button><button class="btn ghost sm" id="bilEnd">إنهاء</button></div>
 <div id="phone"><div class="ph-top"><button id="phBack" style="display:none">→</button><b id="phTitle">📱 تلفون المدير</b><button id="phClose">✕</button></div>
-  <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button></div>
+  <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button><button data-t="pur">🛒 مشتريات</button></div>
   <div class="ph-body" id="phBody"></div>
   <div class="ph-in" id="phIn" style="display:none"><input id="phText" placeholder="اكتب رسالة…"><button id="phSend">➤</button></div></div>
 
@@ -368,7 +413,7 @@ async function runAction(i) {
   const body = { ...a.body }; if (a.actorField) body[a.actorField] = "المدير (من المقر)";
   try {
     const j = await getJSON(a.path, { method: a.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (j.ok || (j.__status >= 200 && j.__status < 300 && !j.error)) { h.actionState = "done"; h.actionResult = j.id ? `رقم السجل: ${j.id}` : ""; cache.sales = cache.warehouse = cache.shipping = cache.executive = null; toast("✅ " + a.summary); }
+    if (j.ok || (j.__status >= 200 && j.__status < 300 && !j.error)) { h.actionState = "done"; h.actionResult = j.id ? `رقم السجل: ${j.id}` : ""; cache.sales = cache.warehouse = cache.shipping = cache.executive = null; toast("✅ " + a.summary); window.__engage && window.__engage.action(a.path + ":" + JSON.stringify(a.body || {})); }
     else { h.actionState = "failed"; h.actionResult = j.error || "خطأ غير معروف"; }
   } catch (e) { h.actionState = "failed"; h.actionResult = "تعذّر الاتصال بالنظام"; }
   renderChat();
@@ -397,7 +442,8 @@ async function ask(q) {
   try {
     const j = await getJSON(`${API}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: panel.emp.id, question: q, history: H.slice(0, -2).map(h => ({ role: h.role, text: h.text })) }) });
     H.pop();
-    if (j.answer) { H.push({ role: "them", text: j.answer + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null, export: j.export || null }); if (!calling) speak(j.answer); }
+    if (j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
+    if (j.answer) { H.push({ role: "them", text: j.answer + (j.executed ? `\n✅ انسجلت: ${j.executed.summary}` : "") + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null, export: j.export || null }); if (!calling) speak(j.answer); }
     else H.push({ role: "them", text: (j.note || j.error || "ما قدرت أجاوب هلأ.") + (j.status_items && j.status_items.length ? "\n\n" + j.status_items.join("\n") : ""), facts: j.facts });
   } catch { H.pop(); H.push({ role: "them", text: "صار خطأ بالاتصال بالنظام." }); }
   panel.busy = false; renderChat();
@@ -758,6 +804,8 @@ async function startRealtime(emp, tok, lines, say) {
         if (/^(خلص|مع السلامة|باي|يعطيك العافية)(?:\s|$|[!.،؟])/.test(txt)) setTimeout(() => { if (voice.rt === rt) stopVoice(); }, 3500); } }
     else if (t === "input_audio_buffer.speech_started") { $("roomMic").classList.add("listening"); $("roomMic").textContent = `🎤 ${emp.name} بيسمعك…`; }
     else if (t === "input_audio_buffer.speech_stopped") { $("roomMic").classList.remove("listening"); $("roomMic").textContent = `⚡ ${emp.name} — محادثة مباشرة (E للإنهاء)`; }
+    else if (t === "response.function_call_arguments.done") rtToolCall(emp, rt, ev.call_id, ev.name, ev.arguments);
+    else if (t === "response.output_item.done" && ev.item && ev.item.type === "function_call") rtToolCall(emp, rt, ev.item.call_id, ev.item.name, ev.item.arguments);
     else if (t === "error") console.warn("realtime error", ev.error);
   };
   dc.onopen = () => {
@@ -781,6 +829,32 @@ async function startRealtime(emp, tok, lines, say) {
   // لو بعدت عنه (مش مكالمة تلفون) بتنتهي المحادثة
   rt.away = setInterval(() => { if (!voice.remote && world && world.distTo(emp.id) > 7 && voice.rt === rt) { toast(`ابتعدت عن ${emp.name} — انتهت المحادثة`); stopVoice(); } }, 1000);
   return true;
+}
+// 🛒 أداة الصوت المباشر: الموظف نادى record_purchase ⇒ بننفّذ فوراً بالسيرفر ونرجّع النتيجة للنموذج ليأكّد بجملة
+async function rtToolCall(emp, rt, callId, name, args) {
+  if (!callId || name !== "record_purchase") return;
+  rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
+  let j; try { j = await getJSON(`${API}/voice-purchase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, args }) }); }
+  catch { j = { ok: false, error: "تعذّر الاتصال بالنظام" }; }
+  if (j.ok) { purchaseToast(j.summary, j.order_id); if (phone.tab === "pur" && $("phone").classList.contains("open")) phoneTab("pur"); }
+  else toast("⚠️ ما انسجّل الشراء: " + (j.error || "خطأ"));
+  if (voice.rt !== rt || !rt.dc || rt.dc.readyState !== "open") return;
+  const output = JSON.stringify(j.ok ? { ok: true, summary: j.summary, total: j.total, stock_now: j.stock, order_id: j.order_id } : { ok: false, error: j.error });
+  rt.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } }));
+  rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: j.ok ? "أكّد للمدير بجملة قصيرة وحدة شو انسجّل والمجموع." : "قول للمدير باختصار ليش ما انسجّل واسأله سؤال واحد عن الناقص." } }));
+}
+function purchaseToast(summary, orderId) {
+  const d = document.createElement("div"); d.className = "toast"; d.textContent = "✅ انسجلت: " + summary + " ";
+  const b = document.createElement("button"); b.className = "undo"; b.textContent = "↩️ تراجع";
+  b.onclick = async () => { b.disabled = true; const r = await undoPurchaseUI(orderId); b.textContent = r ? "✅ تراجعت" : "❌ فشل"; };
+  d.appendChild(b); $("toasts").prepend(d); setTimeout(() => d.remove(), 20000);
+  while ($("toasts").children.length > 4) $("toasts").lastChild.remove();
+}
+async function undoPurchaseUI(orderId) {
+  let j; try { j = await getJSON(`${API}/purchases/${Number(orderId)}/undo`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch { j = { ok: false, error: "تعذّر الاتصال" }; }
+  toast(j.ok ? "↩️ " + (j.summary || "تم التراجع") : "❌ " + (j.error || "ما زبط التراجع"));
+  cache.warehouse = null; if (phone.tab === "pur" && $("phone").classList.contains("open")) phoneTab("pur");
+  return !!j.ok;
 }
 function closeRealtime() {
   const rt = voice.rt; if (!rt) return; voice.rt = null; window.__rtMouth = null;
@@ -818,6 +892,7 @@ async function startVoice(emp, opts = {}) {
     else if (j && j.status_items && j.status_items.length) reply = "الذكاء مش مربوط، بس هاد وضع شغلي من النظام: " + j.status_items.slice(0, 3).join(". ");
     else reply = (j && (j.note || j.error)) || "ما قدرت أجاوب هلأ.";
     H.push({ role: "them", text: reply, action: j && j.action || null, export: j && j.export || null });
+    if (j && j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
     say(emp.name, reply); if (world) world.speaking(emp.id); await speakEmp(emp, reply); if (world) world.speaking(null);
     if (j && j.action) { toast(`${emp.name} جهّز عملية بتحتاج تأكيدك — فتحتلك المحادثة`); stopVoice(); openChat(emp); return; }
     if (j && j.export && j.export.count) { toast(`${emp.name} جهّز القائمة — فتحتلك المحادثة`); stopVoice(); openChat(emp); return; }
@@ -850,6 +925,7 @@ async function phoneTab(t) {
     $("phBody").querySelectorAll("[data-call]").forEach(r => r.onclick = () => phoneCall(r.dataset.call));
     return;
   }
+  if (t === "pur") return purchasesBox();
   if (t === "chats") {
     $("phTitle").textContent = "📱 واتساب الشركة"; $("phBody").innerHTML = `<div style="padding:16px;color:#8696a0">…</div>`;
     let j; try { j = await getJSON(`${API}/phone/threads`); } catch { $("phBody").innerHTML = `<div style="padding:16px">تعذّر الاتصال</div>`; return; }
@@ -859,6 +935,51 @@ async function phoneTab(t) {
     phoneBadge((j.threads || []).reduce((a, t) => a + t.unread, 0));
   }
 }
+// ═════════════ 🛒 خانة المشتريات: تسجيل سريع + مشتريات اليوم + تراجع ═════════════
+const purForm = { item: "", qty: "", unit: "", unit_cost: "", supplier: "" };
+async function purchasesBox() {
+  $("phTitle").textContent = "🛒 خانة المشتريات";
+  const fld = (k, ph, list, type = "text") => `<input data-pf="${k}" type="${type}" ${type === "number" ? 'step="any" min="0" inputmode="decimal"' : ""} placeholder="${ph}" value="${esc(purForm[k])}" ${list ? `list="${list}"` : ""}>`;
+  $("phBody").innerHTML = `<div class="pur">
+    <button class="mic" id="purMic">🎤 احكي لليلى (مثلاً: اشتريت 65 نصية غنم من هيثم ب9.5)</button>
+    ${fld("item", "الصنف (جبنة غنم…)", "purItems")}
+    <div class="f">${fld("qty", "العدد", "", "number")}${fld("unit", "الوحدة (نصية…)", "purUnits")}</div>
+    <div class="f">${fld("unit_cost", "السعر للوحدة (د)", "", "number")}${fld("supplier", "المورد", "purSups")}</div>
+    <datalist id="purItems"></datalist><datalist id="purUnits"></datalist><datalist id="purSups"></datalist>
+    <div class="err" id="purErr"></div>
+    <button class="go" id="purGo">سجّل ✅</button>
+    <div id="purToday" style="color:#8696a0">… مشتريات اليوم</div></div>`;
+  $("phBody").querySelectorAll("[data-pf]").forEach(el => el.oninput = () => { purForm[el.dataset.pf] = el.value; });
+  $("phBody").querySelector('[data-pf="supplier"]').addEventListener("keydown", (e) => { if (e.key === "Enter") purchaseSubmit(); });
+  $("purGo").onclick = purchaseSubmit;
+  $("purMic").onclick = () => phoneCall("layla");
+  getJSON(`${API}/purchases/names`).then(n => {
+    if (!$("purItems")) return;
+    const opt = (v) => `<option value="${esc(v)}">`;
+    $("purItems").innerHTML = (n.items || []).map(i => opt(i.name)).join(""); $("purSups").innerHTML = (n.suppliers || []).map(opt).join(""); $("purUnits").innerHTML = (n.units || []).map(opt).join("");
+  }).catch(() => {});
+  purchasesToday();
+}
+async function purchasesToday() {
+  let j; try { j = await getJSON(`${API}/purchases/today`); } catch { return; }
+  const box = $("purToday"); if (!box) return;
+  if (!j.rows || !j.rows.length) { box.innerHTML = `<div class="tot">ما انسجّل ولا شراء اليوم لسّا.</div>`; return; }
+  box.innerHTML = `<div class="tot" style="color:#e9edef"><b>مشتريات اليوم: ${j.count} — ${j.total}د</b>${j.by_supplier.map(s => `<small style="display:block;color:#8696a0">${esc(s.name)}: ${s.total}د</small>`).join("")}</div>` +
+    j.rows.map(r => `<div class="row ${r.undone_at ? "undone" : ""}"><div style="min-width:0;color:#e9edef">${r.qty} ${esc(r.unit || "")} ${esc(r.item_name)} × ${r.unit_cost} = <b>${r.total}د</b><small>${esc(r.supplier_name)} · ${new Date(r.created_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}${r.source === "voice" ? " · 🎤" : ""}</small></div>${r.undone_at ? "" : `<button class="undo" data-undo="${r.order_id}">↩️ تراجع</button>`}</div>`).join("");
+  box.querySelectorAll("[data-undo]").forEach(b => b.onclick = async () => { if (!confirm("تتراجع عن هالشراء؟ (المخزون بيرجع والفاتورة بتنلغى)")) return; b.disabled = true; await undoPurchaseUI(b.dataset.undo); });
+}
+async function purchaseSubmit() {
+  if (phone.busy) return;
+  $("purErr").textContent = "";
+  phone.busy = true; $("purGo").disabled = true; $("purGo").textContent = "…";
+  let j; try { j = await getJSON(`${API}/purchases`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(purForm) }); } catch { j = { ok: false, error: "تعذّر الاتصال بالنظام" }; }
+  phone.busy = false;
+  if (!j.ok) { if ($("purGo")) { $("purGo").disabled = false; $("purGo").textContent = "سجّل ✅"; } if ($("purErr")) $("purErr").textContent = "⚠️ " + (j.error || "خطأ"); return; }
+  purchaseToast(j.summary, j.order_id); cache.warehouse = null;
+  Object.assign(purForm, { item: "", qty: "", unit_cost: "" });   // المورد والوحدة بيضلّوا لتسجيل أسرع
+  if (phone.tab === "pur") purchasesBox();
+}
+function openPurchases() { phone.thread = null; phone.tab = "pur"; phoneOpen(true); }
 function phoneBadge(n) { phone.unread = n; $("phoneBadge").textContent = n ? `(${n})` : ""; }
 function phoneRender(msgs) {
   const name = (id) => id === "me" ? "" : (EMPLOYEES.find(e => e.id === id) || {}).name || "";
@@ -881,6 +1002,7 @@ async function phoneSend() {
     const j = await getJSON(`${API}/phone/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread: phone.thread, text }) });
     phoneRender(j.messages || []);
     if (j.export && j.export.count) { const e = EMPLOYEES.find(x => x.id === phone.thread); if (e) { const H = (panel.histories[e.id] ||= []); H.push({ role: "them", text: "القائمة من الواتساب:", export: j.export }); } $("phChat").insertAdjacentHTML("beforeend", `<div class="bub them">📤 <a href="${API}/${j.export.xlsx_url}" style="color:#53bdeb" download>تنزيل ملف الإكسل</a> · <a href="#" id="phCopy" style="color:#53bdeb">نسخ القائمة</a></div>`); const c = $("phCopy"); c.onclick = async (ev) => { ev.preventDefault(); try { await navigator.clipboard.writeText(j.export.text); c.textContent = "✅ انتسخت"; } catch {} }; }
+    if (j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
     if (j.action) toast("في عملية بحاجة تأكيدك — افتح محادثة الموظف (T) لتأكيدها");
   } catch { const t = $("phTyping"); if (t) t.textContent = "ما وصلت الرسالة — جرّب كمان مرة"; }
   phone.busy = false;
@@ -908,9 +1030,128 @@ function summonSecretary() {
   setTimeout(() => { if (world) world.relock(); startVoice(sec, { remote: true }); }, 900);
 }
 $("secBtn").onclick = summonSecretary;
+$("purBtn").onclick = openPurchases;
 
 function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; $("toasts").prepend(d); setTimeout(() => d.remove(), 9000); while ($("toasts").children.length > 4) $("toasts").lastChild.remove(); }
 async function pollNotifs() { try { const j = await getJSON(`${API}/notifications?since=${lastNotif}`); for (const it of j.items || []) { const k = it.kind + it.text; if (seen.has(k)) continue; seen.add(k); toast(it.text); } lastNotif = Date.now() - 60000; } catch {} }
+
+// ═════════════ 🎯 طبقة الحماس: مستوى، مهام يومية، فعاليات حيّة، جلسة شغل ═════════════
+// كل الأرقام من السيرفر (بيانات حقيقية). تحديث الـDOM بس لما تتغير الحالة — ولا إشي كل فريم.
+const ENG = { last: 0, sig: "", cardQ: [], cardBusy: false, lastCardAt: 0, focus: null, tmr: null, entered: false };
+const ENG_API = `${API}/engage`;
+const postJ = (u, b) => getJSON(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) });
+function engRender(st) {
+  const sig = JSON.stringify([st.xp, st.streak, st.missions]); if (sig === ENG.sig) return; ENG.sig = sig;
+  $("ehLvl").textContent = `⭐ ${st.level} · ${st.title}`;
+  $("ehStreak").textContent = st.streak && st.streak.current ? `🔥 ${st.streak.current}` : "";
+  $("ehBar").style.width = st.pct + "%";
+  $("ehXp").textContent = st.to ? `${st.xp} / ${st.to} نقطة` : `${st.xp} نقطة — أعلى مستوى`;
+  $("ehMissions").innerHTML = (st.missions || []).map(m => `<li class="${m.done ? "done" : ""}"><span class="ck">${m.done ? "✓" : ""}</span><span>${esc(m.title)}</span>` +
+    (m.done ? "" : m.manual ? `<button data-mdone="${esc(m.key)}">تم</button>` : m.target > 1 ? `<span class="pg">${m.progress}/${m.target}</span>` : "") + `</li>`).join("") || `<li style="color:var(--mute)">ما في مهام اليوم</li>`;
+  $("ehMissions").querySelectorAll("[data-mdone]").forEach(b => b.onclick = async () => { b.disabled = true; try { await postJ(`${ENG_API}/mission/${b.dataset.mdone}/done`); } catch {} engPoll(); });
+}
+// بطاقات الفعاليات: وحدة كل مرة، وبحد أقصى بطاقة كل 4 ثواني (ما في إزعاج)
+const ENG_BIG = new Set(["big_order", "milestone", "level", "badge"]);
+function engCard(text, kind, html) {
+  ENG.cardQ.push({ text, kind, html }); if (ENG.cardQ.length > 4) ENG.cardQ.splice(0, ENG.cardQ.length - 4); engNextCard();
+}
+function engNextCard() {
+  if (ENG.cardBusy || !ENG.cardQ.length) return;
+  const wait = ENG.lastCardAt + 4000 - Date.now(); if (wait > 0) return void setTimeout(engNextCard, wait);
+  const c = ENG.cardQ.shift(); ENG.cardBusy = true; ENG.lastCardAt = Date.now();
+  const d = document.createElement("div"); d.className = "ecard"; if (c.html) d.innerHTML = c.html; else d.textContent = c.text; $("engCards").appendChild(d);
+  const snd = window.__snd, big = ENG_BIG.has(c.kind);
+  if (snd && c.kind !== "stock" && c.kind !== "info") { if (big) snd.fanfare && snd.fanfare(); else snd.coin && snd.coin(); }
+  if (big || c.kind === "mission") confetti(big ? 110 : 45);
+  let gone = false; const done = () => { if (gone) return; gone = true; d.classList.add("out"); setTimeout(() => { d.remove(); ENG.cardBusy = false; engNextCard(); }, 420); };
+  setTimeout(done, c.html ? 14000 : 5200);
+  if (c.html) d.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (!b) return; done();
+    if (!window.__hq) return; if (b.dataset.a === "bil") window.__hq.billiardsInvite && window.__hq.billiardsInvite(); else window.__hq.teleport && window.__hq.teleport("lounge"); });
+}
+// 🎊 كونفيتي خفيف: كانفس ثنائي الأبعاد بيشتغل بس وقت الاحتفال وبيوقف لحاله
+const CF = { parts: [], raf: 0 };
+function confetti(n = 80) {
+  const cv = $("confetti"); try { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch {}
+  cv.width = innerWidth; cv.height = innerHeight; cv.style.display = "block";
+  const cols = ["#d8b46a", "#f3d98b", "#3fb27f", "#e2574c", "#6aa7e0", "#ffffff"];
+  for (let i = 0; i < n && CF.parts.length < 220; i++) CF.parts.push({ x: innerWidth / 2 + (Math.random() - .5) * 160, y: 70, vx: (Math.random() - .5) * 9, vy: -Math.random() * 7 - 2, r: Math.random() * 6, vr: (Math.random() - .5) * .3, w: 5 + Math.random() * 5, c: cols[i % cols.length], life: 0 });
+  if (!CF.raf) CF.raf = requestAnimationFrame(cfStep);
+}
+function cfStep() {
+  const cv = $("confetti"), g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
+  CF.parts = CF.parts.filter(p => (p.life++ < 160 && p.y < cv.height + 20));
+  for (const p of CF.parts) { p.vy += 0.18; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.globalAlpha = Math.max(0, 1 - p.life / 160); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); g.restore(); }
+  if (CF.parts.length) CF.raf = requestAnimationFrame(cfStep); else { CF.raf = 0; cv.style.display = "none"; }
+}
+async function engPoll() {
+  try {
+    const st = await getJSON(`${ENG_API}/state?since=${ENG.last}`); if (!st || !st.ok) return;
+    engRender(st);
+    if (ENG.last) for (const ev of st.events || []) engCard(ev.text, ev.kind);
+    ENG.last = Math.max(ENG.last, st.lastEvent || 0);
+  } catch {}
+}
+// 👋 تحية السكرتيرة: موجز اليوم مرة بكل فتحة للمقر
+async function engEnter() {
+  if (ENG.entered) return; ENG.entered = true;
+  try {
+    const st = await postJ(`${ENG_API}/enter`); engRender(st); ENG.last = Math.max(ENG.last, st.lastEvent || 0);
+    const sec = EMPLOYEES.find(e => e.secretary) || EMPLOYEES.find(e => e.dept === "executive");
+    const who = sec ? sec.name : "السكرتيرة", text = st.briefing ? st.briefing.text : "";
+    if (text) { engCard(`👋 ${who}: ${text}`, "info");
+      try { if (sec && tts && !voice.emp && window.__snd && window.__snd.on) speakEmp(sec, text); } catch {} }
+  } catch {}
+}
+// ⏱️ جلسة شغل (50 شغل / 10 استراحة) — العداد بيتحدث مرة بالثانية بس وقت التشغيل
+const FOCUS = { work: 50, rest: 10 };
+function focusLoad() { try { ENG.focus = JSON.parse(localStorage.getItem("hq-focus") || "null"); } catch { ENG.focus = null; } }
+function focusSave() { try { localStorage.setItem("hq-focus", JSON.stringify(ENG.focus)); } catch {} }
+function focusToggle() {
+  if (ENG.focus) { ENG.focus = null; focusSave(); focusTick(); return; }
+  ENG.focus = { mode: "work", end: Date.now() + FOCUS.work * 60000 }; focusSave(); focusTick(); toast(`⏱️ بلّشت جلسة شغل ${FOCUS.work} دقيقة — بالتوفيق!`);
+}
+function focusTick() {
+  const f = ENG.focus, el = $("ehTimer"), b = $("ehFocus");
+  if (!f) { el.textContent = "جلسة شغل"; b.classList.remove("on"); clearInterval(ENG.tmr); ENG.tmr = null; return; }
+  if (!ENG.tmr) ENG.tmr = setInterval(focusTick, 1000);
+  b.classList.add("on");
+  const left = f.end - Date.now();
+  if (left <= 0) {
+    if (f.mode === "work") {
+      ENG.focus = { mode: "rest", end: Date.now() + FOCUS.rest * 60000 }; focusSave();
+      postJ(`${ENG_API}/focus`).then(engPoll, () => {});
+      engCard("", "mission", `<div>☕ خلّصت جلسة شغل! استراحة ${FOCUS.rest} دقايق</div><div class="row"><button class="btn sm" data-a="bil">🎱 بلياردو</button><button class="btn ghost sm" data-a="lounge">🛋️ الاستراحة</button></div>`);
+    } else { ENG.focus = null; focusSave(); window.__snd && window.__snd.chime(); toast("💪 خلصت الاستراحة — يلا نرجع للشغل (⏱️)"); }
+    return focusTick();
+  }
+  const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+  el.textContent = `${f.mode === "work" ? "شغل" : "استراحة"} ${m}:${String(s).padStart(2, "0")}`;
+}
+function engShowTrophies() {
+  getJSON(`${ENG_API}/state?since=1e15`).then(st => {
+    unlockForUI(); panel.mode = "trophies"; $("chatbar").style.display = "none";
+    $("pTitle").textContent = "🏆 الأوسمة والإنجازات"; $("pSub").textContent = `مستوى ${st.level} · ${st.title} · ${st.xp} نقطة`;
+    const got = st.badges.filter(b => b.at).length;
+    $("pBody").innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+        <div class="kpi"><div class="v">${st.level}</div><div class="l">المستوى</div></div>
+        <div class="kpi"><div class="v">🔥 ${st.streak.current}</div><div class="l">أيام ورا بعض (أفضل: ${st.streak.best})</div></div>
+        <div class="kpi"><div class="v">${got}/${st.badges.length}</div><div class="l">الأوسمة</div></div></div>
+      <h3>الأوسمة</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${st.badges.map(b => `<div class="kpi" style="opacity:${b.at ? 1 : .4}"><div class="v">${b.at ? b.icon : "🔒"}</div><div class="l">${esc(b.name)}${b.at ? `<br>${new Date(b.at).toLocaleDateString("en-GB")}` : ""}</div></div>`).join("")}</div>
+      <h3>مهام اليوم</h3><table>${st.missions.map(m => `<tr><td>${m.done ? "✅" : "⬜"}</td><td>${esc(m.title)}</td><td>${m.progress}/${m.target}</td><td>+${m.xp}</td></tr>`).join("")}</table>`;
+    $("panel").classList.add("open");
+  }).catch(() => toast("تعذّر تحميل الأوسمة"));
+}
+function engStart() {
+  $("ehFold").onclick = () => { const f = $("engHud").classList.toggle("fold"); $("ehFold").textContent = f ? "▸" : "▾"; try { localStorage.setItem("hq-eng-fold", f ? "1" : "0"); } catch {} };
+  try { if (localStorage.getItem("hq-eng-fold") === "1") { $("engHud").classList.add("fold"); $("ehFold").textContent = "▸"; } } catch {}
+  $("ehFocus").onclick = focusToggle; $("ehTrophy").onclick = engShowTrophies;
+  focusLoad(); focusTick();
+  engPoll(); setInterval(() => { if (!document.hidden) engPoll(); }, 30000);
+  $("enterBtn").addEventListener("click", engEnter);
+  if (window.__hq && window.__hq.controls) window.__hq.controls.addEventListener("lock", engEnter);
+}
+window.__engage = { poll: engPoll, card: engCard, confetti, enter: engEnter, focus: focusToggle, trophies: engShowTrophies,
+  action: (ref) => postJ(`${ENG_API}/action`, { ref: String(ref).slice(0, 200) }).then(engPoll, () => {}) };
 
 // ═════════════ الوضع المبسّط ═════════════
 function fallback() {
@@ -1463,38 +1704,67 @@ function buildWorld() {
   function placeAt(p, x, z, rot) { p.g.position.set(x, 0, z); p.g.rotation.y = rot; p.it.pos.set(x, 1.4, z); }
   const workstation = (emp, pos) => interact.push({ kind: "pc", pos, radius: 2.1, label: `افتح كمبيوتر ${emp.name}: ${emp.pages.map(p => p.title).slice(0, 2).join("، ")}${emp.pages.length > 2 ? "…" : ""}`, action: () => openPC(emp) });
 
-  // ═════════ الاستقبال ═════════
+  // ═════════ الاستقبال (لوبي حقيقي) ═════════
+  // ⇠ مصاعد بالغرب • بالنص مزروعة دايرية وحلقة إضاءة • مكتب الاستقبال قدّام المصاعد وجدار الشعار وراه جنب مدخل الممر
+  // • بوابات أمن على مدخل الممر • صالة انتظار جنوب، وكنب فخم شمال
   {
     const R = ROOMS[0]; ceilingLights(R);
-    // جدار الشعار: خشب + حروف ذهبية مضيئة من ورا (هالة دافية) + إطار نحاسي وشريط إنارة مخفي فوق وتحت
+    // 🛗 كتلة المصاعد: 4 مصاعد بإطار نحاسي وأبواب ستانلس ومؤشر طوابق مضيء
+    box(1.2, H, 13.6, M.panel, -25.0, H / 2, 0, { collide: true });
+    for (const ez of [-4.6, -1.55, 1.55, 4.6]) {
+      box(0.05, 2.5, 1.36, GOLD, -24.38, 1.25, ez); box(0.04, 2.36, 0.6, M.steel, -24.35, 1.2, ez - 0.31); box(0.04, 2.36, 0.6, M.steel, -24.35, 1.2, ez + 0.31);
+      box(0.045, 2.36, 0.012, M.black, -24.34, 1.2, ez);
+      const ind = label("▲ 101", 0.62, 0.17, { bg: "#0b0d10", color: "#ffb347" }); ind.position.set(-24.34, 2.68, ez); ind.rotation.y = Math.PI / 2; scene.add(ind);
+      box(0.03, 0.16, 0.08, GOLD, -24.36, 1.15, ez + 0.82); }
+    wallClock(-24.37, 0, Math.PI / 2, 3.05);
+    // ⭕ النص: حوض مزروعات دايري + أرضية رخام غامق + حلقة إضاءة بالسقف
+    const inl = new THREE.Mesh(new THREE.CircleGeometry(3.1, 64), M.walnut); inl.rotation.x = -Math.PI / 2; inl.position.set(-19, 0.004, 0); inl.receiveShadow = true; scene.add(inl);
+    const inl2 = new THREE.Mesh(new THREE.RingGeometry(3.1, 3.22, 64), GOLD); inl2.rotation.x = -Math.PI / 2; inl2.position.set(-19, 0.005, 0); scene.add(inl2);
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.55, 40), M.pot); pl.position.set(-19, 0.275, 0); pl.castShadow = true; scene.add(pl); colliders.push({ minX: -20, maxX: -18, minZ: -1, maxZ: 1 });
+    kit("nature-grass-reed-kit", "GrassReedClump", -19, 0, 0, { collide: false, y: 0.5, s: 0.9 }); kit("nature-grass-reed-kit", "GrassMiscanthusPlume", -18.7, 0.3, 2, { collide: false, y: 0.5, s: 0.8 });
+    const ringL = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.06, 10, 80), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff1d6, emissiveIntensity: 2.6 })); ringL.rotation.x = Math.PI / 2; ringL.position.set(-19, H - 0.12, 0); scene.add(ringL);
+    box(5.6, 0.1, 5.6, M.ceiling, -19, H - 0.04, 0, { cast: false });
+    // 🛎️ مكتب الاستقبال: قوس خشب وسطح رخام، الموظفة وراه ووجهها للمصاعد
+    const dcx = -16.0, dcz = 6.4;
+    const rd = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.1, 40, 1, true, -Math.PI * 0.35, Math.PI * 0.7), M.walnut.clone()); rd.material.side = THREE.DoubleSide; rd.position.set(dcx, 0.55, dcz); rd.rotation.y = Math.PI / 2; rd.castShadow = true; scene.add(rd);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.05, 40, 1, false, -Math.PI * 0.35, Math.PI * 0.7), M.marble); top.position.set(dcx, 1.12, dcz); top.rotation.y = Math.PI / 2; scene.add(top);
+    const glow = new THREE.Mesh(new THREE.CylinderGeometry(2.42, 2.42, 0.03, 40, 1, true, -Math.PI * 0.35, Math.PI * 0.7), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc98a, emissiveIntensity: 2.2, side: THREE.DoubleSide })); glow.position.set(dcx, 0.06, dcz); glow.rotation.y = Math.PI / 2; scene.add(glow);
+    colliders.push({ minX: dcx - 2.5, maxX: dcx - 0.9, minZ: dcz - 2.1, maxZ: dcz + 2.1 });
+    monitor(dcx + 0.8, 1.12, dcz + 0.6, -1.2);
+    const rana = empObj("rana"); if (rana) { placeEmp(rana, { x: dcx + 1.5, z: dcz, rot: -Math.PI / 2, suit: 0x3a2f45, hair: 0x2a1a12 }); workstation(rana, new THREE.Vector3(dcx + 0.8, 1, dcz + 0.6)); }
+    const dy = { collide: false, y: 1.145 };
+    kit("elec-kbd-kit", "KBF", dcx + 0.45, dcz + 0.62, Math.PI / 2, dy); kit("room-table-clock-kit", "AC", dcx + 0.5, dcz - 0.9, -Math.PI / 2, dy);
+    kit("room-table-lamp-kit", "TS", dcx + 0.6, dcz - 1.6, 0, dy); kit("room-book-kit", "BKE", dcx + 0.5, dcz + 1.55, -Math.PI / 2, dy);
+    // 🏷️ جدار الشعار ورا الاستقبال (على جدار المدخل) — حروف ذهبية مضيئة وإطار نحاسي وإنارة مخفية
     const logoTex = canvasTex(1024, 220, (x, cw, ch) => { x.clearRect(0, 0, cw, ch); x.font = `700 ${Math.round(ch * .52)}px "Segoe UI",Tahoma,Arial`; x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl";
       x.shadowColor = "rgba(255,190,110,.85)"; x.shadowBlur = 28; x.fillStyle = "#f3d18a"; x.fillText("مقر الشركة", cw / 2, ch / 2 + 4); x.shadowBlur = 0;
       const g = x.createLinearGradient(0, ch * .2, 0, ch * .8); g.addColorStop(0, "#fff0c4"); g.addColorStop(.5, "#d9ab55"); g.addColorStop(1, "#a8782e"); x.fillStyle = g; x.fillText("مقر الشركة", cw / 2, ch / 2 + 4); });
-    const logo = new THREE.Mesh(new THREE.PlaneGeometry(5, 5 * 220 / 1024), new THREE.MeshStandardMaterial({ map: logoTex, emissive: 0xffffff, emissiveMap: logoTex, emissiveIntensity: 1.25, transparent: true, roughness: 0.3, metalness: 0.6 }));
-    logo.position.set(-25.53, 2.25, 0); logo.rotation.y = Math.PI / 2; scene.add(logo);
-    box(0.3, 3.0, 7, M.panel, -25.7, 1.5, 0);
-    box(0.05, 3.06, 0.05, GOLD, -25.55, 1.53, -3.52); box(0.05, 3.06, 0.05, GOLD, -25.55, 1.53, 3.52); box(0.05, 0.05, 7.1, GOLD, -25.55, 3.04, 0);
+    const lw = { x: -12.28, z0: 3.4, z1: 11.6 }, lz = (lw.z0 + lw.z1) / 2, lwid = lw.z1 - lw.z0;
+    box(0.25, 3.0, lwid, M.panel, lw.x, 1.5, lz);
+    const logo = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6 * 220 / 1024), new THREE.MeshStandardMaterial({ map: logoTex, emissive: 0xffffff, emissiveMap: logoTex, emissiveIntensity: 1.25, transparent: true, roughness: 0.3, metalness: 0.6 }));
+    logo.position.set(lw.x - 0.135, 2.2, lz); logo.rotation.y = -Math.PI / 2; scene.add(logo);
+    box(0.05, 3.06, 0.05, GOLD, lw.x - 0.14, 1.53, lw.z0); box(0.05, 3.06, 0.05, GOLD, lw.x - 0.14, 1.53, lw.z1); box(0.05, 0.05, lwid, GOLD, lw.x - 0.14, 3.04, lz);
     const strip = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc98a, emissiveIntensity: 2.4 });
-    box(0.04, 0.025, 6.6, strip, -25.53, 0.06, 0, { cast: false }); box(0.04, 0.025, 6.6, strip, -25.53, 2.96, 0, { cast: false });
-    const rd = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.1, 40, 1, true, -Math.PI * 0.35, Math.PI * 0.7), M.walnut.clone()); rd.material.side = THREE.DoubleSide; rd.position.set(-21.5, 0.55, 0); rd.rotation.y = -Math.PI / 2; rd.castShadow = true; scene.add(rd);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.05, 40, 1, false, -Math.PI * 0.35, Math.PI * 0.7), M.marble); top.position.set(-21.5, 1.12, 0); top.rotation.y = -Math.PI / 2; scene.add(top);
-    colliders.push({ minX: -22.6, maxX: -19.0, minZ: -2.1, maxZ: 2.1 });
-    monitor(-22.3, 1.12, 0.6, 1.2);
-    const rana = empObj("rana"); if (rana) { placeEmp(rana, { x: -23, z: 0, rot: Math.PI / 2, suit: 0x3a2f45, hair: 0x2a1a12 }); workstation(rana, new THREE.Vector3(-22.3, 1, 0.6)); }
-    if (!(luxLounge(-17.5, -11.5, 0) && luxLounge(-17.5, 11.5, Math.PI))) { sofa(-17, -11, 0); sofa(-17, 11, Math.PI); sofa(-24.5, -11, Math.PI / 2); }
-    if (DEC.living) { decPlace(L, LIV.console, { w: 1.7 }, -25.35, 7.5, Math.PI / 2); decPlace(L, LIV.dresser, { w: 1.7 }, -25.35, -7.5, Math.PI / 2); wallClock(-25.75, 0, Math.PI / 2, 3.05); }
-    plant(-25, -14.4); plant(-25, 14.4); plant(-13, -14.4, 1.3); plant(-13, 14.4, 1.3);
-    // كيبورد الاستقبال، صالة انتظار، ستاند مجلات، لوحة ترحيب، بوابات أمن على مدخل الممر، ودرج للسطح
-    kit("elec-kbd-kit", "KBF", -21.95, 0.62, -Math.PI / 2, { collide: false, y: 1.145 });
-    kit("room-table-clock-kit", "AC", -22.0, -0.9, Math.PI / 2, { collide: false, y: 1.145 }); kit("room-table-lamp-kit", "TS", -22.1, -1.6, 0, { collide: false, y: 1.145 }); kit("room-book-kit", "BKE", -22.0, 1.55, Math.PI / 2, { collide: false, y: 1.145 });
-    kit("office-reception-sofa-kit", "S3", -16.2, 7.4, Math.PI, {}); kit("office-reception-sofa-kit", "S1", -14.2, 6.2, -Math.PI / 2, {}); kit("office-reception-sofa-kit", "S1", -18.2, 6.2, Math.PI / 2, {});
-    kit("restaurant-waiting-area", "MR", -13.0, 8.6, -Math.PI / 2); kit("restaurant-waiting-area", "ES", -13.2, -3.6, -Math.PI / 2 - 0.3, { collide: false });
-    kit("office-security-gate-kit", "FC", X0 - 0.7, -1.0, Math.PI / 2, { collide: false }); kit("office-security-gate-kit", "FO", X0 - 0.7, -0.05, Math.PI / 2, { collide: false }); kit("office-security-gate-kit", "SW", X0 - 0.7, 1.15, Math.PI / 2, { collide: false });
-    if (kit("room-interior-stair-kit", "S29", -24.9, -11.4, Math.PI)) box(1.0, 0.02, 1.4, M.black, -24.9, H - 0.005, -12.6, { cast: false });
-    for (const [gx, gz] of [[-13.1, 12.2], [-13.1, -12.2], [-25.2, 4.6], [-25.2, -4.6]]) kit("nature-grass-reed-kit", gx < -20 ? "GrassMiscanthusPlume" : "GrassReedClump", gx, gz, gx * 3, { s: gx < -20 ? 0.8 : 0.75 });
-    // دليل الأقسام (من السجل)
+    box(0.04, 0.025, lwid - 0.3, strip, lw.x - 0.15, 0.06, lz, { cast: false }); box(0.04, 0.025, lwid - 0.3, strip, lw.x - 0.15, 2.96, lz, { cast: false });
+    // 🚧 بوابات الأمن على مدخل الممر + حواجز زجاج للجوانب
+    for (const [pre, gz] of [["FC", -1.9], ["SW", 0], ["FC", 1.9]]) kit("office-security-gate-kit", pre, X0 - 0.6, gz, Math.PI / 2, { collide: false });
+    for (const sz of [-1, 1]) box(0.04, 1.0, 0.6, M.glass, X0 - 0.6, 0.5, sz * 2.7, { cast: false });
+    // 🛋️ صالة انتظار جنوب: كنبة 3 + كرسيين حوالين طاولة قهوة على سجادة
+    const wz = -9.2, wx = -18.5;
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 3.6), new THREE.MeshStandardMaterial({ map: canvasTex(256, 180, (x, w, h) => { x.fillStyle = "#3b2f2a"; x.fillRect(0, 0, w, h); x.strokeStyle = "#b08d57"; x.lineWidth = 6; x.strokeRect(10, 10, w - 20, h - 20); x.lineWidth = 2; x.strokeRect(22, 22, w - 44, h - 44); for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * .08})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }), roughness: 1 }));
+    rug.rotation.x = -Math.PI / 2; rug.position.set(wx, 0.006, wz); rug.receiveShadow = true; scene.add(rug);
+    kit("office-reception-sofa-kit", "S3", wx, wz - 1.35, 0); kit("office-reception-sofa-kit", "S1", wx - 2.0, wz + 0.1, Math.PI / 2); kit("office-reception-sofa-kit", "S1", wx + 2.0, wz + 0.1, -Math.PI / 2);
+    box(1.3, 0.05, 0.7, M.marble, wx, 0.42, wz + 0.2, { collide: true }); box(1.2, 0.38, 0.6, M.walnut, wx, 0.2, wz + 0.2);
+    kit("room-book-kit", "BKS", wx - 0.3, wz + 0.2, 0.4, { collide: false, y: 0.445 }); kit("restaurant-waiting-area", "MR", wx + 3.4, wz - 1.6, -Math.PI / 2);
+    kit("restaurant-waiting-area", "ES", -22.4, -6.4, -Math.PI / 2 + 0.25, { collide: false });
+    // 🛋️ الشمال: كنب تشسترفيلد فخم قريب من الشباك
+    if (!luxLounge(-20.2, 11.6, Math.PI)) sofa(-20.2, 11.2, Math.PI);
+    // 🌿 نباتات بالزوايا وعشب طويل جنب الزجاج
+    plant(-25.3, -14.3); plant(-25.3, 14.3); plant(-12.9, -14.3, 1.3); plant(-12.9, 14.3, 1.3); plant(-12.9, -3.7); plant(-24.2, -7.4); plant(-24.2, 7.4);
+    for (const gz of [-11.5, 11.5]) kit("nature-grass-reed-kit", "GrassMiscanthusPlume", -25.4, gz, gz, { s: 0.85 });
+    // 📋 دليل الأقسام (من السجل)
     const dirMat = liveScreen(2.8, 2.6, async (x, cw, ch) => { scr(x, cw, ch, "دليل الأقسام"); kv(x, cw, ch, rooms.map(r => [r.d.name, r.side > 0 ? "يسار الممر" : "يمين الممر"]), 0.2); });
-    const dir = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.6), dirMat); dir.position.set(-12.4, 1.75, -6.5); dir.rotation.y = -Math.PI / 2; scene.add(dir);
+    const dir = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.6), dirMat); dir.position.set(-12.4, 1.75, -7.5); dir.rotation.y = -Math.PI / 2; scene.add(dir);
   }
   ceilingLights(ROOMS[1]);
 
@@ -2464,6 +2734,9 @@ function buildWorld() {
     function door(x, z) { if (!ctx) return; const pn = panner(x, 1.2, z, 2), t = ctx.currentTime, n = noiseSrc(false), bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 3; bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(1400, t + 0.6); const a = ctx.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.22, t + 0.1); a.gain.exponentialRampToValueAtTime(0.0001, t + 0.8); n.connect(bp); bp.connect(a); a.connect(pn); n.start(t); n.stop(t + 0.9); tone(pn, t + 0.75, 110, 0.15, 0.2); }
     function click(x, z, k = 0.5) { if (!ctx) return; const pn = panner(x, 0.85, z, 1); const t = ctx.currentTime; tone(pn, t, 2400 + Math.random() * 600, 0.03, 0.35 * k, "sine", 0.001); burst(pn, t, { dur: 0.02, f: 3500, q: 2, g: 0.3 * k }); }
     function chime() { if (!ctx) return; const t = ctx.currentTime; tone(bus.sfx, t, 880, 0.35, 0.18); tone(bus.sfx, t + 0.12, 1318, 0.5, 0.15); }
+    // 🎉 أصوات الاحتفال (طبقة الحماس): عملة صغيرة + فانفار قصير
+    function coin() { if (!ctx) return; const t = ctx.currentTime; tone(bus.sfx, t, 988, 0.09, 0.1, "square", 0.003); tone(bus.sfx, t + 0.08, 1319, 0.4, 0.09, "square", 0.003); }
+    function fanfare() { if (!ctx) return; const t = ctx.currentTime; [523, 659, 784, 1047].forEach((f, i) => { tone(bus.sfx, t + i * 0.11, f, i === 3 ? 0.9 : 0.18, 0.13, "triangle", 0.006); tone(bus.sfx, t + i * 0.11, f / 2, 0.25, 0.05, "sine", 0.006); }); }
     function ringback() { if (!ctx) return; const t = ctx.currentTime; for (let i = 0; i < 2; i++) tone(bus.sfx, t + i * 1.1, 425, 0.7, 0.12, "sine", 0.02); }
     function seat() { if (!ctx) return; burst(bus.sfx, ctx.currentTime, { dur: 0.25, f: 300, type: "lowpass", g: 0.35 }); }
     // كل إطار: مكان السامع + مستوى الموسيقى (بتخفّ كثير وقت الحكي أو قرب الموظفين)
@@ -2480,7 +2753,7 @@ function buildWorld() {
       const crowd = Object.values(empPeople).filter(p => Math.hypot(p.g.position.x - o.x, p.g.position.z - o.z) < 14).length;
       murmurGain.gain.setTargetAtTime(Math.min(0.9, crowd * 0.12) * (talking ? 0.3 : 1), ctx.currentTime, 0.5);
     }
-    return { init, tick, step, door, click, chime, ringback, seat, setVol, get vol() { return vol; }, get on() { return !!ctx && ctx.state === "running"; }, ring: (id) => { const p = empPeople[id]; if (p && ctx) ring(p.g.position.x, p.g.position.z, p); } };
+    return { init, tick, step, door, click, chime, coin, fanfare, ringback, seat, setVol, get vol() { return vol; }, get on() { return !!ctx && ctx.state === "running"; }, ring: (id) => { const p = empPeople[id]; if (p && ctx) ring(p.g.position.x, p.g.position.z, p); } };
   })();
   window.__snd = SND;
   $("bilEnd").onclick = () => endBilliards(); $("bilNew").onclick = () => { BIL.score = { me: 0, opp: 0 }; BIL.turn = "me"; rackBalls(); bilHud("لعبة جديدة — دورك"); };
@@ -2668,7 +2941,7 @@ function buildWorld() {
     drift(id) { const p = empPeople[id]; if (!p || !p.av) return null; const out = {}; p.av.root.traverse(b => { if (b.isBone && /Spine1|Spine2|LeftArm|RightForeArm|LeftUpLeg|Head|Neck/.test(b.name) && !/Hand|Toe/.test(b.name)) out[b.name] = b.quaternion.toArray().map(v => +v.toFixed(3)); }); return out; },
     walkers: () => walkersFbx.map(w => w.g.position.toArray().map(v => +v.toFixed(1))),
     bilSim: (sec = 25) => { let t = 0; while (t < sec) { const r = stepBilliards(0.05); BIL.pot.push(...r.potted); t += 0.05; if (!r.moving) break; } return { t: +t.toFixed(2), potted: BIL.pot.map(b => b.n) }; },
-    billiards: (id) => startBilliards(id), bilState: () => ({ on: BIL.on, turn: BIL.turn, score: BIL.score, moving: BIL.moving, left: BIL.balls.filter(b => b.n && !b.in).length }), bilShoot: (a, sp) => shoot(a, sp), endBilliards: () => endBilliards(),
+    billiards: (id) => startBilliards(id), billiardsInvite: () => openBilliardsInvite(), bilState: () => ({ on: BIL.on, turn: BIL.turn, score: BIL.score, moving: BIL.moving, left: BIL.balls.filter(b => b.n && !b.in).length }), bilShoot: (a, sp) => shoot(a, sp), endBilliards: () => endBilliards(),
     cam(x, y, z, lx, ly, lz) { const o = controls.getObject().position; sitting = false; o.set(x, y, z); camera.lookAt(lx, ly, lz); },
     bil: () => ({ cx: BIL.cx, cz: BIL.cz }), cityInfo: () => { const r = []; scene.traverse(o => { if (o.isMesh && /Asphalt|Concrete|tex/.test(o.material.name)) r.push(o.material.name); }); return r; },
     corridor(i) { const o = controls.getObject().position; sitting = false; const w = walkersFbx[i]; const x = w ? w.g.position.x - w.dir * 4 : X0 + 6; o.set(x, EYE, 0); camera.lookAt(w ? w.g.position.x : X0 + 30, 1.2, w ? w.g.position.z : 0); },
@@ -2720,6 +2993,7 @@ function buildWorld() {
   $("ldSkip").onclick = finish;
   world.ready.then(finish, finish);
   pollNotifs(); setInterval(pollNotifs, 30000);
+  engStart();
 })();
 </script>
 </body>

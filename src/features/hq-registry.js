@@ -34,8 +34,8 @@ export const ACTIONS = {
   },
   stock_purchase: {
     title: "تسجيل شراء من مورد", method: "POST", path: "/admin/f-api/hq/warehouse/purchase",
-    params: { item: "اسم الصنف (زي ما حكاه المدير)", qty: "الكمية (أكبر من صفر)", unit_cost: "سعر الوحدة بالدينار", supplier: "اسم المورد" },
-    required: ["item", "qty", "unit_cost", "supplier"], body: ["item", "qty", "unit_cost", "supplier"], sensitive: true
+    params: { item: "اسم الصنف (زي ما حكاه المدير)", qty: "الكمية (أكبر من صفر)", unit_cost: "سعر الوحدة بالدينار", supplier: "اسم المورد", unit: "الوحدة (اختياري): نصية/تنكة/كرتونة/كيلو…" },
+    required: ["item", "qty", "unit_cost", "supplier"], body: ["item", "qty", "unit_cost", "supplier", "unit"], sensitive: true
   },
   stock_reset: {
     title: "تصفير المخزون", method: "POST", path: "/admin/f-api/hq/warehouse/reset",
@@ -73,7 +73,7 @@ export const DEPARTMENTS = [
       { id: "layla", name: "ليلى", role: "سكرتيرة المدير العام", female: true, secretary: true, facts: ["executive", "sales", "accounting", "warehouse"],
         persona: "سكرتيرة المدير العام ومساعدته الشخصية: بتنظّم مواعيده، بتنادي الموظفين، بتلخّصله البريد والقضايا. بتعرف وضع الشركة كلها: المبيعات، الأرباح، المشاكل، والموافقات المعلّقة. دقيقة ومختصرة.",
         pages: [P("/admin", "لوحة القيادة"), P("/admin/empire", "مركز قيادة الإمبراطورية"), P("/admin/f/command", "غرفة القيادة"), P("/admin/f/chief", "مركز القيادة")],
-        modules: ["command", "chief"], tables: ["handoffs", "goals"], actions: ["team_task", "admin_api"] },
+        modules: ["command", "chief"], tables: ["handoffs", "goals"], actions: ["team_task", "admin_api", "stock_purchase"] },
       { id: "basel", name: "باسل", role: "محلّل البيانات الاستراتيجي", facts: ["executive", "sales"],
         persona: "محلّل أرقام: بيقارن الفترات، بيكتشف الأسباب، وبيفصل بين الحقيقة والتقدير.",
         pages: [P("/admin/f/empireai", "الذكاء الاستراتيجي"), P("/admin/insights", "رؤى وتحليلات"), P("/admin/analytics", "التحليلات"), P("/admin/advisor", "المستشار")],
