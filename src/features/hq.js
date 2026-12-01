@@ -13,7 +13,7 @@ import { Router } from "express";
 import express from "express";
 import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
 import { checkPurchase, purchaseSummary, recordPurchase, resetPlan, resetStock, undoPurchase, purchasesToday, purchasedToday, purchaseNames } from "./hq-warehouse.js";
-import { router as engageRouter } from "./hq-engage.js";
+import { router as engageRouter, tick as engageTick } from "./hq-engage.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
 
 export const slug = "hq";
@@ -649,7 +649,7 @@ router.post("/ask", async (req, res) => {
 });
 // 📦 عمليات المستودع (خالد): كل وحدة بطلب واحد وبمعاملة وحدة
 router.post("/warehouse/purchase", (req, res) => {
-  try { const r = recordPurchase(req.body || {}); res.status(r.ok ? 200 : 400).json(r); }
+  try { const r = recordPurchase(req.body || {}); if (r.ok) try { engageTick(Date.now(), true); } catch {} res.status(r.ok ? 200 : 400).json(r); }
   catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر تسجيل الشراء" }); }
 });
 router.post("/warehouse/reset", (req, res) => {
@@ -657,11 +657,12 @@ router.post("/warehouse/reset", (req, res) => {
   catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر التصفير" }); }
 });
 // 🛒 خانة المشتريات + الشراء بالصوت المباشر + التراجع
-router.post("/voice-purchase", (req, res) => { const r = voicePurchase(req.body?.employee, req.body?.args); const { status, ...out } = r; res.status(r.ok ? 200 : status || 400).json(out); });
+router.post("/voice-purchase", (req, res) => { const r = voicePurchase(req.body?.employee, req.body?.args); const { status, ...out } = r; if (r.ok) try { engageTick(Date.now(), true); } catch {} res.status(r.ok ? 200 : status || 400).json(out); });
 router.post("/purchases", (req, res) => {
   // من خانة المشتريات: المدير نفسه بيدخل ⇒ نفس التحقّق (بصلاحية ليلى) وتسجيل فوري
   const r = voicePurchase("layla", req.body || {}); const { status, ...out } = r;
   if (r.ok) safe(() => db.prepare("UPDATE hq_purchase_log SET source='box' WHERE order_id=?").run(r.order_id), null);
+  if (r.ok) try { engageTick(Date.now(), true); } catch {}
   res.status(r.ok ? 200 : status || 400).json(out);
 });
 router.post("/purchases/:id/undo", (req, res) => { try { const r = undoPurchase(req.params.id); res.status(r.ok ? 200 : 400).json(r); } catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر التراجع" }); } });
