@@ -3226,8 +3226,8 @@ function buildWorld() {
   const bigMap = { on: false };
   function drawMiniMap() {
     if (!mx2) return; const big = bigMap.on, W = mm.width, Hh = mm.height, R = big ? 0 : Math.min(W, Hh) / 2 - 4, cx = W / 2, cy = Hh / 2;
-    const o = controls.getObject().position; camera.getWorldDirection(fwd); const th = big ? 0 : Math.atan2(fwd.x, fwd.z) + Math.PI;
-    const k = big ? Math.min((W - 40) / (XEND + 26), (Hh - 40) / (ZN - ZS)) : R / 22, fcx = big ? (XEND - 26) / 2 : o.x, fcz = big ? 0 : o.z;
+    const o = controls.getObject().position, alt = window.__hqMapAlt && window.__hqMapAlt(o.x, o.z), RMS = alt ? alt.rooms : ROOMS, B = alt ? alt.b : [-26, XEND, ZS, ZN]; camera.getWorldDirection(fwd); const th = big ? 0 : Math.atan2(fwd.x, fwd.z) + Math.PI;
+    const k = big ? Math.min((W - 40) / (B[1] - B[0]), (Hh - 40) / (B[3] - B[2])) : R / 22, fcx = big ? (B[0] + B[1]) / 2 : o.x, fcz = big ? (B[2] + B[3]) / 2 : o.z;
     const cs = Math.cos(th), sn = Math.sin(th);
     const P = (x, z) => { const dx = (x - fcx) * k, dy = (fcz - z) * k; return [cx + dx * cs - dy * sn, cy + dx * sn + dy * cs]; };
     const poly = (pts) => { mx2.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? mx2.lineTo(a, b) : mx2.moveTo(a, b); }); mx2.closePath(); };
@@ -3235,18 +3235,19 @@ function buildWorld() {
     if (!big) { mx2.beginPath(); mx2.arc(cx, cy, R, 0, 7); mx2.clip(); }
     mx2.fillStyle = "#3f5f73"; mx2.fillRect(0, 0, W, Hh);   // الخلفية: سماء/مدينة تحت
     for (let gx = -40; gx < 140; gx += 8) { poly([[gx, ZS - 30], [gx + 0.15, ZS - 30], [gx + 0.15, ZN + 30], [gx, ZN + 30]]); mx2.fillStyle = "rgba(255,255,255,.05)"; mx2.fill(); }
-    poly([[-26, ZS], [XEND, ZS], [XEND, ZN], [-26, ZN]]); mx2.fillStyle = "#1c2128"; mx2.fill();   // أرضية البرج
-    for (const r of ROOMS) { poly([[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]]);
-      mx2.fillStyle = r.id === "corridor" ? "#8b939c" : r.id === "reception" ? "#6f7780" : r.id === "executive" ? "#5a4c38" : r.id.startsWith("lounge") || r.id === "games" ? "#3d5a45" : "#3a414b"; mx2.fill();
+    poly([[B[0], B[2]], [B[1], B[2]], [B[1], B[3]], [B[0], B[3]]]); mx2.fillStyle = "#1c2128"; mx2.fill();   // أرضية البرج
+    for (const r of RMS) { poly([[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]]);
+      mx2.fillStyle = r.id === "corridor" ? "#8b939c" : r.id === "reception" ? "#6f7780" : r.id === "executive" ? "#5a4c38" : r.id.startsWith("lounge") || r.id === "games" ? "#3d5a45" : r.color || "#3a414b"; mx2.fill();
       mx2.strokeStyle = "rgba(0,0,0,.55)"; mx2.lineWidth = 2; mx2.stroke(); }
-    for (const r of rooms) if (r.door) { const zm = (r.door.zIn + r.door.zOut) / 2; poly([[r.door.x - 0.9, zm - 0.25], [r.door.x + 0.9, zm - 0.25], [r.door.x + 0.9, zm + 0.25], [r.door.x - 0.9, zm + 0.25]]); mx2.fillStyle = "#8b939c"; mx2.fill(); }
+    if (!alt) for (const r of rooms) if (r.door) { const zm = (r.door.zIn + r.door.zOut) / 2; poly([[r.door.x - 0.9, zm - 0.25], [r.door.x + 0.9, zm - 0.25], [r.door.x + 0.9, zm + 0.25], [r.door.x - 0.9, zm + 0.25]]); mx2.fillStyle = "#8b939c"; mx2.fill(); }
     mx2.textAlign = "center"; mx2.font = `700 ${big ? 15 : 13}px Tahoma`; mx2.lineWidth = 3; mx2.strokeStyle = "rgba(0,0,0,.75)"; mx2.fillStyle = "#f2f2f2";
-    for (const r of ROOMS) if (r.id !== "corridor" && (r.x1 - r.x0) * k > 34) { const [a, b] = P((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); const t = r.name.split(" ").slice(0, 2).join(" "); mx2.strokeText(t, a, b + 4); mx2.fillText(t, a, b + 4); }
+    for (const r of RMS) if (r.id !== "corridor" && (r.x1 - r.x0) * k > 34) { const [a, b] = P((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); const t = r.name.split(" ").slice(0, 2).join(" "); mx2.strokeText(t, a, b + 4); mx2.fillText(t, a, b + 4); }
     const t = questTarget(), tgtEmp = t && quest && quest.emp;
-    for (const [id, p] of Object.entries(empPeople)) { const [a, b] = P(p.g.position.x, p.g.position.z); const hit = tgtEmp === id;
+    if (alt) for (const q of alt.people || []) { const [a, b] = P(q.x, q.z); mx2.beginPath(); mx2.arc(a, b, q.hit ? 6 : 4, 0, 7); mx2.fillStyle = q.hit ? "#2ee05a" : q.color || "#e8e8e8"; mx2.fill(); mx2.lineWidth = 1.5; mx2.strokeStyle = "#000"; mx2.stroke(); }
+    if (!alt) for (const [id, p] of Object.entries(empPeople)) { const [a, b] = P(p.g.position.x, p.g.position.z); const hit = tgtEmp === id;
       mx2.beginPath(); mx2.arc(a, b, hit ? 6 : 4, 0, 7); mx2.fillStyle = hit ? "#3ddc5a" : "#e8e8e8"; mx2.fill(); mx2.lineWidth = 1.5; mx2.strokeStyle = "#000"; mx2.stroke(); }
-    if (qPath) { mx2.lineCap = "round"; mx2.lineJoin = "round"; for (const [w, c] of [[big ? 9 : 8, "rgba(0,0,0,.6)"], [big ? 5 : 5, "#2ee05a"]]) { mx2.strokeStyle = c; mx2.lineWidth = w; mx2.beginPath(); qPath.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? mx2.lineTo(a, b) : mx2.moveTo(a, b); }); mx2.stroke(); } }
-    if (t) { let [a, b] = P(t.mark.x, t.mark.z); if (!big) { const dx = a - cx, dy = b - cy, L = Math.hypot(dx, dy); if (L > R - 12) { a = cx + dx / L * (R - 12); b = cy + dy / L * (R - 12); } }
+    if (qPath && !alt) { mx2.lineCap = "round"; mx2.lineJoin = "round"; for (const [w, c] of [[big ? 9 : 8, "rgba(0,0,0,.6)"], [big ? 5 : 5, "#2ee05a"]]) { mx2.strokeStyle = c; mx2.lineWidth = w; mx2.beginPath(); qPath.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? mx2.lineTo(a, b) : mx2.moveTo(a, b); }); mx2.stroke(); } }
+    if (t && !alt) { let [a, b] = P(t.mark.x, t.mark.z); if (!big) { const dx = a - cx, dy = b - cy, L = Math.hypot(dx, dy); if (L > R - 12) { a = cx + dx / L * (R - 12); b = cy + dy / L * (R - 12); } }
       const pu = 1 + Math.sin(qT * 5) * 0.15; mx2.beginPath(); mx2.arc(a, b, 10 * pu, 0, 7); mx2.fillStyle = "#2ee05a"; mx2.fill(); mx2.lineWidth = 2.5; mx2.strokeStyle = "#0b2a12"; mx2.stroke();
       mx2.fillStyle = "#0b2a12"; mx2.font = "900 13px Tahoma"; mx2.fillText("!", a, b + 5); }
     { const [a, b] = P(o.x, o.z), ang = big ? Math.atan2(fwd.x, fwd.z) + Math.PI : 0;   // أنت: سهم أبيض
@@ -3369,7 +3370,7 @@ function buildWorld() {
       else if (focus) { $("prompt").innerHTML = `<kbd>E</kbd>${esc(focus.label)}`; $("prompt").style.display = "block"; } else $("prompt").style.display = "none";
       const r = roomAt(obj.position.x, obj.position.z); if (r.id !== curRoom) { curRoom = r.id; $("roomLabel").textContent = r.name; }
     } else $("prompt").style.display = "none";
-    updateWalkers(dt); updatePlayerBody(dt); updateBilliards(dt); updateQuest(dt);
+    updateWalkers(dt); updatePlayerBody(dt); updateBilliards(dt); updateQuest(dt); if (window.__hqSalesTick) try { window.__hqSalesTick(dt, pp); } catch (e) { console.warn("sales", e && e.message); }
     if (now - (frame.lastSnd || 0) > 100) { frame.lastSnd = now; let ne = 99; for (const p of Object.values(empPeople)) ne = Math.min(ne, Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z)); SND.tick(curRoom, ne); }
     if (post.active && post.composer) {
       try { post.grade.uniforms.uTime.value = (now % 60000) / 1000; post.composer.render(dt); }
@@ -3378,6 +3379,9 @@ function buildWorld() {
   }
   addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (post.composer) try { post.composer.setPixelRatio(renderer.getPixelRatio()); post.composer.setSize(innerWidth, innerHeight); } catch { disposePost(); } });
   frame(); refreshScreens(); setInterval(refreshScreens, 45000);
+  // 🛍️ أدوات بناء طابق المبيعات (public/hq-sales.js)
+  window.__hqSalesCtx = { THREE, scene, camera, controls, M, box, kit, label, canvasTex, floor, wallX, wallZ, human, people, interact, colliders, H, EYE, GOLD, plant, toast, esc,
+    teleport: (x, z, ry) => { sitting = false; controls.getObject().position.set(x, EYE, z); camera.rotation.set(0, ry || 0, 0); }, reception: { x0: -26, x1: X0, z0: ZS, z1: ZN } };
   return {
     unlock() { lockedForUI = true; if (controls.isLocked) controls.unlock(); $("overlay").style.display = "none"; },
     relock() { mapOpen = false; try { controls.lock(); } catch { $("overlay").style.display = "flex"; } },
@@ -3459,6 +3463,7 @@ function buildWorld() {
   engStart();
 })();
 </script>
-<script src="/admin/f-api/hq/botlab/ui.js" defer></script><!-- 🎓 غرفة تعليم البوت + 📋 مشاكل الطلبات الناقصة -->
+<script src="/admin/f-api/hq/botlab/ui.js" defer></script>
+<script src="/admin/f-api/hq/sales/ui.js" defer></script><!-- 🛍️ طابق المبيعات --><!-- 🎓 غرفة تعليم البوت + 📋 مشاكل الطلبات الناقصة -->
 </body>
 </html>

@@ -17,7 +17,8 @@ import { router as engageRouter, tick as engageTick } from "./hq-engage.js";
 import { applyNote, checkNote, undoNoteLog, listNotes, notesStats, notesTick, firedSince, NOTE_RULES, KINDS as NOTE_KINDS, STATUSES as NOTE_STATUSES, updateNote, setNoteStatus, deleteNote, createNote } from "./hq-notes.js";
 import { FILE_RULES, sourcesText, parseFileLine, createFile, setEmployeesProvider, getFile, listFiles, fileDataset, datasetXlsx, fileName, SOURCES as FILE_SOURCES } from "./hq-files.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
-import * as botlab from "./hq-botlab.js";   // 🎓 تعليم البوت + 📋 متابعة الطلبات الناقصة
+import * as botlab from "./hq-botlab.js";
+import { router as salesRouter } from "./hq-sales.js";   // 🛍️ طابق المبيعات   // 🎓 تعليم البوت + 📋 متابعة الطلبات الناقصة
 
 export const slug = "hq";
 export const title = "مقر الشركة 3D";
@@ -492,7 +493,8 @@ export function deptOverview(deptId) {
 export const router = Router();
 router.use(express.json({ limit: "200kb" }));
 router.use("/engage", engageRouter);   // 🎯 مهام يومية، نقاط، أوسمة، فعاليات حيّة
-router.use(botlab.router);   // 🎓 /botlab/* و 📋 /followups/*
+router.use(botlab.router);
+router.use(salesRouter);   // 🛍️ /sales/*   // 🎓 /botlab/* و 📋 /followups/*
 // ═══ ⚡ صوت لحظي (Realtime): الموظف بيسمع وبيرد بنفس اللحظة زي الإنسان، وبتقدر تقاطعه ═══
 //   السيرفر بيجهّز جلسة قصيرة العمر (مفتاح مؤقت) فيها شخصية الموظف وبياناته الحقيقية،
 //   والمتصفح بيتصل مباشرة بالصوت (WebRTC). المفتاح الأصلي ما بيطلع من السيرفر أبداً.
