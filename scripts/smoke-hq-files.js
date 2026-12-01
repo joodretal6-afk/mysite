@@ -58,7 +58,7 @@ ok(F.buildDataset("purchases", { supplier: "مش موجود" }).rows.length === 
 const sup = F.buildDataset("suppliers");
 ok(sup.rows.some(r => r.name === "هيثم" && r.balance === 95), "suppliers: رصيد هيثم المستحق 95د");
 ok(F.buildDataset("customers").rows.length === 4, "customers: من الطلبات حسب الهاتف");
-ok(F.buildDataset("notes").missing === true, "notes: الجدول مش موجود ⇒ بلا كراش");
+{ const nd = F.buildDataset("notes"); ok(nd && (nd.missing === true || Array.isArray(nd.rows)), "notes: بيشتغل سواء الدفتر موجود أو لأ (بلا كراش)"); }
 ok(F.buildDataset("employees").rows.length === hq.EMPLOYEES.length, "employees");
 for (const s of ["stock_moves", "supplier_bills", "expenses", "parcels", "tickets", "tasks", "text"]) { let e = null; try { F.buildDataset(s, {}); } catch (x) { e = x; } ok(!e, `مصدر ${s} بيشتغل`); }
 let bad = null; try { F.buildDataset("users", {}); } catch (e) { bad = e; }

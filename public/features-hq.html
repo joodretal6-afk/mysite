@@ -911,6 +911,7 @@ function noteToast(summary, logId) {
   }
   $("toasts").prepend(d); setTimeout(() => d.remove(), 20000);
   while ($("toasts").children.length > 4) $("toasts").lastChild.remove();
+}
 // 📁 أداة make_file بالصوت المباشر: بنجهّز الملف بالسيرفر (بيانات حقيقية) وبتطلع بطاقة تنزيل/فتح، والموظف بيقول جملة
 async function rtMakeFile(emp, rt, callId, args) {
   rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
