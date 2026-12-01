@@ -16,18 +16,19 @@
   #roomLabel { top:16px; left:50%; transform:translateX(-50%); font-size:13px; letter-spacing:.5px; color:var(--mute); background:rgba(10,12,16,.6); padding:5px 12px; border-radius:20px; border:1px solid var(--line); }
   #topbar { position:fixed; top:12px; right:12px; z-index:6; display:flex; gap:8px; }
   #topbar a, #topbar button { pointer-events:auto; background:rgba(14,17,24,.8); color:var(--text); border:1px solid var(--line); padding:7px 12px; border-radius:9px; font-size:13px; text-decoration:none; cursor:pointer; font-family:inherit; }
-  #miniMap { position:fixed; right:14px; bottom:14px; z-index:6; width:230px; height:170px; border-radius:12px; border:1px solid var(--line); background:rgba(10,13,18,.82); box-shadow:0 8px 24px rgba(0,0,0,.4); }
+  #miniMap { position:fixed; right:18px; bottom:18px; z-index:6; width:220px; height:220px; border-radius:50%; cursor:pointer; filter:drop-shadow(0 8px 18px rgba(0,0,0,.55)); }
+  #miniMap.big { right:auto; left:50%; top:50%; bottom:auto; transform:translate(-50%,-50%); width:min(92vw,1400px); height:auto; aspect-ratio:14/9; border-radius:14px; z-index:40; background:#3f5f73; border:2px solid #2ee05a; }
   #questBar { position:fixed; top:58px; left:50%; transform:translateX(-50%); z-index:7; display:none; align-items:center; gap:10px; background:rgba(14,17,24,.88); border:1px solid #d8b46a66; border-radius:22px; padding:6px 14px; font-size:13.5px; direction:rtl; color:var(--text); }
-  #questBar .arr { display:inline-block; font-size:20px; color:#ffd36b; transition:transform .15s; }
-  #questBar b { color:#ffd36b; }
+  #questBar .arr { display:inline-block; font-size:20px; color:#2ee05a; transition:transform .15s; }
+  #questBar b { color:#2ee05a; }
   #questGo { position:fixed; bottom:84px; left:50%; transform:translateX(-50%); z-index:8; display:none; background:linear-gradient(90deg,#d8b46a,#ffdf8f); color:#111; border:0; border-radius:26px; padding:12px 22px; font-size:15px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 0 0 6px rgba(255,211,107,.25); animation:qpulse 1.3s infinite; }
   @keyframes qpulse { 50% { box-shadow:0 0 0 12px rgba(255,211,107,.08); } }
   #reward { position:fixed; inset:0; z-index:40; display:none; align-items:center; justify-content:center; pointer-events:none; }
   #reward .box { background:radial-gradient(circle at 50% 30%,#2a2416,#12100a); border:2px solid #d8b46a; border-radius:20px; padding:26px 40px; text-align:center; color:#fff; box-shadow:0 0 60px rgba(255,200,90,.45); animation:rwin .5s cubic-bezier(.2,1.6,.4,1); }
-  #reward .t { font-size:15px; color:#d8b46a; } #reward .m { font-size:22px; font-weight:700; margin:8px 0; } #reward .xp { font-size:44px; font-weight:800; color:#ffd36b; text-shadow:0 0 18px rgba(255,200,90,.7); } #reward .lv { margin-top:8px; font-size:16px; color:#9fe3cf; }
+  #reward .t { font-size:15px; color:#d8b46a; } #reward .m { font-size:22px; font-weight:700; margin:8px 0; } #reward .xp { font-size:44px; font-weight:800; color:#2ee05a; text-shadow:0 0 18px rgba(255,200,90,.7); } #reward .lv { margin-top:8px; font-size:16px; color:#9fe3cf; }
   @keyframes rwin { from { transform:scale(.4); opacity:0; } to { transform:scale(1); opacity:1; } }
-  #ehMissions li.trk { outline:1px solid #ffd36b; border-radius:8px; background:rgba(255,211,107,.08); }
-  #ehMissions button.go { background:none; border:1px solid #d8b46a88; color:#ffd36b; border-radius:8px; padding:1px 6px; cursor:pointer; font-size:12px; }
+  #ehMissions li.trk { outline:1px solid #2ee05a; border-radius:8px; background:rgba(46,224,90,.08); }
+  #ehMissions button.go { background:none; border:1px solid #d8b46a88; color:#2ee05a; border-radius:8px; padding:1px 6px; cursor:pointer; font-size:12px; }
   #engHud { position:fixed; top:64px; right:12px; z-index:6; width:310px; max-width:calc(100vw - 24px); background:rgba(14,17,24,.86); border:1px solid var(--line); border-radius:12px; padding:9px 11px; font-size:12.5px; direction:rtl; backdrop-filter:blur(6px); }
   #engHud .eh-top { display:flex; align-items:center; gap:6px; }
   #engHud .eh-top b { color:var(--gold); font-weight:600; font-size:13px; white-space:nowrap; }
@@ -221,7 +222,7 @@
   <ul id="ehMissions"></ul>
 </div>
 <div id="engCards"></div>
-<canvas id="miniMap" width="460" height="340" title="خريطة المقر"></canvas>
+<canvas id="miniMap" width="440" height="440" title="خريطة المقر — اضغط أو N للخريطة الكاملة"></canvas>
 <div id="questBar"><span class="arr" id="qArr">⬆</span><span>📍 <b id="qName"></b></span><span id="qDist" style="color:var(--mute)"></span></div>
 <button id="questGo">F — أنجز المهمة</button>
 <div id="reward"><div class="box"><div class="t">🏆 مهمة منجزة</div><div class="m" id="rwM"></div><div class="xp" id="rwX">+0</div><div class="lv" id="rwL"></div></div></div>
@@ -1608,7 +1609,7 @@ function buildWorld() {
     box: new THREE.MeshStandardMaterial({ map: canvasTex(128, 128, (x, w, h) => { noise(x, w, h, "#b58a5a", .05, 1500); x.fillStyle = "rgba(255,255,255,.55)"; x.fillRect(0, h * .45, w, h * .1); }), roughness: 0.9 }),
     screenOn: new THREE.MeshStandardMaterial({ map: canvasTex(256, 160, (x, w, h) => { x.fillStyle = "#0e1622"; x.fillRect(0, 0, w, h); x.fillStyle = "#1c2a3d"; x.fillRect(0, 0, w, 22); for (let i = 0; i < 7; i++) { x.fillStyle = `rgba(216,180,106,${.25 + Math.random() * .4})`; x.fillRect(16, 34 + i * 17, 60 + Math.random() * 150, 8); } }), emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.25 })
   };
-  M.wall.bumpMap = M.wall.map; M.oak.envMapIntensity = 0.85; M.oak.roughness = 0.42; M.walnut.envMapIntensity = 0.9;
+  M.oak.envMapIntensity = 0.85; M.oak.roughness = 0.42; M.walnut.envMapIntensity = 0.9;
   M.screenOn.emissiveMap = M.screenOn.map;
   // 🪵 خامات Poly Haven الحقيقية (PBR: لون + تفاصيل بارزة + خشونة) — بتتكرر بمقاسها الحقيقي بالمتر
   const texLoader = new THREE.TextureLoader();
@@ -1629,7 +1630,18 @@ function buildWorld() {
   M.leather = tex("leather031", 0.6); M.fabric = tex("brownleather", 0.8);
   M.steel = tex("metal049a", 1.0, { envMapIntensity: 1.2 }, { metal: true });
   M.black = tex("plastic003", 0.6); M.rack = tex("plastic0010", 1.0); M.pot = tex("glazedterracotta001", 0.6);
-  M.marbleChk = tex("tiles012", 1.2, { envMapIntensity: 1.25 });
+  M.marbleChk = tex("travertine009", 1.6, { envMapIntensity: 1.1, color: 0xe2d8c6 }); M.marbleChk.roughnessMap = null; M.marbleChk.roughness = 0.32;
+  // 🏛️ الهوية الجديدة: خامات حقيقية على الجدران والسجاد والخشب والرخام والسقف (نفس المواد، فالثيمات والأنظمة بتضل شغالة)
+  function skin(mat, name, meters, extra = {}) {
+    const ld = (suf, srgb) => { const t = texLoader.load(`${API}/asset/t-${name}-${suf}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+    mat.map = ld("diff", true); mat.normalMap = ld("nor"); mat.roughnessMap = ld("rough"); mat.roughness = 1; mat.bumpMap = null; Object.assign(mat, extra);
+    mat.userData.uvm = meters; mat.userData.tex = name; mat.needsUpdate = true;
+  }
+  skin(M.carpet, "carpet016", 2.0); skin(M.carpet2, "carpet016", 2.0);
+  skin(M.wall, "beigewall001", 2.5, { color: new THREE.Color(0xffffff) });
+  skin(M.walnut, "blackwalnut01", 1.5, { color: new THREE.Color(0xffffff), envMapIntensity: 0.9 });
+  skin(M.marble, "marble01", 1.2, { color: new THREE.Color(0xffffff), envMapIntensity: 1.2 });
+  skin(M.ceiling, "officeceiling003", 1.2, { color: new THREE.Color(0xffffff), emissive: new THREE.Color(0x1a1917) });
   { const ir = texLoader.load(`${API}/asset/t-imperfection-rough.jpg`); ir.wrapS = ir.wrapT = THREE.RepeatWrapping; M.glass.roughnessMap = ir; M.glass.roughness = 0.35; M.glass.needsUpdate = true; }
   // تكرار الخامة حسب المقاس الحقيقي للجسم (بدل ما تنمط على كل وجه)
   function worldUV(geo, w, h, d, meters) {
@@ -1683,7 +1695,8 @@ function buildWorld() {
   if (southEnd < XEND) ROOMS.push({ id: "lounge2", name: "استراحة", x0: southEnd, x1: XEND, z0: ZS, z1: -CZ });
 
   floor(-26, X0, ZS, ZN, M.marbleChk); floor(X0, XEND, -CZ, CZ, M.tiles);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(XEND + 26, ZN - ZS), M.ceiling); ceil.rotation.x = Math.PI / 2; ceil.position.set((XEND - 26) / 2, H, 0); scene.add(ceil);
+  const ceilG = new THREE.PlaneGeometry(XEND + 26, ZN - ZS); { const uv = ceilG.attributes.uv, u = M.ceiling.userData.uvm || 0; if (u) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (XEND + 26) / u, uv.getY(i) * (ZN - ZS) / u); }
+  const ceil = new THREE.Mesh(ceilG, M.ceiling); ceil.rotation.x = Math.PI / 2; ceil.position.set((XEND - 26) / 2, H, 0); scene.add(ceil);
   // 🏙️ الشركة بآخر طابق ببرج عملاق (~500م): المدينة كلها تحتنا
   {
     const DROP = 480, cxT = (XEND - 26) / 2, hw = (XEND + 26) / 2 + 1.5, hd = (ZN - ZS) / 2 + 1.5;
@@ -2293,7 +2306,7 @@ function buildWorld() {
       // مكتب المدير
       const dz = side > 0 ? r.z0 + 7.5 : r.z1 - 7.5;
       desk(cx, dz, 2.6, 1.1, M.walnut);
-      const chairZ = dz - towardDoor * 0.95; if (!kit("office-oa-chair-kit", "HB", cx, chairZ, side > 0 ? Math.PI : 0, { collide: false })) chair(cx, chairZ, side > 0 ? Math.PI : 0);
+      const chairZ = dz - towardDoor * 0.95; if (!kit("barberchair01", "*", cx, chairZ - towardDoor * 0.35, side > 0 ? Math.PI : 0, { collide: false }) && !kit("office-oa-chair-kit", "HB", cx, chairZ, side > 0 ? Math.PI : 0, { collide: false })) chair(cx, chairZ, side > 0 ? Math.PI : 0);
       kit("elec-kbd-kit", "KBF", cx, dz - towardDoor * 0.28, side > 0 ? 0 : Math.PI, { collide: false, y: 0.76 });
       const fr = side > 0 ? 0 : Math.PI, dy = { collide: false, y: 0.76 };
       kit("room-table-lamp-kit", "DL", cx + 1.08, dz + towardDoor * 0.25, fr + 0.5, dy); kit("room-table-clock-kit", "MC", cx - 1.05, dz + towardDoor * 0.2, fr - 0.3, dy);
@@ -3164,12 +3177,12 @@ function buildWorld() {
 
   // ═════════ 🧭 المهمة الحالية: عمود ضو فوق الهدف + طريق مضيء على الأرض + خريطة صغيرة ═════════
   let quest = null;
-  const qMat = new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending });
+  const qMat = new THREE.MeshBasicMaterial({ color: 0x2ee05a, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending });
   const beacon = new THREE.Group(); beacon.userData.dynamic = true; beacon.visible = false; scene.add(beacon);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.45, 3.2, 24, 1, true), qMat); beam.position.y = 1.6; beacon.add(beam);
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshStandardMaterial({ color: 0xffd36b, emissive: 0xffb300, emissiveIntensity: 2.2, metalness: 0.4, roughness: 0.2 })); gem.position.y = 2.45; beacon.add(gem);
-  const ringQ = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 40), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide })); ringQ.rotation.x = -Math.PI / 2; ringQ.position.y = 0.03; beacon.add(ringQ);
-  const DOTS = 160, dotIM = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075, 12), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.85, depthWrite: false }), DOTS);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshStandardMaterial({ color: 0x2ee05a, emissive: 0x16b83c, emissiveIntensity: 2.2, metalness: 0.4, roughness: 0.2 })); gem.position.y = 2.45; beacon.add(gem);
+  const ringQ = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 40), new THREE.MeshBasicMaterial({ color: 0x2ee05a, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide })); ringQ.rotation.x = -Math.PI / 2; ringQ.position.y = 0.03; beacon.add(ringQ);
+  const DOTS = 160, dotIM = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075, 12), new THREE.MeshBasicMaterial({ color: 0x2ee05a, transparent: true, opacity: 0.85, depthWrite: false }), DOTS);
   dotIM.userData.dynamic = true; dotIM.frustumCulled = false; dotIM.count = 0; scene.add(dotIM);
   const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), _ds = new THREE.Vector3(1, 1, 1), _dv = new THREE.Vector3();
   function questTarget() {
@@ -3203,23 +3216,46 @@ function buildWorld() {
   }
   // 🗺️ الخريطة الصغيرة
   const mm = document.getElementById("miniMap"), mx2 = mm && mm.getContext("2d");
+  // رادار دائري: بيلف مع اتجاهك (قدامك دايماً لفوق)، والمهمة ومسارها والشخص المطلوب بالأخضر. M = الخريطة الكاملة
+  const bigMap = { on: false };
   function drawMiniMap() {
-    if (!mx2) return; const W = mm.width, Hh = mm.height, x0 = -26, x1 = XEND, z0 = ZS, z1 = ZN;
-    const k = Math.min((W - 16) / (x1 - x0), (Hh - 16) / (z1 - z0)), ox = (W - (x1 - x0) * k) / 2, oy = (Hh - (z1 - z0) * k) / 2;
-    const P = (x, z) => [ox + (x - x0) * k, oy + (z1 - z) * k];
-    mx2.clearRect(0, 0, W, Hh);
-    for (const r of ROOMS) { const [a, b] = P(r.x0, r.z1), [c, d] = P(r.x1, r.z0);
-      mx2.fillStyle = r.id === "corridor" ? "#2b3240" : r.id === "executive" ? "#4a3a22" : r.id === "reception" ? "#33302a" : r.id === "games" ? "#1f3a2c" : "#232a35"; mx2.fillRect(a, b, c - a, d - b);
-      mx2.strokeStyle = "#5b6578"; mx2.lineWidth = 1; mx2.strokeRect(a + 0.5, b + 0.5, c - a - 1, d - b - 1);
-      if (r.id !== "corridor" && (c - a) > 26) { mx2.fillStyle = "#9aa4b5"; mx2.font = "16px Tahoma"; mx2.textAlign = "center"; mx2.fillText(r.name.split(" ")[0].slice(0, 9), (a + c) / 2, (b + d) / 2 + 5); } }
-    for (const r of rooms) if (r.door) { const [a, b] = P(r.door.x - 0.9, (r.door.zIn + r.door.zOut) / 2); mx2.fillStyle = "#9fd6ff"; mx2.fillRect(a, b - 2, 1.8 * k, 4); }
-    for (const p of Object.values(empPeople)) { const [a, b] = P(p.g.position.x, p.g.position.z); mx2.fillStyle = p.walkingNow ? "#9fe3cf" : "#c9b37e"; mx2.beginPath(); mx2.arc(a, b, 3.2, 0, 7); mx2.fill(); }
-    if (qPath) { mx2.strokeStyle = "#ffd36b"; mx2.lineWidth = 3; mx2.setLineDash([6, 5]); mx2.beginPath(); qPath.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? mx2.lineTo(a, b) : mx2.moveTo(a, b); }); mx2.stroke(); mx2.setLineDash([]); }
-    const t = questTarget(); if (t) { const [a, b] = P(t.mark.x, t.mark.z), pu = 7 + Math.sin(qT * 5) * 2; mx2.fillStyle = "#ffd36b"; mx2.font = `${Math.round(pu * 3)}px Tahoma`; mx2.textAlign = "center"; mx2.fillText("★", a, b + pu); }
-    const o = controls.getObject().position, [a, b] = P(o.x, o.z); camera.getWorldDirection(fwd); const ang = Math.atan2(fwd.x, -fwd.z);
-    mx2.save(); mx2.translate(a, b); mx2.rotate(ang); mx2.fillStyle = "#4fc3ff"; mx2.beginPath(); mx2.moveTo(0, -11); mx2.lineTo(7, 8); mx2.lineTo(0, 4); mx2.lineTo(-7, 8); mx2.closePath(); mx2.fill(); mx2.restore();
+    if (!mx2) return; const big = bigMap.on, W = mm.width, Hh = mm.height, R = big ? 0 : Math.min(W, Hh) / 2 - 4, cx = W / 2, cy = Hh / 2;
+    const o = controls.getObject().position; camera.getWorldDirection(fwd); const th = big ? 0 : Math.atan2(fwd.x, fwd.z) + Math.PI;
+    const k = big ? Math.min((W - 40) / (XEND + 26), (Hh - 40) / (ZN - ZS)) : R / 22, fcx = big ? (XEND - 26) / 2 : o.x, fcz = big ? 0 : o.z;
+    const cs = Math.cos(th), sn = Math.sin(th);
+    const P = (x, z) => { const dx = (x - fcx) * k, dy = (fcz - z) * k; return [cx + dx * cs - dy * sn, cy + dx * sn + dy * cs]; };
+    const poly = (pts) => { mx2.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? mx2.lineTo(a, b) : mx2.moveTo(a, b); }); mx2.closePath(); };
+    mx2.clearRect(0, 0, W, Hh); mx2.save();
+    if (!big) { mx2.beginPath(); mx2.arc(cx, cy, R, 0, 7); mx2.clip(); }
+    mx2.fillStyle = "#3f5f73"; mx2.fillRect(0, 0, W, Hh);   // الخلفية: سماء/مدينة تحت
+    for (let gx = -40; gx < 140; gx += 8) { poly([[gx, ZS - 30], [gx + 0.15, ZS - 30], [gx + 0.15, ZN + 30], [gx, ZN + 30]]); mx2.fillStyle = "rgba(255,255,255,.05)"; mx2.fill(); }
+    poly([[-26, ZS], [XEND, ZS], [XEND, ZN], [-26, ZN]]); mx2.fillStyle = "#1c2128"; mx2.fill();   // أرضية البرج
+    for (const r of ROOMS) { poly([[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]]);
+      mx2.fillStyle = r.id === "corridor" ? "#8b939c" : r.id === "reception" ? "#6f7780" : r.id === "executive" ? "#5a4c38" : r.id.startsWith("lounge") || r.id === "games" ? "#3d5a45" : "#3a414b"; mx2.fill();
+      mx2.strokeStyle = "rgba(0,0,0,.55)"; mx2.lineWidth = 2; mx2.stroke(); }
+    for (const r of rooms) if (r.door) { const zm = (r.door.zIn + r.door.zOut) / 2; poly([[r.door.x - 0.9, zm - 0.25], [r.door.x + 0.9, zm - 0.25], [r.door.x + 0.9, zm + 0.25], [r.door.x - 0.9, zm + 0.25]]); mx2.fillStyle = "#8b939c"; mx2.fill(); }
+    mx2.textAlign = "center"; mx2.font = `700 ${big ? 15 : 13}px Tahoma`; mx2.lineWidth = 3; mx2.strokeStyle = "rgba(0,0,0,.75)"; mx2.fillStyle = "#f2f2f2";
+    for (const r of ROOMS) if (r.id !== "corridor" && (r.x1 - r.x0) * k > 34) { const [a, b] = P((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); const t = r.name.split(" ").slice(0, 2).join(" "); mx2.strokeText(t, a, b + 4); mx2.fillText(t, a, b + 4); }
+    const t = questTarget(), tgtEmp = t && quest && quest.emp;
+    for (const [id, p] of Object.entries(empPeople)) { const [a, b] = P(p.g.position.x, p.g.position.z); const hit = tgtEmp === id;
+      mx2.beginPath(); mx2.arc(a, b, hit ? 6 : 4, 0, 7); mx2.fillStyle = hit ? "#3ddc5a" : "#e8e8e8"; mx2.fill(); mx2.lineWidth = 1.5; mx2.strokeStyle = "#000"; mx2.stroke(); }
+    if (qPath) { mx2.lineCap = "round"; mx2.lineJoin = "round"; for (const [w, c] of [[big ? 9 : 8, "rgba(0,0,0,.6)"], [big ? 5 : 5, "#2ee05a"]]) { mx2.strokeStyle = c; mx2.lineWidth = w; mx2.beginPath(); qPath.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? mx2.lineTo(a, b) : mx2.moveTo(a, b); }); mx2.stroke(); } }
+    if (t) { let [a, b] = P(t.mark.x, t.mark.z); if (!big) { const dx = a - cx, dy = b - cy, L = Math.hypot(dx, dy); if (L > R - 12) { a = cx + dx / L * (R - 12); b = cy + dy / L * (R - 12); } }
+      const pu = 1 + Math.sin(qT * 5) * 0.15; mx2.beginPath(); mx2.arc(a, b, 10 * pu, 0, 7); mx2.fillStyle = "#2ee05a"; mx2.fill(); mx2.lineWidth = 2.5; mx2.strokeStyle = "#0b2a12"; mx2.stroke();
+      mx2.fillStyle = "#0b2a12"; mx2.font = "900 13px Tahoma"; mx2.fillText("!", a, b + 5); }
+    { const [a, b] = P(o.x, o.z), ang = big ? Math.atan2(fwd.x, fwd.z) + Math.PI : 0;   // أنت: سهم أبيض
+      mx2.save(); mx2.translate(a, b); mx2.rotate(-ang + (big ? 0 : 0)); mx2.beginPath(); mx2.moveTo(0, -11); mx2.lineTo(8, 9); mx2.lineTo(0, 4); mx2.lineTo(-8, 9); mx2.closePath();
+      mx2.fillStyle = "#fff"; mx2.fill(); mx2.lineWidth = 2; mx2.strokeStyle = "#000"; mx2.stroke(); mx2.restore(); }
+    mx2.restore();
+    if (!big) { mx2.beginPath(); mx2.arc(cx, cy, R, 0, 7); mx2.lineWidth = 6; mx2.strokeStyle = "#111"; mx2.stroke(); mx2.lineWidth = 2; mx2.strokeStyle = "#2ee05a"; mx2.stroke();
+      const [na, nb] = (() => { const d = (R - 2); return [cx - Math.sin(th) * d, cy - Math.cos(th) * d]; })(); mx2.beginPath(); mx2.arc(na, nb, 10, 0, 7); mx2.fillStyle = "#111"; mx2.fill(); mx2.fillStyle = "#fff"; mx2.font = "700 12px Tahoma"; mx2.fillText("N", na, nb + 4); }
+    else { mx2.fillStyle = "rgba(255,255,255,.85)"; mx2.font = "700 15px Tahoma"; mx2.textAlign = "right"; mx2.fillText("خريطة المقر — N أو Esc للإغلاق", W - 16, 24); }
   }
-  setInterval(() => { if (!document.hidden) drawMiniMap(); }, 250);
+  function toggleBigMap(v) { bigMap.on = v ?? !bigMap.on; mm.classList.toggle("big", bigMap.on); mm.width = bigMap.on ? 1400 : 440; mm.height = bigMap.on ? 900 : 440; drawMiniMap(); }
+  addEventListener("keydown", (e) => { if (e.code === "KeyN" && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) toggleBigMap(); else if (e.key === "Escape" && bigMap.on) toggleBigMap(false); });
+  mm && mm.addEventListener("click", () => toggleBigMap());
+  setInterval(() => { if (!document.hidden) drawMiniMap(); }, 100);
+
   if (!quest) dotIM.count = 0;
 
   // 🌈 ثيمات الألوان (بتتغير فوراً لأن الأجسام المدموجة بتشارك نفس المواد)
@@ -3401,7 +3437,7 @@ function buildWorld() {
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/bookcase.glb`); window.__bookGLB = g.scene; } catch (e) { console.warn("bookcase model:", e && e.message); }
   // 🪑 أطقم الأثاث المرفوعة (كل ملف فيه كذا موديل؛ كل موديل أجزاؤه بتبدأ بنفس البادئة)
   window.__kits = {};
-  await Promise.all(["office-oa-chair-kit", "office-meeting-chair-kit", "office-reception-sofa-kit", "office-security-gate-kit", "office-filing-cabinet-kit", "office-locker-kit", "office-projector-screen-kit", "town-alley-potted-plant-cluster", "nature-grass-reed-kit", "room-upright-piano-kit", "school-reed-organ-kit", "elec-kbd-kit", "restaurant-waiting-area", "room-oshiire-kit", "restaurant-zashiki-shoe-cabinet", "room-interior-stair-kit", "live-arena-seating-kit", "room-book-kit", "room-printer-kit", "office-binder-file-kit", "room-table-clock-kit", "room-table-lamp-kit", "chandelier02", "coffeetable01", "calathea01", "frame01", "mirror01", "pottedplant01", "armchair01", "sofa01", "barchair01", "ceilinglamp01", "tv01"]
+  await Promise.all(["office-oa-chair-kit", "office-meeting-chair-kit", "office-reception-sofa-kit", "office-security-gate-kit", "office-filing-cabinet-kit", "office-locker-kit", "office-projector-screen-kit", "town-alley-potted-plant-cluster", "nature-grass-reed-kit", "room-upright-piano-kit", "school-reed-organ-kit", "elec-kbd-kit", "restaurant-waiting-area", "room-oshiire-kit", "restaurant-zashiki-shoe-cabinet", "room-interior-stair-kit", "live-arena-seating-kit", "room-book-kit", "room-printer-kit", "office-binder-file-kit", "room-table-clock-kit", "room-table-lamp-kit", "chandelier02", "coffeetable01", "calathea01", "frame01", "mirror01", "pottedplant01", "armchair01", "sofa01", "barchair01", "ceilinglamp01", "tv01", "barberchair01"]
     .map(k => new GLTFLoader().loadAsync(`${API}/asset/kit-${k}.glb`).then(g => { window.__kits[k] = g.scene; }).catch(e => console.warn("kit", k, e && e.message))));
   window.__decor = {};
   await Promise.all(["corridor", "living", "props"].map(async (k) => { try { window.__decor[k] = (await new GLTFLoader().loadAsync(`${API}/asset/decor-${k}.glb`)).scene; } catch (e) { console.warn("decor", k, e && e.message); } }));
