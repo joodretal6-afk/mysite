@@ -34,7 +34,14 @@
     C.floor(X0, X1, SZ - CW, SZ + CW, stone); C.floor(X0, 0, Z0, Z1, stone);
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0), M.ceiling); ceil.rotation.x = Math.PI / 2; ceil.position.set((X0 + X1) / 2, H, (Z0 + Z1) / 2); scene.add(ceil);
     for (const [a, b, z] of [[X0, X1, Z0 - 0.1], [X0, X1, Z1 + 0.1]]) box(b - a, H, 0.2, M.wall, (a + b) / 2, H / 2, z, { collide: true });
-    for (const [x] of [[X0 - 0.1], [X1 + 0.1]]) box(0.2, H, Z1 - Z0, M.wall, x, H / 2, (Z0 + Z1) / 2, { collide: true });
+    box(0.2, H, Z1 - Z0, M.wall, X0 - 0.1, H / 2, (Z0 + Z1) / 2, { collide: true });
+    // 🚪 المدخل الرئيسي للمول (شرق الممر): زجاج سحّاب بيفتح لحاله لما يقرب زبون، والزباين بيفوتوا ويطلعوا منه
+    const EG = 2.2; box(0.2, H, (SZ - EG) - Z0, M.wall, X1 + 0.1, H / 2, (Z0 + SZ - EG) / 2, { collide: true }); box(0.2, H, Z1 - (SZ + EG), M.wall, X1 + 0.1, H / 2, (SZ + EG + Z1) / 2, { collide: true });
+    box(0.25, H - 2.7, EG * 2, M.walnut, X1 + 0.1, 2.7 + (H - 2.7) / 2, SZ); colliders.push({ minX: X1 - 0.05, maxX: X1 + 0.3, minZ: SZ - EG, maxZ: SZ + EG });
+    S.doorL = box(0.05, 2.6, EG, M.glass, X1 + 0.1, 1.3, SZ - EG / 2, { cast: false }); S.doorR = box(0.05, 2.6, EG, M.glass, X1 + 0.1, 1.3, SZ + EG / 2, { cast: false }); S.doorZ = SZ; S.EG = EG;
+    { const t = label("🚪 المدخل الرئيسي", 3.6, 0.4, { bg: "#0e1118", color: "#e3c17a" }); t.position.set(X1 - 0.06, 3.0, SZ); t.rotation.y = -Math.PI / 2; scene.add(t); }
+    C.floor(X1 + 0.2, X1 + 8, SZ - 6, SZ + 6, M.concrete || stone);   // رصيف برّا المدخل
+    S.ENTRY = [X1 + 5, SZ]; S.INSIDE = [X1 - 1.5, SZ];
     // شريط ضوء دافي على طول الممر + لمبات
     const strip = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffd9a0, emissiveIntensity: 2.2 });
     for (const z of [SZ - CW + 0.3, SZ + CW - 0.3]) box(X1 - X0, 0.04, 0.12, strip, (X0 + X1) / 2, H - 0.03, z, { cast: false });
@@ -79,6 +86,17 @@
         x.fillStyle = k.color; x.fillRect(0, h - 14, w, 14); x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl"; x.fillStyle = "#fff"; x.font = "800 96px Tahoma"; x.shadowColor = k.color; x.shadowBlur = 24; x.fillText(`${s.name} ${k.icon}`, w / 2, h / 2 - 6); });
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(SW - 0.6, (SW - 0.6) * 192 / 1024), new THREE.MeshStandardMaterial({ map: signT, emissive: 0xffffff, emissiveMap: signT, emissiveIntensity: 1.1, roughness: 0.4 }));
       sign.position.set(cx, 3.0, fz - inward * 0.11); sign.rotation.y = side > 0 ? Math.PI : 0; scene.add(sign);
+      // 🏷️ بوسترات على زجاج الواجهة: الأسعار يمين الباب، والعروض يسار الباب
+      const offers = Object.entries(s.offers || {}).flatMap(([prod, o]) => Object.entries(o || {}).map(([q, v]) => `${q} ${prod} بـ ${v}د`));
+      const poster = (title, lines, px, hot) => { const t = canvasTex(512, 720, (x, w, h) => { x.fillStyle = hot ? "#b3261e" : "#fffaf0"; x.fillRect(0, 0, w, h); x.fillStyle = hot ? "#ffd54a" : k.color; x.fillRect(0, 0, w, 130);
+          x.fillStyle = hot ? "#b3261e" : "#1b1b1b"; x.textAlign = "center"; x.font = "900 72px Tahoma"; x.fillText(title, w / 2, 95); x.fillStyle = hot ? "#fff" : "#1b1b1b";
+          (lines.length ? lines : ["زورونا 🌿"]).slice(0, 6).forEach((ln, i) => { x.font = `800 ${ln.length > 16 ? 38 : 46}px Tahoma`; x.fillText(ln, w / 2, 220 + i * 84); });
+          x.font = "700 34px Tahoma"; x.fillText(s.name, w / 2, h - 34); });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.55), new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.45, roughness: 0.6 }));
+        m.position.set(px, 1.45, fz - inward * 0.045); m.rotation.y = side > 0 ? Math.PI : 0; scene.add(m); };
+      poster("الأسعار", Object.entries(s.prices || {}).map(([n, v]) => `${n}: ${v}د`), cx + 2.6 * (side > 0 ? -1 : 1), false);
+      poster("🔥 العروض", offers.length ? offers : ["توصيل لكل المملكة"], cx - 2.6 * (side > 0 ? -1 : 1), true);
+      s.offerLines = offers;
       // إضاءة سقف المتجر (لوح مضيء، بلا أضواء حقيقية عشان الأداء)
       box(SW - 2, 0.03, DEPTH - 3, new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff3dc, emissiveIntensity: 1.4 }), cx, H - 0.02, mid, { cast: false });
       // الكاونتر + الكاشير
@@ -94,53 +112,97 @@
       s.drawBoard();
       // 🧀 بضاعة حسب نوع المتجر
       const shelfZ = bz - inward * 0.45;
-      for (const sx of [-3.0, 3.0]) { box(2.2, 2.0, 0.5, M.walnut, cx + sx, 1.0, shelfZ, { collide: true }); for (let r = 0; r < 4; r++) box(2.2, 0.04, 0.52, M.marble, cx + sx, 0.25 + r * 0.5, shelfZ - inward * 0.01); }
-      goods(C, s.kind, cx, shelfZ, inward, cz);
+      // رفوف مفتوحة (ظهر + جوانب + ألواح) عشان البضاعة تبين
+      for (const sx of [-3.0, 3.0]) { box(2.2, 2.1, 0.04, M.walnut, cx + sx, 1.05, shelfZ + inward * 0.23, { collide: true }); for (const ex of [-1.1, 1.1]) box(0.04, 2.1, 0.5, M.walnut, cx + sx + ex, 1.05, shelfZ);
+        for (let r = 0; r < 4; r++) box(2.2, 0.035, 0.5, M.walnut, cx + sx, 0.25 + r * 0.5, shelfZ); colliders.push({ minX: cx + sx - 1.1, maxX: cx + sx + 1.1, minZ: shelfZ - 0.25, maxZ: shelfZ + 0.25 }); }
+      goods(C, s, cx, shelfZ, inward, cz);
       // باب: نقطة الوقوف قدام الكاونتر وأماكن التسوّق
       s.cx = cx; s.fz = fz; s.bz = bz; s.inward = inward; s.x0 = x0; s.x1 = x1;
       s.spots = [[cx - 1.2, cz - inward * 1.0], [cx + 1.2, cz - inward * 1.0], [cx - 3.0, shelfZ - inward * 1.1], [cx + 3.0, shelfZ - inward * 1.1], [cx - 2.6, fz + inward * 2.0], [cx + 2.6, fz + inward * 2.2]];
       S.byId[s.id] = s;
     };
     north.forEach((s, i) => place(s, i, 1)); south.forEach((s, i) => place(s, i, -1));
+    // ✅ ركن الطلبات المؤكدة: الزبون اللي أكّد طلبه بيطلع من المتجر وبيوقف هون لحاله
+    { const zx0 = X0 + 1, zx1 = -1, zz0 = Z0 + 0.8, zz1 = SZ - CW - 1.2;
+      C.floor(zx0, zx1, zz0, zz1, new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => { x.fillStyle = "#1f5f3a"; x.fillRect(0, 0, w, h); x.strokeStyle = "#e3c17a"; x.lineWidth = 8; x.strokeRect(8, 8, w - 16, h - 16); }), roughness: 0.95 }));
+      const t = label("✅ الطلبات المؤكدة اليوم", 5, 0.5, { bg: "#0f3a22", color: "#b9f5c9" }); t.position.set((zx0 + zx1) / 2, 2.6, Z0 + 0.02); scene.add(t);
+      S.orderSpots = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) S.orderSpots.push([zx0 + 0.9 + c * 1.6, zz0 + 1.2 + r * 1.9]);
+      S.orderZone = { x0: zx0, x1: zx1, z0: zz0, z1: zz1 }; }
+    // 📢 لوحة عروض اليوم بالصالة (من كل المتاجر)
+    { const t = canvasTex(1024, 640, (x, w, h) => { x.fillStyle = "#b3261e"; x.fillRect(0, 0, w, h); x.fillStyle = "#ffd54a"; x.textAlign = "center"; x.font = "900 70px Tahoma"; x.fillText("🔥 عروض اليوم بالمول", w / 2, 90); x.fillStyle = "#fff"; x.font = "700 40px Tahoma";
+        S.stores.flatMap(st => Object.entries(st.offers || {}).flatMap(([pr, o]) => Object.entries(o || {}).map(([q, v]) => `${st.name}: ${q} ${pr} بـ ${v}د`))).slice(0, 9).forEach((ln, i) => x.fillText(ln, w / 2, 170 + i * 52)); });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.0), new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.7 })); m.position.set(-1.5, 1.8, Z1 - 0.12); m.rotation.y = Math.PI; scene.add(m); }
     // نباتات بالصالة
     for (const [x, z] of [[X0 + 1, Z0 + 1], [X0 + 1, Z1 - 1], [-1, Z0 + 1], [-1, Z1 - 1]]) C.plant(x, z, 1.2);
     // الأضواء بتشتغل بس لما تكون بالطابق (أداء)
     S.lights = lights; lights.forEach(l => l.visible = false);
     S.drawDir();
-    window.__hqMapAlt = (x, z) => z > SZ - 60 ? { b: S.b, rooms: [{ id: "corridor", name: "الممر", x0: X0, x1: X1, z0: SZ - CW, z1: SZ + CW }, { id: "reception", name: "المصعد", x0: X0, x1: 0, z0: Z0, z1: Z1 },
+    window.__hqMapAlt = (x, z) => z > SZ - 60 ? { b: S.b, rooms: [{ id: "corridor", name: "الممر", x0: X0, x1: X1, z0: SZ - CW, z1: SZ + CW }, { id: "reception", name: "المصعد", x0: X0, x1: 0, z0: Z0, z1: Z1 }, { id: "lounge", name: "طلبات مؤكدة", ...S.orderZone },
       ...S.stores.filter(s => s.cx != null).map(s => ({ id: "store", name: s.name, color: KIND[s.kind].color + "99", x0: s.x0, x1: s.x1, z0: Math.min(s.fz, s.bz), z1: Math.max(s.fz, s.bz) }))],
-      people: [...S.cust.values()].map(c => ({ x: c.p.g.position.x, z: c.p.g.position.z, hit: S.chat && S.chat.key === c.d.key, color: c.d.angry ? "#ff4d4d" : "#2ee05a" })) } : null;
+      people: [...S.cust.values()].map(c => ({ x: c.p.g.position.x, z: c.p.g.position.z, hit: S.chat && S.chat.key === c.d.key, color: c.d.angry ? "#ff4d4d" : c.d.ordered ? "#4fb3ff" : "#2ee05a" })) } : null;
     poll(); setInterval(poll, 20000); setInterval(refreshStores, 60000);
   }
 
-  function goods(C, kind, cx, shelfZ, inward, cz) {
-    const { THREE, box, scene } = C;
-    const mat = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-    const tin = mat(0xc9ccd1, 0.3), tin2 = mat(0xb8bcc2, 0.35);
-    const cyl = (r, h, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), m); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = true; scene.add(o); return o; };
+  // ═════════ بضاعة واقعية ═════════
+  const texCache = {};
+  function cheeseTex(C, tone) {   // سطح جبنة بيضاء/نابلسية: كريمي مع نقش خفيف وثقوب صغيرة
+    const k = "ch" + tone; if (texCache[k]) return texCache[k];
+    return (texCache[k] = C.canvasTex(256, 256, (x, w, h) => { x.fillStyle = tone; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2200; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? "120,100,60" : "255,255,255"},${Math.random() * .07})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+      for (let i = 0; i < 26; i++) { x.fillStyle = "rgba(150,130,90,.18)"; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 2, 0, 0, 7); x.fill(); } }));
+  }
+  function labelTex(C, key, draw, w = 512, h = 512) { return texCache[key] || (texCache[key] = C.canvasTex(w, h, draw)); }
+  function goods(C, s, cx, shelfZ, inward, cz) {
+    const { THREE, box, scene, M } = C, kind = s.kind, K = KIND[kind] || KIND.general;
+    const mat = (c, r = 0.6, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra });
+    const products = Object.keys(s.prices || {}).length ? Object.keys(s.prices) : [s.name];
+    const add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; scene.add(o); return o; };
+    const faceRot = inward > 0 ? Math.PI : 0;   // الوجه المطبوع للبضاعة بيطلّع على الزبون (عكس الحيط)
     if (kind === "cheese") {
-      const white = mat(0xf7f3e8, 0.7), yellow = mat(0xf2d36b, 0.55), rind = mat(0xd9a441, 0.5);
-      for (const sx of [-3.0, 3.0]) for (let r = 0; r < 4; r++) for (let i = 0; i < 5; i++) {
-        const x = cx + sx - 0.85 + i * 0.42, y = 0.27 + r * 0.5, z = shelfZ - inward * 0.05;
-        if (r % 2) cyl(0.12, 0.3, tin, x, y + 0.15, z); else box(0.3, 0.16, 0.3, (i + r) % 3 ? white : yellow, x, y + 0.08, z);
-      }
-      // ثلاجة عرض قدام الكاونتر: قوالب جبنة بيضاء ونابلسية
-      box(3.6, 0.85, 0.9, mat(0xeef3f6, 0.3), cx, 0.43, cz - inward * 0.85, { collide: true });
-      box(3.6, 0.5, 0.9, C.M.glass, cx, 1.1, cz - inward * 0.85, { cast: false });
-      for (let i = 0; i < 7; i++) box(0.36, 0.14, 0.26, i % 2 ? white : yellow, cx - 1.45 + i * 0.48, 0.93, cz - inward * 0.85);
-      for (let i = 0; i < 3; i++) { const w = cyl(0.26, 0.14, rind, cx - 1.6 + i * 0.6, 1.1, cz + 0.02, 0); w.rotation.z = Math.PI / 2; w.position.y = 1.31; }
-    } else if (kind === "detergent") {
-      // جالونات 20 لتر (أزرق/أخضر/أبيض) على الرفوف وعلى طبليات على الأرض
-      const cols = [0x2f7fd0, 0x3fb68a, 0xf2f4f6, 0x8a5fc9], gal = (m, x, y, z, s = 1) => { box(0.26 * s, 0.38 * s, 0.2 * s, m, x, y + 0.19 * s, z); box(0.08 * s, 0.07 * s, 0.05 * s, mat(0x222222, 0.4), x - 0.06 * s, y + 0.41 * s, z); };
-      for (const sx of [-3.0, 3.0]) for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) gal(mat(cols[(i + r) % cols.length], 0.35), cx + sx - 0.9 + i * 0.36, 0.27 + r * 0.5, shelfZ - inward * 0.05, 0.8);
-      for (const px of [-1.6, 1.6]) { box(1.1, 0.12, 1.1, mat(0x9a7a4f, 0.8), cx + px, 0.06, cz - inward * 1.6, { collide: true }); for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (let l = 0; l < 2; l++) gal(mat(cols[(a + b + l) % 3], 0.35), cx + px - 0.34 + a * 0.34, 0.12 + l * 0.4, cz - inward * (1.6 - 0.3 + b * 0.3), 1); }
-    } else {
-      const cols = kind === "oil" ? [0x6f8a2a, 0xa3b34a, 0x2f4a1a] : kind === "honey" ? [0xe39a2a, 0xf0b54a, 0xc27a18] : kind === "roastery" ? [0x5a3a22, 0x7a5232, 0x3a2414] : kind === "meat" ? [0xb5473f, 0xe8ddd4, 0x8a2e28] : [0x4f97c2, 0xe9c46a, 0xd96c4a, 0x6bbf8a];
+      const white = mat(0xffffff, 0.55, { map: cheeseTex(C, "#f6f1e4") }), cream = mat(0xffffff, 0.5, { map: cheeseTex(C, "#efe3c4") });
+      const tinM = mat(0xd5d8dc, 0.28, { metalness: 0.85 }), brine = mat(0xe8efe9, 0.08, { transparent: true, opacity: 0.55 });
+      // 🥫 تنكة/نصية 4 كيلو مربعة ومطبوع عليها اسم المتجر والصنف
+      const tinLabel = (prod) => mat(0xffffff, 0.45, { map: labelTex(C, "tin" + s.id + prod, (x, w, h) => { x.fillStyle = "#f4f1ea"; x.fillRect(0, 0, w, h); x.fillStyle = K.color; x.fillRect(0, 0, w, 120); x.fillRect(0, h - 70, w, 70);
+        x.fillStyle = "#fff"; x.textAlign = "center"; x.font = "800 64px Tahoma"; x.fillText(s.name, w / 2, 84); x.fillStyle = "#3a2a12"; x.font = "800 82px Tahoma"; x.fillText("جبنة " + prod.replace(/^جبنة\s*/, ""), w / 2, 270);
+        x.font = "600 44px Tahoma"; x.fillText(s.unit ? s.unit.slice(0, 18) : "4 كيلو صافي", w / 2, 350); x.fillStyle = "#fff"; x.font = "700 40px Tahoma"; x.fillText("بلدي 100%", w / 2, h - 22); }) });
+      const tinGeo = new THREE.BoxGeometry(0.24, 0.3, 0.24), labGeo = new THREE.PlaneGeometry(0.22, 0.22);
+      const tin4 = (prod, x, y, z) => { add(tinGeo, tinM, x, y + 0.15, z); const l = add(labGeo, tinLabel(prod), x, y + 0.15, z - inward * 0.121, faceRot); l.castShadow = false; };
       for (const sx of [-3.0, 3.0]) for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) {
-        const x = cx + sx - 0.9 + i * 0.36, y = 0.27 + r * 0.5, z = shelfZ - inward * 0.05, m = mat(cols[(i + r) % cols.length], 0.45);
-        if (kind === "oil" || kind === "honey") cyl(0.08, 0.3, m, x, y + 0.15, z); else box(0.26, 0.3, 0.22, m, x, y + 0.15, z);
+        const x = cx + sx - 0.9 + i * 0.36, y = 0.27 + r * 0.5, z = shelfZ - inward * 0.02, prod = products[(i + r) % products.length];
+        if (r === 3) { // الرف الفوقاني: قوالب مفرّغة (فاكيوم) بلاستيك لامع
+          add(new THREE.BoxGeometry(0.28, 0.09, 0.2), cream, x, y + 0.05, z); add(new THREE.BoxGeometry(0.3, 0.1, 0.22), mat(0xffffff, 0.05, { transparent: true, opacity: 0.25 }), x, y + 0.05, z);
+        } else tin4(prod, x, y, z);
       }
-      for (let i = 0; i < 4; i++) box(0.4, 0.3, 0.3, mat(cols[i % cols.length], 0.5), cx - 1.2 + i * 0.8, 1.2, cz);
+      // ❄️ ثلاجة عرض: قاعدة بيضاء، زجاج مايل، وصواني نابلسية بماء الملح (قطع مستطيلة)
+      const fz = cz - inward * 0.95;
+      box(3.6, 0.8, 0.95, mat(0xf4f6f8, 0.35), cx, 0.4, fz, { collide: true }); box(3.6, 0.04, 0.95, mat(0x2a2d33, 0.4), cx, 0.82, fz);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.62), M.glass); glass.position.set(cx, 1.08, fz - inward * 0.43); glass.rotation.x = inward * -0.55; glass.rotation.y = faceRot; scene.add(glass);
+      for (let t = 0; t < 4; t++) { const tx = cx - 1.32 + t * 0.88;
+        box(0.8, 0.09, 0.62, tinM, tx, 0.88, fz); add(new THREE.PlaneGeometry(0.74, 0.56), brine, tx, 0.925, fz).rotation.x = -Math.PI / 2;
+        const piece = new THREE.BoxGeometry(0.1, 0.05, 0.07); for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) if ((a + b + t) % 5) add(piece, t % 2 ? white : cream, tx - 0.3 + a * 0.12, 0.9 + ((a * 7 + b) % 3) * 0.012, fz - 0.24 + b * 0.095, (a * b) % 3 * 0.15); }
+      // سعر صغير على كل صينية
+      products.slice(0, 4).forEach((prod, t) => { const tag = C.label(`${prod} ${s.prices[prod] ?? ""}د`, 0.7, 0.13, { bg: "#ffffff", color: "#1b1b1b" }); tag.position.set(cx - 1.32 + t * 0.88, 0.62, fz - inward * 0.48); tag.rotation.y = faceRot; scene.add(tag); });
+      // ميزان على الكاونتر
+      box(0.34, 0.06, 0.3, mat(0xdfe3e8, 0.25, { metalness: 0.6 }), cx + 1.4, 1.08, cz); box(0.2, 0.18, 0.04, mat(0x1a1d22, 0.4), cx + 1.4, 1.18, cz + inward * 0.12);
+    } else if (kind === "detergent") {
+      // 🧴 جالون 20 لتر حقيقي: جسم مستطيل بزوايا، كتف مايل، مقبض، غطا، وملصق مطبوع
+      const tint = (prod) => /كلور/.test(prod) ? 0xf3f5f7 : /فلاش|ارض|أرض/.test(prod) ? 0x37b36d : /فاتي/.test(s.name) ? 0x8a5fc9 : 0x2f7fd0;
+      const body = new THREE.BoxGeometry(0.28, 0.36, 0.22), shoulder = new THREE.CylinderGeometry(0.07, 0.14, 0.08, 4, 1), handle = new THREE.TorusGeometry(0.06, 0.016, 8, 16, Math.PI), cap = new THREE.CylinderGeometry(0.03, 0.03, 0.035, 14);
+      const lab = (prod) => mat(0xffffff, 0.4, { map: labelTex(C, "gal" + s.id + prod, (x, w, h) => { x.fillStyle = "#ffffff"; x.fillRect(0, 0, w, h); x.fillStyle = "#" + tint(prod).toString(16).padStart(6, "0"); x.fillRect(0, 0, w, 150);
+        x.fillStyle = /كلور/.test(prod) ? "#1f5fa8" : "#fff"; x.textAlign = "center"; x.font = "900 96px Tahoma"; x.fillText(s.name.replace(/\s*\d+$/, ""), w / 2, 112); x.fillStyle = "#123"; x.font = "800 70px Tahoma"; x.fillText(prod.replace(s.name, "").trim() || "جل غسيل", w / 2, 280);
+        x.fillStyle = "#c0392b"; x.font = "900 84px Tahoma"; x.fillText("20 لتر", w / 2, 420); }) });
+      const capM = mat(0x1d1f24, 0.4), labGeo = new THREE.PlaneGeometry(0.2, 0.2);
+      const gal = (prod, x, y, z, sc = 1) => { const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(sc); scene.add(g); const m = mat(tint(prod), 0.32);
+        const b = new THREE.Mesh(body, m); b.position.y = 0.18; g.add(b); const sh = new THREE.Mesh(shoulder, m); sh.position.y = 0.4; sh.rotation.y = Math.PI / 4; g.add(sh);
+        const hd = new THREE.Mesh(handle, m); hd.position.set(0.05, 0.43, 0); g.add(hd); const cp = new THREE.Mesh(cap, capM); cp.position.set(-0.07, 0.45, 0); g.add(cp);
+        const l = new THREE.Mesh(labGeo, lab(prod)); l.position.set(0, 0.17, -inward * 0.111); l.rotation.y = faceRot; g.add(l); g.traverse(o => { o.castShadow = true; }); };
+      for (const sx of [-3.0, 3.0]) for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) gal(products[(i + r) % products.length], cx + sx - 0.9 + i * 0.36, 0.27 + r * 0.5, shelfZ - inward * 0.02, 0.85);
+      // طبليات خشب عليها جالونات مرصوصة قدام الكاونتر
+      for (const px of [-1.6, 1.6]) { box(1.1, 0.12, 1.1, mat(0xa07c4f, 0.85), cx + px, 0.06, cz - inward * 1.7, { collide: true });
+        for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (let l = 0; l < 2; l++) gal(products[(a + b + l) % products.length], cx + px - 0.32 + a * 0.32, 0.12 + l * 0.46, cz - inward * (1.7 - 0.28 + b * 0.26), 1); }
+    } else {
+      const cols = [0x4f97c2, 0xe9c46a, 0xd96c4a, 0x6bbf8a];
+      for (const sx of [-3.0, 3.0]) for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) box(0.26, 0.3, 0.22, mat(cols[(i + r) % cols.length], 0.45), cx + sx - 0.9 + i * 0.36, 0.27 + r * 0.5 + 0.15, shelfZ - inward * 0.05);
     }
   }
 
@@ -148,7 +210,7 @@
   function goSales() { const C = window.__hqSalesCtx; C.teleport(-6.5, SZ, -Math.PI / 2); setFloor(true); C.toast("🛗 وصلت طابق المبيعات"); }
   function goHQ() { const C = window.__hqSalesCtx; C.teleport(-16.5, C.reception.z0 + 2.2, Math.PI); setFloor(false); C.toast("🛗 رجعت لمقر الشركة"); }
   function setFloor(on) { S.onFloor = on; (S.lights || []).forEach(l => l.visible = on); hud(); }
-  window.__hqSales = { goSales, goHQ, state: () => ({ stores: S.stores.length, customers: S.cust.size, onFloor: S.onFloor, chat: S.chat && S.chat.key }), openChat: (key) => { const c = S.cust.get(key); if (c) openChat(c); } };
+  window.__hqSales = { debug: () => [...S.cust.values()].map(c => [c.d.name, +c.p.g.position.x.toFixed(1), +c.p.g.position.z.toFixed(1), c.route.length, !!c.p.av, c.p.g.visible, c.zone]), goSales, goHQ, state: () => ({ stores: S.stores.length, customers: S.cust.size, onFloor: S.onFloor, chat: S.chat && S.chat.key }), openChat: (key) => { const c = S.cust.get(key); if (c) openChat(c); } };
 
   // ═════════ الزباين ═════════
   async function refreshStores() { try { const j = await getJSON(`${API}/sales/stores`); for (const n of j.stores || []) { const s = S.byId[n.id]; if (s) { s.prices = n.prices; s.today = n.today; s.drawBoard && s.drawBoard(); } } } catch {} }
@@ -157,55 +219,74 @@
     const keep = new Set(list.map(c => c.key));
     for (const d of list) { if ((S.dismissed.get(d.key) || 0) >= d.last_at) { keep.delete(d.key); continue; } const c = S.cust.get(d.key); if (d.angry && !(c && c.d.angry)) window.__hqSalesCtx.toast(`😠 زبون غاضب عند ${(S.byId[d.page_id] || {}).name || "متجر"}: «${(d.last || "").slice(0, 40)}»`); if (c) { c.d = d; setBubble(c); } else spawn(d); }
     for (const [k, c] of S.cust) if (!keep.has(k) && !c.leaving) leave(c);
+    for (const c of S.cust.values()) if ((S.dismissed.get(c.d.key) || 0) >= c.d.last_at && !c.leaving) leave(c);
     S.drawDir && S.drawDir(); hud();
+  }
+  const TINTS = [0x7a8899, 0x9a6b4f, 0x3f6e5a, 0x8a4f6b, 0x4f5f8a, 0x6b6b6b];
+  function storeExit(c) {   // من وين ما كان ⇠ للممر
+    const g = c.p.g.position, s = S.byId[c.d.page_id], z = Math.abs(g.z - SZ);
+    if (s && z > CW && g.x > -0.5) return [[g.x, s.fz + s.inward * 1.0], [s.cx, s.fz + s.inward * 1.0], [s.cx, SZ + (Math.random() - 0.5)]];
+    if (g.x < 0) return [[g.x, SZ - CW + 0.6], [0.5, SZ]];
+    return [[g.x, SZ]];
+  }
+  function toZone(c) {
+    if (c.zone != null) return; const free = S.orderSpots.findIndex((_, i) => ![...S.cust.values()].some(o => o.zone === i)); if (free < 0) return;
+    c.zone = free; const [zx, zz] = S.orderSpots[free]; c.route = [...storeExit(c), [0.5, SZ - CW + 0.6], [zx, SZ - CW - 0.6], [zx, zz]]; c.wait = 1e9;
   }
   function spawn(d) {
     const C = window.__hqSalesCtx, s = S.byId[d.page_id]; if (!s) return;
-    const female = Math.random() < 0.45, z = SZ + (Math.random() - 0.5) * 3;
-    const p = C.human({ x: -6, z, rot: Math.PI / 2, female, suit: [0x7a8899, 0x9a6b4f, 0x3f6e5a, 0x8a4f6b, 0x4f5f8a, 0x6b6b6b][Math.floor(Math.random() * 6)], shirt: 0xf1efe9 });
-    const c = { d, p, tag: null, bubble: null, route: [], wait: 0, it: null };
+    const h = [...d.key].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7), female = h % 100 < 42;
+    const [ex, ez] = S.ENTRY, p = C.human({ x: ex, z: ez + ((h % 7) - 3) * 0.25, rot: -Math.PI / 2, female, suit: TINTS[h % TINTS.length], shirt: 0xf1efe9 });
+    const c = { d, p, tag: null, bubble: null, route: [], wait: 0, it: null, zone: null };
     c.it = { kind: "pc", pos: new C.THREE.Vector3(), radius: 2.0, label: "", action: () => openChat(c) }; C.interact.push(c.it);
     S.cust.set(d.key, c); setBubble(c);
-    const enterX = s.cx + (Math.random() - 0.5) * 1.6;
-    c.route = [[enterX, SZ + (Math.random() - 0.5) * 2], [enterX, s.fz + s.inward * 1.2], s.spots[Math.floor(Math.random() * s.spots.length)]];
+    // 🧍 شكل بشري حقيقي (نفس شخصيات الموظفين، بس لبس عادي ومختلف لكل زبون)
+    if (C.realPerson) C.realPerson(p, { id: "cust-" + d.key, female, dept: "customer" }).catch(() => {});
+    const enterX = s.cx + ((h % 5) - 2) * 0.35;
+    c.route = [S.INSIDE, [enterX, SZ + ((h % 3) - 1) * 0.8], [enterX, s.fz + s.inward * 1.2], s.spots[h % s.spots.length]];
+    if (d.ordered) c.route.push(s.spots[0]);   // اللي طالب: بيمر على الكاونتر وبعدها بيروح لركن الطلبات
   }
   function setBubble(c) {
-    const C = window.__hqSalesCtx, s = S.byId[c.d.page_id];
-    // 😠 الزبون الغاضب: اسم أحمر ووجه زعلان وفقاعة حمرا، وبيطلع أحمر على الخريطة
-    if (c.tagAngry !== !!c.d.angry || !c.tag) { if (c.tag) c.p.g.remove(c.tag); c.tagAngry = !!c.d.angry; c.bubbleText = null;
-      c.tag = C.label(`${c.d.angry ? "😠 غاضب · " : ""}${c.d.name} · ${s ? s.name : ""}`, 1.9, 0.24, c.d.angry ? { bg: "#5a0f12", color: "#ffb3b3" } : { bg: "#0e1118", color: "#2ee05a" }); c.tag.position.y = 2.1; c.p.g.add(c.tag); }
-    c.it.label = `${c.d.angry ? "😠 زبون غاضب — " : ""}💬 احكي مع ${c.d.name} (${s ? s.name : ""})${c.d.ordered ? " · طلب اليوم ✓" : ""}`;
+    const C = window.__hqSalesCtx, s = S.byId[c.d.page_id], st = c.d.angry ? "angry" : c.d.ordered ? "ordered" : "normal";
+    // 😠 غاضب = أحمر · ✅ طالب = أزرق/أخضر بركن الطلبات · عادي = أخضر
+    if (c.tagState !== st || !c.tag) { if (c.tag) c.p.g.remove(c.tag); c.tagState = st; c.bubbleText = null;
+      const txt = st === "angry" ? `😠 غاضب · ${c.d.name} · ${s ? s.name : ""}` : st === "ordered" ? `✅ طلب #${c.d.ordered.id} · ${c.d.ordered.total}د · ${s ? s.name : ""}` : `${c.d.name} · ${s ? s.name : ""}`;
+      c.tag = C.label(txt, 2.1, 0.24, st === "angry" ? { bg: "#5a0f12", color: "#ffb3b3" } : st === "ordered" ? { bg: "#0f3a22", color: "#b9f5c9" } : { bg: "#0e1118", color: "#2ee05a" }); c.tag.position.y = 2.1; c.p.g.add(c.tag); }
+    c.it.label = `${c.d.angry ? "😠 زبون غاضب — " : ""}💬 احكي مع ${c.d.name} (${s ? s.name : ""})${c.d.ordered ? ` · ✅ طلب #${c.d.ordered.id}` : ""}`;
     const txt = c.d.last ? `«${c.d.last.slice(0, 38)}»` : "";
-    if (c.bubbleText === txt) return; c.bubbleText = txt;
-    if (c.bubble) { c.p.g.remove(c.bubble); c.bubble = null; }
-    if (txt) { c.bubble = C.label(txt, 2.4, 0.22, c.d.angry ? { bg: "#ffdddd", color: "#8a0f14" } : { bg: "#ffffff", color: "#111" }); c.bubble.position.y = 2.38; c.p.g.add(c.bubble); }
+    if (c.bubbleText !== txt) { c.bubbleText = txt; if (c.bubble) { c.p.g.remove(c.bubble); c.bubble = null; }
+      if (txt) { c.bubble = C.label(txt, 2.4, 0.22, c.d.angry ? { bg: "#ffdddd", color: "#8a0f14" } : { bg: "#ffffff", color: "#111" }); c.bubble.position.y = 2.38; c.p.g.add(c.bubble); } }
+    if (c.d.ordered && !c.leaving && c.zone == null && c.arrived) toZone(c);
   }
-  function leave(c) { c.leaving = true; c.route = [[c.p.g.position.x, SZ], [-6, SZ + (Math.random() - 0.5) * 2]]; }
+  function leave(c) { if (c.leaving) return; c.leaving = true; c.zone = null; c.route = [...storeExit(c), S.INSIDE, S.ENTRY]; }
   function remove(c) {
     const C = window.__hqSalesCtx; C.scene.remove(c.p.g); const i = C.people.indexOf(c.p); if (i >= 0) C.people.splice(i, 1);
-    const j = C.interact.indexOf(c.it); if (j >= 0) C.interact.splice(j, 1); S.cust.delete(c.d.key);
+    const j = C.interact.indexOf(c.it); if (j >= 0) C.interact.splice(j, 1); S.cust.delete(c.d.key); S.drawDir && S.drawDir(); hud();
   }
   window.__hqSalesTick = (dt, pp) => {
     if (!S.built) return; const nowOn = pp.z > SZ - 60; if (nowOn !== S.onFloor) setFloor(nowOn);
+    let nearDoor = false;
     for (const c of S.cust.values()) {
       const p = c.p, g = p.g; c.it.pos.set(g.position.x, 1.4, g.position.z);
+      if (Math.abs(g.position.x - S.INSIDE[0] - 1.5) < 3.2 && Math.abs(g.position.z - SZ) < 2.5) nearDoor = true;
       const dist = Math.hypot(pp.x - g.position.x, pp.z - g.position.z);
       for (const l of [c.tag, c.bubble]) if (l) { l.visible = dist < 14; if (l.visible) l.lookAt(pp.x, l.position.y + g.position.y, pp.z); }
       const talking = S.chat && S.chat.key === c.d.key;
       if (c.route.length && !talking) {
         const [tx, tz] = c.route[0], dx = tx - g.position.x, dz = tz - g.position.z, d = Math.hypot(dx, dz);
-        if (d < 0.1) { c.route.shift(); if (!c.route.length) { if (c.leaving) { remove(c); continue; } c.wait = 6 + Math.random() * 10; } }
-        else { const k = Math.min(1, 1.1 * dt / d); g.position.x += dx * k; g.position.z += dz * k; let da = Math.atan2(dx, dz) - g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); g.rotation.y += da * Math.min(1, dt * 7);
-          const s = Math.sin(p.phase * 6.5); p.legL.rotation.x = s * 0.45; p.legR.rotation.x = -s * 0.45; p.arms[0].sh.rotation.x = -s * 0.35; p.arms[1].sh.rotation.x = s * 0.35; continue; }
+        if (d < 0.1) { c.route.shift(); if (!c.route.length) { if (c.leaving) { remove(c); continue; } c.arrived = true; c.wait = 6 + Math.random() * 10; if (c.zone != null) g.rotation.y = 0; else if (c.d.ordered) toZone(c); } }
+        else { p.walkingNow = true; const k = Math.min(1, 1.15 * dt / d); g.position.x += dx * k; g.position.z += dz * k; let da = Math.atan2(dx, dz) - g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); g.rotation.y += da * Math.min(1, dt * 7);
+          if (!p.av) { const s = Math.sin(p.phase * 6.5); p.legL.rotation.x = s * 0.45; p.legR.rotation.x = -s * 0.45; p.arms[0].sh.rotation.x = -s * 0.35; p.arms[1].sh.rotation.x = s * 0.35; } continue; }
       }
-      p.legL.rotation.x *= 0.85; p.legR.rotation.x *= 0.85; p.arms[0].sh.rotation.x *= 0.85; p.arms[1].sh.rotation.x *= 0.85;
-      if (talking) { let da = Math.atan2(pp.x - g.position.x, pp.z - g.position.z) - g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); g.rotation.y += da * Math.min(1, dt * 5); p.head.rotation.x = Math.sin(p.phase * 4) * 0.06; continue; }
-      if (c.d.angry) { // واقف إيديه على خصره وبيهز راسه
-        p.arms[0].sh.rotation.z = 0.7; p.arms[1].sh.rotation.z = -0.7; p.arms[0].el.rotation.x = p.arms[1].el.rotation.x = -1.3; p.head.rotation.y = Math.sin(p.phase * 7) * 0.25; p.g.position.y = Math.abs(Math.sin(p.phase * 9)) * 0.02;
-      }
-      else if (p.arms[0].sh.rotation.z > 0.1) { p.arms[0].sh.rotation.z = 0.06; p.arms[1].sh.rotation.z = -0.06; p.arms[0].el.rotation.x = p.arms[1].el.rotation.x = 0; p.head.rotation.y = 0; p.g.position.y = 0; }
-      if (!c.leaving && !c.d.angry && (c.wait -= dt) <= 0) { const s = S.byId[c.d.page_id]; if (s) c.route = [s.spots[Math.floor(Math.random() * s.spots.length)]]; c.wait = 8 + Math.random() * 12; }
+      p.walkingNow = false;
+      if (!p.av) { p.legL.rotation.x *= 0.85; p.legR.rotation.x *= 0.85; p.arms[0].sh.rotation.x *= 0.85; p.arms[1].sh.rotation.x *= 0.85; }
+      if (talking) { let da = Math.atan2(pp.x - g.position.x, pp.z - g.position.z) - g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); g.rotation.y += da * Math.min(1, dt * 5); p.speakingNow = false; continue; }
+      if (c.d.angry && !p.av) { p.arms[0].sh.rotation.z = 0.7; p.arms[1].sh.rotation.z = -0.7; p.arms[0].el.rotation.x = p.arms[1].el.rotation.x = -1.3; p.head.rotation.y = Math.sin(p.phase * 7) * 0.25; }
+      if (c.d.angry && p.av) g.rotation.y += Math.sin(p.phase * 2.2) * dt * 0.8;   // الغاضب بيتلفّت متوتّر
+      if (!c.leaving && !c.d.angry && c.zone == null && (c.wait -= dt) <= 0) { const s = S.byId[c.d.page_id]; if (s) c.route = [s.spots[Math.floor(Math.random() * s.spots.length)]]; c.wait = 8 + Math.random() * 12; }
     }
+    // 🚪 باب المدخل السحّاب
+    if (S.doorL) { S.doorOpen = (S.doorOpen || 0) + ((nearDoor ? 1 : 0) - (S.doorOpen || 0)) * Math.min(1, dt * 4); const o = S.doorOpen * S.EG * 0.9; S.doorL.position.z = SZ - S.EG / 2 - o; S.doorR.position.z = SZ + S.EG / 2 + o; }
   };
 
   // ═════════ HUD + المحادثة ═════════
@@ -221,7 +302,7 @@
   #slChat .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#slChat .warn{color:#f0b54a;font-size:12px}`;
   document.head.appendChild(css);
   const hudEl = document.createElement("div"); hudEl.id = "slHud"; document.body.appendChild(hudEl);
-  function hud() { hudEl.style.display = S.onFloor ? "block" : "none"; if (S.onFloor) hudEl.innerHTML = `🛍️ طابق المبيعات · <span style="color:#2ee05a">${S.cust.size} زبون بيراسل هلأ</span>${(() => { const n = [...S.cust.values()].filter(c => c.d.angry).length; return n ? ` · <span style="color:#ff5b5b">😠 ${n} غاضب</span>` : ""; })()} · ${S.stores.length} متجر`; }
+  function hud() { hudEl.style.display = S.onFloor ? "block" : "none"; if (S.onFloor) hudEl.innerHTML = `🛍️ طابق المبيعات · <span style="color:#2ee05a">${S.cust.size} زبون بيراسل هلأ</span>${(() => { const n = [...S.cust.values()].filter(c => c.d.angry).length; const o = [...S.cust.values()].filter(c => c.d.ordered).length; return (n ? ` · <span style="color:#ff5b5b">😠 ${n} غاضب</span>` : "") + (o ? ` · <span style="color:#7fd1ff">✅ ${o} طلب مؤكد</span>` : ""); })()} · ${S.stores.length} متجر`; }
   const box = document.createElement("div"); box.id = "slChat";
   box.innerHTML = `<header><span>💬</span><b id="slTitle"></b><button class="g" id="slClose">✕</button></header><div class="msgs" id="slMsgs"></div>
     <footer><div class="row"><button class="g" id="slBot"></button><span class="warn" id="slWarn"></span></div><textarea id="slText" placeholder="اكتب ردك للزبون… (Enter للإرسال)"></textarea><div class="row"><button id="slSend">إرسال للزبون</button><label style="font-size:12px"><input type="checkbox" id="slPause" checked> وقّف البوت لما أرد</label></div></footer>`;
@@ -239,8 +320,8 @@
     clearInterval(S.chatTimer); S.chatTimer = setInterval(() => S.chat && loadChat(), 5000);
   }
   function closeChat() {
-    // الزبون اللي خلّصت معه بيختفي بعد 10 ثواني (وبيرجع بس إذا بعت رسالة جديدة)
-    const key = S.chat && S.chat.key; if (key) setTimeout(() => { const c = S.cust.get(key); if (!c || (S.chat && S.chat.key === key)) return; S.dismissed.set(key, Math.max(c.d.last_at || 0, Date.now() - 1000)); remove(c); S.drawDir && S.drawDir(); hud(); }, 10000);
+    // الزبون اللي خلّصت معه بيسحب حاله وبيطلع من المول مباشرة (وبيرجع بس إذا بعت رسالة جديدة)
+    const key = S.chat && S.chat.key, c0 = key && S.cust.get(key); if (c0) { S.dismissed.set(key, Math.max(c0.d.last_at || 0, Date.now() - 1000)); S.chat = null; leave(c0); }
     box.style.display = "none"; S.chat = null; clearInterval(S.chatTimer); window.__hq && window.__hq.relock && window.__hq.relock(); }
   async function loadChat() {
     const c = S.chat; if (!c) return; const j = await getJSON(`${API}/sales/chat/${c.d.page_id}/${c.d.sender_id}`); if (!S.chat || S.chat.key !== c.key) return;

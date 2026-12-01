@@ -3381,7 +3381,7 @@ function buildWorld() {
   addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (post.composer) try { post.composer.setPixelRatio(renderer.getPixelRatio()); post.composer.setSize(innerWidth, innerHeight); } catch { disposePost(); } });
   frame(); refreshScreens(); setInterval(refreshScreens, 45000);
   // 🛍️ أدوات بناء طابق المبيعات (public/hq-sales.js)
-  window.__hqSalesCtx = { THREE, scene, camera, controls, M, box, kit, label, canvasTex, floor, wallX, wallZ, human, people, interact, colliders, H, EYE, GOLD, plant, toast, esc,
+  window.__hqSalesCtx = { realPerson: async (p, spec) => { const g = await buildAvatar(spec); attachAvatar(p, g); return p; }, THREE, scene, camera, controls, M, box, kit, label, canvasTex, floor, wallX, wallZ, human, people, interact, colliders, H, EYE, GOLD, plant, toast, esc,
     teleport: (x, z, ry) => { sitting = false; controls.getObject().position.set(x, EYE, z); camera.rotation.set(0, ry || 0, 0); }, reception: { x0: -26, x1: X0, z0: ZS, z1: ZN } };
   return {
     unlock() { lockedForUI = true; if (controls.isLocked) controls.unlock(); $("overlay").style.display = "none"; },

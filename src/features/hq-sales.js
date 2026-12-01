@@ -33,7 +33,7 @@ export function stores() {
   const stats = new Map(db.prepare(`SELECT page_id, COUNT(*) c, COALESCE(SUM(total),0) s FROM orders WHERE created_at >= ? GROUP BY page_id`).all(from).map(r => [String(r.page_id), r]));
   return pageList().filter(p => !off.has(p.id)).map(p => {
     const st = stats.get(p.id) || { c: 0, s: 0 };
-    return { id: p.id, name: p.name, kind: storeKind(p.name, PAGES[p.id]), prices: effectivePrices(p.id), today: { orders: st.c, sales: Math.round(st.s * 100) / 100 } };
+    return { id: p.id, name: p.name, kind: storeKind(p.name, PAGES[p.id]), prices: effectivePrices(p.id), offers: PAGES[p.id]?.OFFERS || {}, unit: PAGES[p.id]?.DEFAULT_UNIT || "", today: { orders: st.c, sales: Math.round(st.s * 100) / 100 } };
   });
 }
 
