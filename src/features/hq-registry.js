@@ -48,7 +48,10 @@ export const DEPARTMENTS = [
         pages: [P("/admin/hq", "مقر الشركة"), P("/admin/features", "دليل الأقسام والميزات")], modules: ["hq"] }
     ] },
 
-  { id: "executive", name: "مكتب المدير العام", kind: "executive",
+  // مكتب المدير العام: إلك لحالك — ما في حدا قاعد فيه
+  { id: "executive", name: "مكتب المدير العام", kind: "executive", employees: [] },
+
+  { id: "staff", name: "السكرتارية والمستشارين", kind: "office",
     employees: [
       { id: "layla", name: "ليلى", role: "سكرتيرة المدير العام", female: true, secretary: true, facts: ["executive", "sales", "accounting", "warehouse"],
         persona: "سكرتيرة المدير العام ومساعدته الشخصية: بتنظّم مواعيده، بتنادي الموظفين، بتلخّصله البريد والقضايا. بتعرف وضع الشركة كلها: المبيعات، الأرباح، المشاكل، والموافقات المعلّقة. دقيقة ومختصرة.",

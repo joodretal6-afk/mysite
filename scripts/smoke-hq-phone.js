@@ -18,7 +18,7 @@ const hq = await import("../src/features/hq.js");
 const reg = await import("../src/features/hq-registry.js");
 const exec = reg.DEPARTMENTS.find(d => d.id === "executive");
 ok(exec.name === "مكتب المدير العام", "القسم صار «مكتب المدير العام»");
-ok(exec.employees.some(e => e.secretary), "في سكرتيرة للمدير");
+ok(exec.employees.length === 0 && reg.allEmployees().some(e => e.secretary), "مكتب المدير فاضي إلا منه، والسكرتيرة بمكتب السكرتارية");
 const saqr = hq.EMPLOYEES.find(e => e.id === "saqr");
 ok(saqr && saqr.web, "مستشار السوق والمنافسين موجود ومعه بحث بالنت");
 const w = await hq.webResearch("منافسين الأجبان بعمان");

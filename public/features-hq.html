@@ -145,6 +145,10 @@
 <div id="subs" class="hud"></div>
 <button id="roomMic" title="V">🎙️ احكي مع الغرفة (V)</button>
 <div id="callBar"></div>
+<div id="bilHud" style="display:none;position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:32;background:rgba(10,14,20,.88);border:1px solid var(--line);border-radius:14px;padding:10px 14px;gap:12px;align-items:center;color:var(--text);font-size:14px">
+  <b id="bilScore"></b><span id="bilMsg" style="color:var(--mute)"></span>
+  <span style="width:120px;height:8px;background:#222;border-radius:4px;overflow:hidden;display:inline-block"><span id="bilPow" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#3fb27f,#e0a63b,#e2574c)"></span></span>
+  <button class="btn sm" id="bilNew">لعبة جديدة</button><button class="btn ghost sm" id="bilEnd">إنهاء</button></div>
 <div id="phone"><div class="ph-top"><button id="phBack" style="display:none">→</button><b id="phTitle">📱 تلفون المدير</b><button id="phClose">✕</button></div>
   <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button></div>
   <div class="ph-body" id="phBody"></div>
@@ -725,12 +729,67 @@ $("roomMic").onclick = toggleRoomVoice;
 // ═════════════ 🎙️ حكي مباشر مع الموظف بالمقر (بدون كتابة) ═════════════
 // E عند الموظف ⇒ بيسلّم عليك بصوته، والمايك بيفتح لحاله. بتحكي وبيرد بصوته،
 // والكلام بيطلع ترجمة تحت الشاشة. بتنتهي بـ E، أو «مع السلامة»، أو لما تبعد عنه.
-const voice = { emp: null, token: 0 };
-async function startVoice(emp) {
+const voice = { emp: null, token: 0, remote: false, rt: null };
+// ⚡ المحادثة اللحظية (WebRTC مع نموذج الصوت المباشر): بيسمعك وبيرد فوراً، وبتقدر تقاطعه زي أي إنسان
+async function startRealtime(emp, tok, lines, say) {
+  let s; try { s = await getJSON(`${API}/realtime/session`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id }) }); } catch { return false; }
+  if (!s || !s.ok || voice.token !== tok) { if (s && s.error) console.info("realtime:", s.error); return false; }
+  let mic; try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch { toast("🎤 اسمح للمتصفح باستعمال المايك عشان تحكي بالصوت"); return false; }
+  const pc = new RTCPeerConnection(), out = new Audio(); out.autoplay = true;
+  const rt = voice.rt = { pc, mic, out, dc: null, level: 0, an: null, ac: null, timer: null, cur: "" };
+  pc.ontrack = (e) => {
+    out.srcObject = e.streams[0];
+    try { rt.ac = new (window.AudioContext || window.webkitAudioContext)(); const src = rt.ac.createMediaStreamSource(e.streams[0]); rt.an = rt.ac.createAnalyser(); rt.an.fftSize = 512; src.connect(rt.an); rt.buf = new Float32Array(rt.an.fftSize); } catch {}
+  };
+  mic.getTracks().forEach(t => pc.addTrack(t, mic));
+  const dc = rt.dc = pc.createDataChannel("oai-events");
+  const H = (panel.histories[emp.id] ||= []);
+  dc.onmessage = (m) => {
+    let ev; try { ev = JSON.parse(m.data); } catch { return; }
+    const t = ev.type || "";
+    if (/output_audio_transcript\.delta|audio_transcript\.delta/.test(t)) { rt.cur += ev.delta || ""; subs([...lines.slice(-3), { name: emp.name, text: rt.cur }]); }
+    else if (/output_audio_transcript\.done|audio_transcript\.done/.test(t)) { const txt = ev.transcript || rt.cur; rt.cur = ""; if (txt) { lines.push({ name: emp.name, text: txt }); H.push({ role: "them", text: txt }); subs(lines.slice(-4)); } }
+    else if (t === "conversation.item.input_audio_transcription.completed") { const txt = (ev.transcript || "").trim(); if (txt) { lines.push({ name: "أنت", text: txt }); H.push({ role: "me", text: txt }); subs(lines.slice(-4));
+        if (/^(خلص|مع السلامة|باي|يعطيك العافية)(?:\s|$|[!.،؟])/.test(txt)) setTimeout(() => { if (voice.rt === rt) stopVoice(); }, 3500); } }
+    else if (t === "input_audio_buffer.speech_started") { $("roomMic").classList.add("listening"); $("roomMic").textContent = `🎤 ${emp.name} بيسمعك…`; }
+    else if (t === "input_audio_buffer.speech_stopped") { $("roomMic").classList.remove("listening"); $("roomMic").textContent = `⚡ ${emp.name} — محادثة مباشرة (E للإنهاء)`; }
+    else if (t === "error") console.warn("realtime error", ev.error);
+  };
+  dc.onopen = () => {
+    const hello = H.length ? "رحّب بالمدير بجملة قصيرة جداً إنه رجع يحكي معك، واسأله شو بده." : `سلّم على المدير بجملة قصيرة جداً وعرّف حالك (${emp.name}، ${emp.role}).`;
+    dc.send(JSON.stringify({ type: "response.create", response: { instructions: hello } }));
+  };
+  // حركة التم والإشارات مع الصوت الحقيقي
+  rt.timer = setInterval(() => {
+    if (!rt.an) return; rt.an.getFloatTimeDomainData(rt.buf); let sum = 0; for (const v of rt.buf) sum += v * v;
+    rt.level = Math.min(1, Math.sqrt(sum / rt.buf.length) * 9);
+    const talking = rt.level > 0.04; if (talking !== rt.talking) { rt.talking = talking; if (world) world.speaking(talking ? emp.id : null); }
+  }, 60);
+  window.__rtMouth = () => (voice.rt === rt ? rt.level : 0);
+  try {
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    const r = await fetch(s.url, { method: "POST", body: offer.sdp, headers: { Authorization: `Bearer ${s.key}`, "Content-Type": "application/sdp" } });
+    if (!r.ok) throw new Error("sdp " + r.status + " " + (await r.text()).slice(0, 200));
+    await pc.setRemoteDescription({ type: "answer", sdp: await r.text() });
+  } catch (e) { console.warn("realtime connect:", e && e.message); closeRealtime(); return false; }
+  $("roomMic").textContent = `⚡ ${emp.name} — محادثة مباشرة (E للإنهاء)`;
+  // لو بعدت عنه (مش مكالمة تلفون) بتنتهي المحادثة
+  rt.away = setInterval(() => { if (!voice.remote && world && world.distTo(emp.id) > 7 && voice.rt === rt) { toast(`ابتعدت عن ${emp.name} — انتهت المحادثة`); stopVoice(); } }, 1000);
+  return true;
+}
+function closeRealtime() {
+  const rt = voice.rt; if (!rt) return; voice.rt = null; window.__rtMouth = null;
+  clearInterval(rt.timer); clearInterval(rt.away);
+  try { rt.dc && rt.dc.close(); } catch {} try { rt.pc.close(); } catch {} try { rt.mic.getTracks().forEach(t => t.stop()); } catch {} try { rt.out.srcObject = null; } catch {} try { rt.ac && rt.ac.close(); } catch {}
+}
+async function startVoice(emp, opts = {}) {
   if (!emp) return;
-  stopVoice(); const tok = ++voice.token; voice.emp = emp; if (world) world.conversing(emp.id);
+  stopVoice(); const tok = ++voice.token; voice.emp = emp; voice.remote = !!opts.remote; if (world) world.conversing(emp.id);
   const H = (panel.histories[emp.id] ||= []);
   const lines = []; const say = (name, text) => { lines.push({ name, text }); subs(lines); };
+  subs([{ name: emp.name, text: "…" }]);
+  if (await startRealtime(emp, tok, lines, say)) return;
+  if (voice.emp !== emp || voice.token !== tok) return;
   if (world) world.speaking(emp.id);
   const hello = H.length ? `أهلين مرة ثانية. تفضّل، شو بدك؟` : `أهلين، أنا ${emp.name}، ${emp.role}. تفضّل، اسألني عن شغلي.`;
   say(emp.name, hello); await speakEmp(emp, hello);
@@ -740,7 +799,7 @@ async function startVoice(emp) {
     const heard = (await listenOnce((t) => { if (t) subs([...lines, { name: "أنت 🎤", text: t }]); }) || "").trim();
     $("roomMic").classList.remove("listening"); $("roomMic").textContent = "🎙️ احكي مع الغرفة (V)";
     if (voice.emp !== emp || voice.token !== tok) break;
-    if (world && world.distTo(emp.id) > 6) { toast(`ابتعدت عن ${emp.name} — انتهت المحادثة`); break; }
+    if (!voice.remote && world && world.distTo(emp.id) > 6) { toast(`ابتعدت عن ${emp.name} — انتهت المحادثة`); break; }
     if (!heard) continue;
     say("أنت", heard);
     if (/^(خلص|مع السلامة|باي|يعطيك العافية|شكراً|شكرا)(?:\s|$|[!.،؟])/.test(heard)) { const bye = "الله يسلمك، أنا هون إذا احتجت إشي."; say(emp.name, bye); if (world) world.speaking(emp.id); await speakEmp(emp, bye); break; }
@@ -761,7 +820,7 @@ async function startVoice(emp) {
   if (voice.token === tok) stopVoice();
 }
 function stopVoice() {
-  if (!voice.emp) return; voice.emp = null; voice.token++; stopSpeaking(); if (world) world.conversing(null);
+  if (!voice.emp) return; voice.emp = null; voice.remote = false; voice.token++; closeRealtime(); stopSpeaking(); if (world) world.conversing(null);
   $("callBar").style.display = "none"; if (world && world.unsummon) setTimeout(() => { if (!voice.emp) world.unsummon(); }, 4000);
   if (world) world.speaking(null); setTimeout(() => { if (!voice.emp && !roomVoice.on) subs(null); }, 2500);
   $("roomMic").classList.remove("listening"); $("roomMic").textContent = "🎙️ احكي مع الغرفة (V)";
@@ -827,7 +886,7 @@ function phoneCall(id) {
   $("callBar").style.display = "block"; $("callBar").textContent = `📞 مكالمة مع ${e.name} — احكي… (E لإنهاء المكالمة)`;
   if (world) world.relock();
   if (window.__snd) window.__snd.ringback();
-  setTimeout(() => startVoice(e), 1800);
+  setTimeout(() => startVoice(e, { remote: true }), 1800);
 }
 $("phoneBtn").onclick = () => phoneOpen(); $("phClose").onclick = () => phoneOpen(false);
 $("phBack").onclick = () => phoneTab(phone.tab);
@@ -841,7 +900,7 @@ function summonSecretary() {
   phoneOpen(false); if (panel.mode) closePanel();
   if (world && world.summon) world.summon(sec.id);
   toast(`🔔 ${sec.name} جاية لعندك…`);
-  setTimeout(() => { if (world) world.relock(); startVoice(sec); }, 900);
+  setTimeout(() => { if (world) world.relock(); startVoice(sec, { remote: true }); }, 900);
 }
 $("secBtn").onclick = summonSecretary;
 
@@ -979,7 +1038,7 @@ function buildWorld() {
 
   // ═════════ المخطط: يُبنى من سجل الأقسام ═════════
   const DEPTH = 12, CZ = 3;   // عمق الغرف، نصف عرض الممر
-  const WIDE = { executive: 16, warehouse: 16, shipping: 14, meeting: 22 };
+  const WIDE = { executive: 16, warehouse: 16, shipping: 14, meeting: 22, games: 12 };
   const NORTH = ["sales", "service", "crm", "accounting", "meeting", "executive"];
   const SOUTH = ["marketing", "hr", "tech", "development", "operations", "procurement", "warehouse", "shipping"];
   const list = (ids) => ids.map(id => deptOf(id)).filter(Boolean);
@@ -987,7 +1046,10 @@ function buildWorld() {
   const placed = new Set([...NORTH, ...SOUTH, "reception"]);
   const extra = REG.departments.filter(d => !placed.has(d.id));
   const north = list(NORTH), south = list(SOUTH);
+  // 🎱 صالة البلياردو (غرفة ترفيه، مش قسم)
+  const GAMES = { id: "games", name: "صالة البلياردو", kind: "games", employees: [] };
   extra.forEach(d => (north.length <= south.length ? north : south).push(d));
+  (north.length <= south.length ? north : south).push(GAMES);
   const X0 = -12;
   const layout = (arr, side) => { let x = X0; return arr.map(d => { const w = WIDE[d.id] || 11; const r = { d, x0: x, x1: x + w, z0: side > 0 ? CZ : -CZ - DEPTH, z1: side > 0 ? CZ + DEPTH : -CZ, side }; x += w; return r; }); };
   const rooms = [...layout(north, 1), ...layout(south, -1)];
@@ -1010,7 +1072,7 @@ function buildWorld() {
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, DROP, hd * 2), tower); shaft.position.set(cxT, -DROP / 2 - 0.3, 0); scene.add(shaft);
     const podium = new THREE.Mesh(new THREE.BoxGeometry(hw * 4, 40, hd * 5), tower); podium.position.set(cxT, -DROP + 20, 0); scene.add(podium);
     const g = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, (x, w, h) => { x.fillStyle = "#4a4d48"; x.fillRect(0, 0, w, h); x.fillStyle = "#2c2f31"; for (let i = 0; i < w; i += 64) { x.fillRect(i, 0, 10, h); x.fillRect(0, i, w, 10); } for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(${Math.random() < .5 ? "70,90,60" : "120,115,100"},.5)`; x.fillRect(Math.random() * w, Math.random() * h, 8, 8); } }, [60, 60]), roughness: 1 }));
-    g.rotation.x = -Math.PI / 2; g.position.y = -DROP; scene.add(g);
+    g.rotation.x = -Math.PI / 2; g.position.y = -DROP - 4; scene.add(g);
     // ناطحات ومباني المدينة (رسمة وحدة على كرت الشاشة)
     const N = QUALITY === "low" ? 900 : 2200, bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), tower, N);
     const Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sx = new THREE.Vector3(); let n = 0, seed = 7;
@@ -1019,7 +1081,7 @@ function buildWorld() {
       const a = rnd() * Math.PI * 2, r = 820 + Math.pow(rnd(), 0.7) * 3300, x = cxT + Math.cos(a) * r, z = Math.sin(a) * r;
       const near = 1 - Math.min(1, r / 2500), h = 15 + rnd() * 60 + (rnd() < 0.08 ? 120 + rnd() * 220 * near : 0) + near * 60 * rnd();
       const w = 18 + rnd() * 40, d = 18 + rnd() * 40;
-      bm.setMatrixAt(n++, Mx.compose(V.set(x, -DROP + h / 2, z), Q.setFromAxisAngle(V.clone().set(0, 1, 0), Math.round(rnd() * 4) * Math.PI / 2 + (rnd() < .2 ? 0.3 : 0)), Sx.set(w, h, d)));
+      bm.setMatrixAt(n++, Mx.compose(V.set(x, -DROP - 4 + h / 2, z), Q.setFromAxisAngle(V.clone().set(0, 1, 0), Math.round(rnd() * 4) * Math.PI / 2 + (rnd() < .2 ? 0.3 : 0)), Sx.set(w, h, d)));
     }
     const C = new THREE.Color(); for (let i = 0; i < N; i++) bm.setColorAt(i, C.setHSL(0.55 + rnd() * 0.1 - (rnd() < .3 ? 0.5 : 0), 0.08 + rnd() * 0.18, 0.45 + rnd() * 0.35));
     bm.instanceColor.needsUpdate = true;
@@ -1101,6 +1163,10 @@ function buildWorld() {
   }
   function wallClock(x, z, rot, y = 2.55) { return decPlace(R, PRP.clock, { h: 0.45 }, x, z, rot, y, false); }
 
+  const BOOK_FRONT = 1;   // +1: وجه الموديل على +X
+  const DOOR_GLASS = new THREE.MeshPhysicalMaterial({ color: 0xd6ecf2, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.28, envMapIntensity: 1.2, depthWrite: false });
+  const FROST = new THREE.MeshStandardMaterial({ color: 0xf4f7f8, roughness: 0.9, transparent: true, opacity: 0.75, depthWrite: false });
+  const GOLD = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.9 });
   function addDoor(cx, z, width, name, facing, style) {
     const g = new THREE.Group(); g.position.set(cx, 0, z); scene.add(g);
     box(width, 2.38, 0.05, M.glass, 0, 1.19, 0, { parent: g, cast: false });
@@ -1110,11 +1176,20 @@ function buildWorld() {
     const sign = label(name, 2.2, 0.34); sign.position.set(cx, 2.88, z + facing * 0.12); sign.rotation.y = facing > 0 ? 0 : Math.PI; scene.add(sign);
     const d = { g, width, col, open: 0, target: 0, closeAt: 0, name, pos: new THREE.Vector3(cx, 1.2, z) };
     // باب خشب (المكاتب) أو باب أحمر وذهبي مزخرف (المدير والاجتماعات): ضلفتين بيفتحوا لجوّا الغرفة
-    if (style && DEC.corridor) {
-      const [li, ri] = style === "lux" ? [4, 5] : [2, 3], half = width / 2;
-      const mk = (idx, sign) => { const piv = new THREE.Group(); piv.position.set(sign * half, 0, 0); const leaf = decPiece(C, idx, { sx: half, sy: 2.38, sz: 0.06 }); if (!leaf) return null; leaf.position.set(-sign * half / 2, 0, 0); piv.add(leaf); g.add(piv); return piv; };
-      const lp = mk(li, -1), rp = mk(ri, 1);
-      if (lp && rp) { g.children[0].visible = false; g.children[4].visible = false; d.leaves = [lp, rp]; d.facing = facing; }
+    // 🚪 أبواب زجاج (كل الأقسام): ضلفتين زجاج سيكوريت بإطار رفيع، شريط مطفي بالنص، ومقابض ستانلس طويلة
+    {
+      const half = width / 2, trim = style === "lux" ? GOLD : M.steel;
+      const mk = (sign) => {
+        const piv = new THREE.Group(); piv.position.set(sign * half, 0, 0); g.add(piv); piv.userData.dynamic = true;
+        const cx2 = -sign * half / 2;
+        box(half - 0.02, 2.34, 0.025, DOOR_GLASS, cx2, 1.19, 0, { parent: piv, cast: false });
+        box(half - 0.02, 0.32, 0.03, FROST, cx2, 1.25, 0, { parent: piv, cast: false });
+        box(0.025, 2.34, 0.04, trim, -sign * (half - 0.0125), 1.19, 0, { parent: piv });
+        box(half - 0.02, 0.03, 0.04, trim, cx2, 0.03, 0, { parent: piv }); box(half - 0.02, 0.03, 0.04, trim, cx2, 2.35, 0, { parent: piv });
+        for (const side of [-1, 1]) box(0.025, 0.9, 0.025, trim, -sign * (half - 0.12), 1.1, side * 0.045, { parent: piv });
+        return piv;
+      };
+      const lp = mk(-1), rp = mk(1); g.children[0].visible = false; g.children[4].visible = false; d.leaves = [lp, rp]; d.facing = facing;
     }
     doors.push(d);
   }
@@ -1209,6 +1284,22 @@ function buildWorld() {
   const desk = (x, z, w = 1.6, d = 0.8, mat = M.desk) => { box(w, 0.04, d, mat, x, 0.74, z); box(0.04, 0.72, d - 0.05, M.steel, x - w / 2 + 0.05, 0.36, z); box(0.04, 0.72, d - 0.05, M.steel, x + w / 2 - 0.05, 0.36, z); box(0.36, 0.02, 0.12, M.black, x, 0.77, z); colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 }); };
   const plant = (x, z, s = 1) => { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); box(0.4 * s, 0.45 * s, 0.4 * s, M.pot, 0, 0.225 * s, 0, { parent: g }); for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 7, 5), M.plant); l.position.set((Math.random() - .5) * .35 * s, (0.6 + Math.random() * .6) * s, (Math.random() - .5) * .35 * s); l.scale.y = 1.4; l.castShadow = true; g.add(l); } colliders.push({ minX: x - .25, maxX: x + .25, minZ: z - .25, maxZ: z + .25 }); };
   const sofa = (x, z, rot = 0, w = 2.2) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(w, 0.42, 0.85, M.fabric, 0, 0.21, 0, { parent: g }); box(w, 0.5, 0.2, M.fabric, 0, 0.6, -0.33, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, -w / 2, 0.3, 0, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, w / 2, 0.3, 0, { parent: g }); const alongX = Math.abs(Math.sin(rot)) < 0.5; colliders.push(alongX ? { minX: x - w / 2 - .1, maxX: x + w / 2 + .1, minZ: z - .45, maxZ: z + .45 } : { minX: x - .45, maxX: x + .45, minZ: z - w / 2 - .1, maxZ: z + w / 2 + .1 }); };
+  // 📚 المكتبة المرفوعة (book_case): بارتفاع 2 متر، ظهرها للحيط ووجهها للغرفة
+  let bookTpl = null, bookW = 1.5;
+  if (window.__bookGLB) {
+    const src = window.__bookGLB.clone(true), b0 = new THREE.Box3().setFromObject(src), sz = b0.getSize(new THREE.Vector3()), k = 2.0 / sz.y, c0 = b0.getCenter(new THREE.Vector3());
+    src.scale.setScalar(k); src.position.set(-c0.x * k, -b0.min.y * k, -c0.z * k);
+    src.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; for (const m of [o.material].flat()) { if (m.map) m.map.anisotropy = 8; m.aoMap = null; } } });
+    // الموديل عرضه على محور Z ووجهه على +X ⇒ مندوّره عشان وجهه يكون +Z (زي باقي الأثاث)
+    bookTpl = new THREE.Group(); const inner = new THREE.Group(); inner.add(src); inner.rotation.y = -Math.PI / 2 * BOOK_FRONT; bookTpl.add(inner); bookW = sz.z * k;
+  }
+  // rot = اتجاه وجه المكتبة (0 ⇒ +Z)
+  const bookcase = (x, z, rot = 0) => {
+    if (!bookTpl) return shelfUnit(x, z, rot);
+    const g = bookTpl.clone(true); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+    const hx = Math.abs(Math.cos(rot)) * bookW / 2 + Math.abs(Math.sin(rot)) * 0.28, hz = Math.abs(Math.sin(rot)) * bookW / 2 + Math.abs(Math.cos(rot)) * 0.28;
+    colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz }); return g;
+  };
   const shelfUnit = (x, z, rot = 0) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(1.6, 2.2, 0.4, M.walnut, 0, 1.1, 0, { parent: g }); for (let i = 0; i < 5; i++) for (let k = 0; k < 6; k++) if (Math.random() > .25) box(0.08, 0.28, 0.25, new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(Math.random(), .3, .35 + Math.random() * .2), roughness: .8 }), -0.65 + k * 0.25, 0.25 + i * 0.42, 0.05, { parent: g }); };
 
   // ── شاشات حيّة ──
@@ -1315,15 +1406,146 @@ function buildWorld() {
   }
   ceilingLights(ROOMS[1]);
 
+  // ═════════ 🎱 البلياردو: طاولة حقيقية بفيزياء كرات، والموظف بيلعب ضدك وإنتو بتحكوا ═════════
+  const BIL = { L: 2.24, W: 1.12, R: 0.0285, Y: 0.8, pockets: [], balls: [], on: false, turn: "me", opp: null, score: { me: 0, opp: 0 }, moving: false, aim: 0, power: 0, charging: false, t: null };
+  function buildBilliards(r) {
+    const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2; BIL.cx = cx; BIL.cz = cz; BIL.room = r;
+    const felt = new THREE.MeshStandardMaterial({ color: 0x0d6b45, roughness: 0.95 }), rail = M.walnut, L = BIL.L, W = BIL.W, Y = BIL.Y;
+    box(W + 0.36, 0.14, L + 0.36, rail, cx, Y - 0.08, cz, { collide: true });
+    box(W, 0.02, L, felt, cx, Y - 0.005, cz);
+    for (const [sx, sz] of [[-1, 0], [1, 0]]) box(0.1, 0.06, L, felt, cx + sx * (W / 2 + 0.05), Y + 0.02, cz);
+    for (const sz of [-1, 1]) box(W, 0.06, 0.1, felt, cx, Y + 0.02, cz + sz * (L / 2 + 0.05));
+    for (const sx of [-1, 1]) box(0.08, 0.05, L + 0.36, rail, cx + sx * (W / 2 + 0.14), Y + 0.04, cz);
+    for (const sz of [-1, 1]) box(W + 0.36, 0.05, 0.08, rail, cx, Y + 0.04, cz + sz * (L / 2 + 0.14));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.16, Y - 0.15, 0.16, rail, cx + sx * (W / 2 + 0.05), (Y - 0.15) / 2, cz + sz * (L / 2 - 0.15));
+    const pocketM = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) { const px = sx * W / 2, pz = sz * L / 2; BIL.pockets.push([px, pz]);
+      const pk = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.03, 20), pocketM); pk.position.set(cx + px, Y + 0.006, cz + pz); scene.add(pk); }
+    // لمبات البلياردو فوق الطاولة
+    BIL.shades = []; for (const dz of [-0.6, 0.6]) { const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.28, 0.2, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x0f3d2a, side: THREE.DoubleSide, roughness: 0.5 })); sh.position.set(cx, 1.85, cz + dz); sh.userData.dynamic = true; scene.add(sh); BIL.shades.push(sh);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2cc, emissiveIntensity: 3 })); bulb.position.set(cx, 1.78, cz + dz); bulb.userData.dynamic = true; scene.add(bulb); BIL.shades.push(bulb); }
+    const lamp = new THREE.PointLight(0xfff1d6, 6, 4.5, 2); lamp.position.set(cx, 1.7, cz); scene.add(lamp);
+    // رف عصي + كنبة + مكتبة
+    for (let i = 0; i < 5; i++) box(0.025, 1.45, 0.025, M.walnut, r.x0 + 0.25, 0.73, cz - 0.4 + i * 0.2);
+    box(0.08, 0.05, 1.1, M.walnut, r.x0 + 0.2, 1.3, cz);
+    if (!luxLounge(r.x1 - 1.6, cz, -Math.PI / 2)) sofa(r.x1 - 1.2, cz, -Math.PI / 2, 2.4);
+    bookcase(cx - 3.3, r.side > 0 ? r.z1 - 0.42 : r.z0 + 0.42, r.side > 0 ? Math.PI : 0); bookcase(cx + 3.3, r.side > 0 ? r.z1 - 0.42 : r.z0 + 0.42, r.side > 0 ? Math.PI : 0);
+    plant(r.x0 + 0.6, r.side > 0 ? r.z1 - 0.6 : r.z0 + 0.6, 1.3);
+    // الكرات (ديناميكية)
+    const grp = new THREE.Group(); grp.userData.dynamic = true; scene.add(grp); BIL.grp = grp;
+    const COLORS = [0xffffff, 0xf2c200, 0x1d4fd6, 0xd62828, 0x5a2a8a, 0xf07d00, 0x1a7a3a, 0x7a1f1f, 0x111111];
+    const geo = new THREE.SphereGeometry(BIL.R, 20, 14);
+    for (let n = 0; n <= 15; n++) {
+      const base = COLORS[n <= 8 ? n : n - 8], stripe = n > 8;
+      const tex = canvasTex(64, 32, (x, w, h) => { x.fillStyle = stripe ? "#f4f1e8" : "#" + base.toString(16).padStart(6, "0"); x.fillRect(0, 0, w, h); if (stripe) { x.fillStyle = "#" + base.toString(16).padStart(6, "0"); x.fillRect(0, h * 0.3, w, h * 0.4); } if (n) { for (const cxx of [w * 0.25, w * 0.75]) { x.fillStyle = "#fff"; x.beginPath(); x.arc(cxx, h / 2, 5, 0, 7); x.fill(); x.fillStyle = "#000"; x.font = "bold 7px Arial"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(n), cxx, h / 2 + 0.5); } } });
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.15, metalness: 0.05 })); m.castShadow = true; grp.add(m);
+      BIL.balls.push({ n, m, x: 0, z: 0, vx: 0, vz: 0, in: false });
+    }
+    // العصا
+    BIL.cue = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.014, 1.45, 10), new THREE.MeshStandardMaterial({ color: 0xc89a5a, roughness: 0.5 })); BIL.cue.visible = false; grp.add(BIL.cue);
+    BIL.aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.03, gapSize: 0.02, transparent: true, opacity: 0.7 })); BIL.aimLine.visible = false; grp.add(BIL.aimLine);
+    rackBalls();
+    interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, cz), radius: 2.6, label: "🎱 العب بلياردو مع موظف", action: () => openBilliardsInvite() });
+  }
+  function rackBalls() {
+    const R = BIL.R, b = BIL.balls, order = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15]; let k = 0;
+    b[0].x = 0; b[0].z = BIL.L * 0.25; b[0].in = false; b[0].vx = b[0].vz = 0;
+    for (let row = 0; row < 5; row++) for (let i = 0; i <= row; i++) { const ball = b[order[k++]]; ball.x = (i - row / 2) * R * 2.02; ball.z = -BIL.L * 0.25 - row * R * 1.75; ball.vx = ball.vz = 0; ball.in = false; }
+    syncBalls();
+  }
+  function syncBalls() { for (const b of BIL.balls) { b.m.visible = !b.in; b.m.position.set(BIL.cx + b.x, BIL.Y + BIL.R, BIL.cz + b.z); } }
+  function stepBilliards(dt) {
+    const R = BIL.R, b = BIL.balls, hw = BIL.W / 2 - R, hl = BIL.L / 2 - R; let moving = false; const potted = [];
+    const N = Math.max(4, Math.ceil(dt / 0.004)), h = dt / N;
+    for (let s = 0; s < N; s++) {
+      for (const a of b) { if (a.in) continue; const sp = Math.hypot(a.vx, a.vz); if (sp < 0.012) { a.vx = a.vz = 0; continue; }
+        const dec = Math.max(0, sp - (sp > 0.3 ? 0.55 : 0.9) * h) / sp; a.vx *= dec; a.vz *= dec; a.x += a.vx * h; a.z += a.vz * h;
+        a.m.rotation.x += a.vz * h / R; a.m.rotation.z -= a.vx * h / R;
+        for (const [px, pz] of BIL.pockets) if (Math.hypot(a.x - px, a.z - pz) < 0.058) { a.in = true; a.vx = a.vz = 0; potted.push(a); }
+        if (a.in) continue;
+        if (a.x < -hw) { a.x = -hw; a.vx = -a.vx * 0.8; } if (a.x > hw) { a.x = hw; a.vx = -a.vx * 0.8; }
+        if (a.z < -hl) { a.z = -hl; a.vz = -a.vz * 0.8; } if (a.z > hl) { a.z = hl; a.vz = -a.vz * 0.8; } }
+      for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) { const A = b[i], B2 = b[j]; if (A.in || B2.in) continue;
+        const dx = B2.x - A.x, dz = B2.z - A.z, d = Math.hypot(dx, dz); if (d >= 2 * R || d === 0) continue;
+        const nx = dx / d, nz = dz / d, ov = 2 * R - d; A.x -= nx * ov / 2; A.z -= nz * ov / 2; B2.x += nx * ov / 2; B2.z += nz * ov / 2;
+        const rel = (A.vx - B2.vx) * nx + (A.vz - B2.vz) * nz; if (rel <= 0) continue; const imp = rel * 0.96;
+        A.vx -= imp * nx; A.vz -= imp * nz; B2.vx += imp * nx; B2.vz += imp * nz; if (rel > 0.05) SND.click && SND.click(BIL.cx + A.x, BIL.cz + A.z, Math.min(1, rel / 2)); }
+    }
+    for (const a of b) if (!a.in && (a.vx || a.vz)) moving = true;
+    syncBalls(); return { moving, potted };
+  }
+  // دعوة موظف للعب
+  function openBilliardsInvite() {
+    unlockForUI(); panel.mode = "billiards"; $("chatbar").style.display = "none";
+    $("pTitle").textContent = "🎱 مين بدك تعزم على البلياردو؟"; $("pSub").textContent = "بتلعبوا وإنتو بتحكوا بالصوت عن الشغل وعن أي إشي";
+    $("pBody").innerHTML = `<div class="chips">${EMPLOYEES.filter(e => !e.web).map(e => `<button class="chip" data-inv="${e.id}" style="font-size:14px;padding:9px 13px">${esc(e.name)} — ${esc(e.role)}</button>`).join("")}</div>`;
+    $("pBody").querySelectorAll("[data-inv]").forEach(b => b.onclick = () => { closePanel(); startBilliards(b.dataset.inv); });
+    $("panel").classList.add("open");
+  }
+  function startBilliards(id) {
+    const p = empPeople[id]; if (!p) return; BIL.opp = p; BIL.on = true; BIL.turn = "me"; BIL.score = { me: 0, opp: 0 }; rackBalls();
+    p.summoned = true; placeAt(p, BIL.cx + BIL.W / 2 + 0.9, BIL.cz + 0.3, -Math.PI / 2); setSeated(p, false);
+    unlockForUI(); sitting = false; BIL.cam = { p: controls.getObject().position.clone(), q: camera.quaternion.clone() };
+    controls.getObject().position.set(BIL.cx, 2.75, BIL.cz + 0.25); camera.lookAt(BIL.cx, BIL.Y, BIL.cz + 0.05);
+    BIL.shades.forEach(m => m.visible = false); $("bilHud").style.display = "flex"; bilHud(`دورك — حرّك الماوس للتصويب، اضغط مطوّل للقوة وافلت للضربة`);
+    const e = EMPLOYEES.find(x => x.id === id); toast(`🎱 ${e.name} قبل التحدي! احكي معه وإنتو بتلعبوا`); startVoice(e, { remote: true });
+  }
+  function endBilliards() {
+    if (!BIL.on) return; BIL.on = false; BIL.shades.forEach(m => m.visible = true); BIL.cue.visible = false; BIL.aimLine.visible = false; $("bilHud").style.display = "none";
+    stopVoice(); if (BIL.opp) { const p = BIL.opp; p.summoned = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); }
+    if (BIL.cam) { controls.getObject().position.copy(BIL.cam.p); controls.getObject().position.y = EYE; camera.quaternion.copy(BIL.cam.q); }
+    world.relock();
+  }
+  function bilHud(msg) { const n = BIL.opp ? BIL.opp.emp.name : ""; $("bilScore").textContent = `أنت ${BIL.score.me} — ${BIL.score.opp} ${n}`; $("bilMsg").textContent = msg; }
+  const bilRay = new THREE.Raycaster(), bilNdc = new THREE.Vector2(), bilPl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.8), bilHit = new THREE.Vector3();
+  addEventListener("mousemove", (e) => { if (!BIL.on || BIL.turn !== "me" || BIL.moving) return; bilNdc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); bilRay.setFromCamera(bilNdc, camera); if (!bilRay.ray.intersectPlane(bilPl, bilHit)) return; const c = BIL.balls[0]; BIL.aim = Math.atan2(bilHit.x - BIL.cx - c.x, bilHit.z - BIL.cz - c.z); });
+  addEventListener("mousedown", (e) => { if (!BIL.on || BIL.turn !== "me" || BIL.moving || e.target.closest("#bilHud")) return; BIL.charging = true; BIL.power = 0; });
+  addEventListener("mouseup", () => { if (!BIL.on || !BIL.charging) return; BIL.charging = false; shoot(BIL.aim, 0.4 + BIL.power * 3.6); });
+  function shoot(ang, speed) { const c = BIL.balls[0]; c.vx = Math.sin(ang) * speed; c.vz = Math.cos(ang) * speed; BIL.moving = true; BIL.cue.visible = false; BIL.aimLine.visible = false; BIL.pot = []; SND.click && SND.click(BIL.cx + c.x, BIL.cz + c.z, Math.min(1, speed / 3)); }
+  // ذكاء الخصم: بيختار كرة وجيب، بيصوّب على «الكرة الشبح»، مع خطأ بشري
+  function oppShot() {
+    const c = BIL.balls[0], R = BIL.R; let best = null;
+    for (const t of BIL.balls) { if (!t.n || t.in) continue; for (const [px, pz] of BIL.pockets) { const dx = px - t.x, dz = pz - t.z, d = Math.hypot(dx, dz); const gx = t.x - dx / d * 2 * R, gz = t.z - dz / d * 2 * R; const ax = gx - c.x, az = gz - c.z, ad = Math.hypot(ax, az); const cut = (ax * dx + az * dz) / (ad * d); if (cut < 0.35) continue; const sc = cut * 2 - d - ad * 0.5; if (!best || sc > best.sc) best = { sc, ang: Math.atan2(ax, az), dist: ad + d }; } }
+    const ang = best ? best.ang + (Math.random() - 0.5) * 0.06 : Math.random() * 6.28, sp = best ? Math.min(3.2, 0.9 + best.dist * 1.2) : 1.5;
+    if (BIL.opp) BIL.opp.speakingNow = false;
+    shoot(ang, sp);
+  }
+  function rtNote(text, respond) { try { const rt = voice.rt; if (!rt || !rt.dc || rt.dc.readyState !== "open") return; rt.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "(حدث باللعبة: " + text + ")" }] } })); if (respond && !rt.talking) rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: "علّق بجملة قصيرة جداً وطبيعية على اللي صار باللعبة، وكمّل الحديث." } })); } catch {} }
+  function updateBilliards(dt) {
+    if (!BIL.on) return;
+    const c = BIL.balls[0];
+    if (BIL.moving) {
+      const r = stepBilliards(Math.min(dt, 0.12)); BIL.pot.push(...r.potted);
+      if (!r.moving) { BIL.moving = false;
+        const who = BIL.turn, scratch = BIL.pot.some(b => b.n === 0), got = BIL.pot.filter(b => b.n).reduce((a, b) => a + (b.n === 8 ? 2 : 1), 0);
+        if (scratch) { c.in = false; c.x = 0; c.z = BIL.L * 0.25; c.vx = c.vz = 0; BIL.score[who] = Math.max(0, BIL.score[who] - 1); syncBalls(); }
+        BIL.score[who] += got;
+        const left = BIL.balls.filter(b => b.n && !b.in).length;
+        const nm = BIL.opp.emp.name;
+        if (got) rtNote(who === "me" ? `المدير دخّل ${got} كرة` : `إنت دخّلت ${got} كرة`, true); else if (scratch) rtNote(who === "me" ? "المدير دخّل الكرة البيضا (فاول)" : "إنت دخّلت البيضا (فاول)", true);
+        if (!left) { const w = BIL.score.me > BIL.score.opp ? "فزت إنت 🏆" : BIL.score.me < BIL.score.opp ? `فاز ${nm} 🏆` : "تعادل"; bilHud(`انتهت اللعبة — ${w} · كبسة «لعبة جديدة» أو «إنهاء»`); rtNote(`انتهت اللعبة: ${w}`, true); BIL.turn = "over"; return; }
+        if (!got || scratch) BIL.turn = who === "me" ? "opp" : "me";
+        if (BIL.turn === "opp") { bilHud(`دور ${nm}…`); setTimeout(() => BIL.on && BIL.turn === "opp" && !BIL.moving && oppShot(), 1600 + Math.random() * 1200); }
+        else bilHud(got ? "حلو! كمّل — دورك مرة ثانية" : "دورك");
+      }
+    } else if (BIL.turn === "me") {
+      if (BIL.charging) BIL.power = Math.min(1, BIL.power + dt * 0.7);
+      const back = 0.05 + BIL.power * 0.25, x = BIL.cx + c.x, z = BIL.cz + c.z, sx = Math.sin(BIL.aim), sz = Math.cos(BIL.aim);
+      BIL.cue.visible = true; BIL.cue.position.set(x - sx * (0.725 + back), BIL.Y + BIL.R + 0.05, z - sz * (0.725 + back)); BIL.cue.lookAt(x, BIL.Y + BIL.R, z); BIL.cue.rotateX(Math.PI / 2);
+      const pts = [new THREE.Vector3(x, BIL.Y + BIL.R, z), new THREE.Vector3(x + sx * 0.9, BIL.Y + BIL.R, z + sz * 0.9)]; BIL.aimLine.geometry.setFromPoints(pts); BIL.aimLine.computeLineDistances(); BIL.aimLine.visible = true;
+      $("bilPow").style.width = Math.round(BIL.power * 100) + "%";
+    }
+  }
+
   // ═════════ الغرف ═════════
-  let sit = null, stand = null, ceoSeat = null;
+  let sit = null, stand = null, ceoSeat = null, seatInfo = null;
   for (const r of rooms) {
     const d = r.d, side = r.side, cx = (r.x0 + r.x1) / 2, w = r.x1 - r.x0;
     const isWh = d.kind === "warehouse";
-    floor(r.x0, r.x1, r.z0, r.z1, isWh ? M.concrete : d.id === "executive" ? M.oak : (side > 0 ? M.carpet : M.carpet2));
+    floor(r.x0, r.x1, r.z0, r.z1, isWh ? M.concrete : d.id === "executive" || d.id === "games" ? M.oak : (side > 0 ? M.carpet : M.carpet2));
     ceilingLights(r);
     // جدران: جانبية + جدار الممر ببوابة
-    const lux = d.id === "executive" || d.id === "meeting", wm = isWh ? M.wallDark : lux ? M.panel : M.wall;
+    const lux = d.id === "executive" || d.id === "meeting" || d.id === "games", wm = isWh ? M.wallDark : lux ? M.panel : M.wall;
     wallZ(r.z0, r.z1, r.x0, wm);
     // المدير والاجتماعات: جدار جانبي ثاني من الخشب (من جوّا) + الجدار الخلفي
     if (lux) { box(T, H, r.z1 - r.z0 - 0.02, M.panel, r.x1 - 0.12, H / 2, (r.z0 + r.z1) / 2); }
@@ -1332,6 +1554,7 @@ function buildWorld() {
     wallX(r.x0, cx - doorW / 2, zc, wm); wallX(cx + doorW / 2, r.x1, zc, wm);
     box(doorW, H - 2.4, T, lux ? M.panel : M.wall, cx, 2.4 + (H - 2.4) / 2, zc);
     addDoor(cx, zc, doorW, d.name, side > 0 ? -1 : 1, isWh ? null : (d.id === "executive" || d.id === "meeting") ? "lux" : "wood");
+    if (d.id === "games") { buildBilliards(r); continue; }
     // شاشة القسم الحيّة
     const scMat = liveScreen(3, 1.7, async (x, cw, ch) => {
       scr(x, cw, ch, `${d.name} — بيانات حيّة`);
@@ -1363,8 +1586,10 @@ function buildWorld() {
       const plate = label("المدير العام", 0.9, 0.18, { bg: "#1a1410", color: "#e3c17a" }); plate.position.set(cx, 0.86, dz - towardDoor * 0.56); plate.rotation.y = side > 0 ? Math.PI : 0; plate.rotation.x = side > 0 ? 0.35 : -0.35; scene.add(plate);
       interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, dz), radius: 2.0, label: "شاشات المدير: لوحة القيادة", action: () => openPC({ name: "المدير", role: "الرئيس التنفيذي", pages: [{ path: "/admin", title: "لوحة القيادة" }, { path: "/admin/empire", title: "مركز القيادة" }, { path: "/admin/f/empireai", title: "الذكاء الاستراتيجي" }, { path: "/admin/f/reports", title: "التقارير" }] }) });
       if (!luxLounge(r.x1 - 1.6, (r.z0 + r.z1) / 2, -Math.PI / 2)) sofa(r.x1 - 1.2, (r.z0 + r.z1) / 2, -Math.PI / 2, 2.4);
-      if (DEC.living) { decPlace(L, LIV.dresser, { w: 1.8 }, r.x0 + 1.2, side > 0 ? r.z1 - 0.55 : r.z0 + 0.55, side > 0 ? Math.PI : 0); decPlace(L, LIV.console, { w: 1.6 }, r.x1 - 0.5, side > 0 ? r.z1 - 1.6 : r.z0 + 1.6, -Math.PI / 2); wallClock(cx - 3, side > 0 ? r.z1 - 0.16 : r.z0 + 0.16, side > 0 ? Math.PI : 0); }
-      else shelfUnit(r.x1 - 0.35, side > 0 ? r.z1 - 2 : r.z0 + 2, -Math.PI / 2); plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6, 1.3);
+      if (DEC.living) { decPlace(L, LIV.dresser, { w: 1.8 }, r.x0 + 1.2, side > 0 ? r.z1 - 0.55 : r.z0 + 0.55, side > 0 ? Math.PI : 0); decPlace(L, LIV.console, { w: 1.6 }, r.x1 - 0.5, side > 0 ? r.z1 - 1.6 : r.z0 + 1.6, -Math.PI / 2); }
+      plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6, 1.3);
+      // مكتبتين ورا مكتب المدير على الحيط الخلفي
+      for (const dx of [-3.55, 3.55]) bookcase(cx + dx, side > 0 ? r.z1 - 0.42 : r.z0 + 0.42, side > 0 ? Math.PI : 0);
       emps.forEach((e, i) => { const ex = r.x0 + 2.2 + i * 2.9, ez = side > 0 ? r.z1 - 3 : r.z0 + 3; const cz = ez - towardDoor * 0.75; const st = officeStation(ex, cz, empRot, d.id); if (!st) { empDesk(ex, ez, -towardDoor); monitor(ex, 0.76, ez + towardDoor * 0.12, empRot + Math.PI); chair(ex, cz, empRot); } placeEmp(e, { x: ex, z: cz, rot: empRot, seated: true }); workstation(e, st || new THREE.Vector3(ex, 1, ez)); });
       continue;
     }
@@ -1374,6 +1599,7 @@ function buildWorld() {
       for (let x = r.x0 + 2.6; x < r.x1 - 2.2; x += 1.3) { chair(x, tz + 1.4, Math.PI); chair(x, tz - 1.4, 0); meetSeats.push({ x, z: tz + 1.4, rot: Math.PI }, { x, z: tz - 1.4, rot: 0 }); }
       emps.forEach((e) => { placeEmp(e, { x: r.x0 + 1.3, z: tz, rot: Math.PI / 2 }); workstation(e, new THREE.Vector3(r.x0 + 1.4, 1, tz - 1.4)); });
       interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, tz), radius: 3.5, label: "ابدأ اجتماع مع الموظفين", action: openMeetingSetup });
+      for (const bx of [r.x0 + 3.6, r.x1 - 3.6]) bookcase(bx, side > 0 ? r.z1 - 0.42 : r.z0 + 0.42, side > 0 ? Math.PI : 0);
       meetSpot = [cx, side > 0 ? r.z0 + 1.2 : r.z1 - 1.2, side > 0 ? Math.PI : 0];
       plant(r.x1 - 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6);
       if (DEC.living) { decPlace(L, LIV.console, { w: 1.8 }, cx, side > 0 ? r.z1 - 0.5 : r.z0 + 0.5, side > 0 ? Math.PI : 0); wallClock(r.x0 + 2.2, side > 0 ? r.z1 - 0.16 : r.z0 + 0.16, side > 0 ? Math.PI : 0); }
@@ -1423,7 +1649,9 @@ function buildWorld() {
     plant(r.x0 + 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6); plant(r.x1 - 0.6, side > 0 ? r.z1 - 0.6 : r.z0 + 0.6);
     wallClock(r.x0 + 2.2, side > 0 ? r.z1 - 0.16 : r.z0 + 0.16, side > 0 ? Math.PI : 0);
     if (d.id === "development" && DEC.props) decPlace(R, PRP.wardrobe, { h: 1.9 }, r.x0 + 0.5, (r.z0 + r.z1) / 2, Math.PI / 2);
-    shelfUnit(r.x1 - 0.35, (r.z0 + r.z1) / 2 + towardDoor * -2, -Math.PI / 2);
+    // مكتبتين بكل قسم: وحدة على كل حيط جانبي، وجههم للغرفة
+    const bz = (r.z0 + r.z1) / 2 + towardDoor * -2.2;
+    bookcase(r.x0 + 0.42, bz, Math.PI / 2); bookcase(r.x1 - 0.42, bz, -Math.PI / 2);
   }
 
   // 🖥️ رسم كل محطات العمل كنسخ (Instanced): الموديل بيتحمّل على كرت الشاشة مرة وحدة بس
@@ -1530,11 +1758,47 @@ function buildWorld() {
       o.scale.setScalar(0.01);
       o.traverse(m => { if (!m.isMesh) return; if (m.geometry.morphAttributes) delete m.geometry.morphAttributes.normal;
         m.material = [m.material].flat().map(x => { const n = new THREE.MeshStandardMaterial({ name: x.name, map: x.map, normalMap: x.normalMap || null, color: x.color, roughness: /eyes|teeth/i.test(x.name) ? 0.25 : 0.7, metalness: 0 });
-          if (/hair|eyebrow|eyelash|skin details/i.test(x.name)) { n.alphaTest = 0.45; n.transparent = false; n.depthWrite = true; if (/eyelash|eyebrow/i.test(x.name)) n.side = THREE.DoubleSide; }
+          if (/hair|braids|eyebrow|eyelash/i.test(x.name)) { n.alphaTest = 0.5; n.transparent = false; n.depthWrite = true; if (/eyelash|eyebrow/i.test(x.name)) { n.side = THREE.DoubleSide; n.color.setHex(0x2a1d16); } }
+          if (/skin details/i.test(x.name)) { n.transparent = true; n.depthWrite = false; n.polygonOffset = true; n.polygonOffsetFactor = -1; }
+          // إكسسوارات مش مناسبة لموظف مكتب (لفّة راس، خرز، صليب، حجارة) ⇒ مخفية؛ والكفوف ⇒ إيدين بلون البشرة
+          if (/gele|rhinestone|coral beads|gold spacers|silver cross/i.test(x.name)) n.visible = false;
+          if (/gloves/i.test(x.name)) { n.map = null; n.color.setHex(0x5b3a28); n.roughness = 0.6; }
           if (n.map) { n.map.colorSpace = THREE.SRGBColorSpace; n.map.anisotropy = 4; } x.dispose(); return n; });
-        if (m.material.length === 1) m.material = m.material[0]; });
+        if (m.material.length === 1) m.material = m.material[0]; fixMorphs(m); });
+      // الحركات المسجّلة بالملف بتحرّك التعابير التالفة ⇒ مساراتها بتنشال (إحنا بنحرّك الوجه بنفسنا)
+      for (const a of o.animations) a.tracks = a.tracks.filter(t => !/morphTargetInfluences/.test(t.name));
       o.updateMatrixWorld(true); return o;
     }).catch(e => { console.warn("man fbx", i + 1, e && e.message); return null; }))));
+  }
+  // 🩺 إصلاح جذري لتعابير الوجه بموديلات Athletic_man: بيانات التعابير بتنقرأ من الملف تالفة
+  //    (قيم NaN، تعابير بتحرّك الجسم كله لحد الرجلين، والرمش على عين وحدة بس) ⇒ منخلي بس الراس،
+  //    منلغي القيم التالفة، ومنعكس نص الوجه الشمال للنص اليمين (مرة وحدة لكل موديل).
+  function fixMorphs(m) {
+    const g = m.geometry, d = m.morphTargetDictionary, mp = g.morphAttributes && g.morphAttributes.position; if (!mp || !d) return;
+    const P = g.attributes.position, n = P.count, Y0 = 140, cell = 0.5, grid = new Map(), K = (x, y, z) => `${Math.round(x / cell)},${Math.round(y / cell)},${Math.round(z / cell)}`;
+    for (let v = 0; v < n; v++) { const y = P.getY(v); if (y < Y0) continue; const k = K(P.getX(v), y, P.getZ(v)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(v); }
+    const mir = new Int32Array(n).fill(-1);
+    for (let v = 0; v < n; v++) { const x = P.getX(v), y = P.getY(v), z = P.getZ(v); if (y < Y0 || x <= 0.25) continue;
+      let best = -1, bd = 0.6; const cx = Math.round(-x / cell), cy = Math.round(y / cell), cz = Math.round(z / cell);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const u of grid.get(`${cx + a},${cy + b},${cz + c}`) || []) { const dd = Math.hypot(P.getX(u) + x, P.getY(u) - y, P.getZ(u) - z); if (dd < bd) { bd = dd; best = u; } }
+      mir[v] = best; }
+    const KEEP = ["eyeBlinkLeft", "eyeBlinkRight", "jawOpen", "mouthSmile", "viseme_aa", "viseme_O", "viseme_E", "viseme_U"], names = [], arrs = [];
+    const blinkSrc = d.eyeBlinkLeft != null ? mp[d.eyeBlinkLeft].array : null;
+    for (const name of KEEP) {
+      if (d[name] == null) continue; const a = name === "eyeBlinkRight" && blinkSrc ? blinkSrc : mp[d[name]].array, out = new Float32Array(n * 3);
+      for (let v = 0; v < n; v++) {
+        const x = P.getX(v); if (P.getY(v) < Y0) continue;
+        let src = v, sx = 1;
+        if (x > 0.25) { if (name === "eyeBlinkLeft") continue; src = mir[v]; sx = -1; if (src < 0) continue; } else if (name === "eyeBlinkRight") continue;
+        let dx = a[src * 3] * sx, dy = a[src * 3 + 1], dz = a[src * 3 + 2];
+        if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(dz)) continue;
+        const l = Math.hypot(dx, dy, dz); if (l > 3) { const k = 3 / l; dx *= k; dy *= k; dz *= k; }
+        out[v * 3] = dx; out[v * 3 + 1] = dy; out[v * 3 + 2] = dz;
+      }
+      names.push(name); arrs.push(new THREE.Float32BufferAttribute(out, 3));
+    }
+    g.morphAttributes = { position: arrs }; g.morphTargetsRelative = true;
+    m.morphTargetDictionary = Object.fromEntries(names.map((nm, i) => [nm, i])); m.morphTargetInfluences = names.map(() => 0);
   }
   async function buildMan(emp) {
     const men = (await loadMen()).filter(Boolean); if (!men.length) throw new Error("fbx");
@@ -1567,7 +1831,7 @@ function buildWorld() {
     const k = max / Math.max(im.width, im.height), c = document.createElement("canvas"); c.width = Math.max(4, Math.round(im.width * k)); c.height = Math.max(4, Math.round(im.height * k));
     c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
     const n = new THREE.CanvasTexture(c); n.flipY = t.flipY; n.colorSpace = t.colorSpace; n.wrapS = t.wrapS; n.wrapT = t.wrapT; n.repeat.copy(t.repeat); n.offset.copy(t.offset); n.channel = t.channel;
-    n.generateMipmaps = true; n.anisotropy = 4; t.dispose(); try { im.close && im.close(); } catch {} return n;
+    n.generateMipmaps = true; n.anisotropy = 4; return n;   // ما منسكّر الصورة الأصلية: ممكن خامة ثانية لسا بتستعملها (كانت تعطي أخطاء رسم)
   }
   function slimAvatar(root) {
     const texDone = new Map(), lim = QUALITY === "ultra" ? 1024 : 512;
@@ -1612,6 +1876,8 @@ function buildWorld() {
   function attachAvatar(p, g) {
     const root = g.scene; if (!g.fbx) slimAvatar(root); root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = renderer.shadowMap.enabled; o.frustumCulled = false; } });
     const mixer = new THREE.AnimationMixer(root);
+    // تعابير الوجه بنحرّكها إحنا (رمش/كلام) ⇒ مسارات التعابير بالحركات المسجّلة بتنشال (كانت تطلع أخطاء وتثقّل)
+    if (!g.fbx) for (const c of g.animations) c.tracks = c.tracks.filter(t => !/morphTargetInfluences/.test(t.name));
     const clip = (re) => g.animations.find(a => re.test(a.name));
     const act = g.fbx ? { idle: clip(/Idle/i), talk: clip(/Idle/i), sit: clip(/Idle/i), walk: clip(/Walk/i) } : { idle: clip(/^Idle$/i), talk: clip(/Talk/i), sit: clip(/Sit idle/i), wave: clip(/Wave/i) };
     const base = mixer.clipAction(p.seated ? act.sit : act.idle); base.play();
@@ -1638,6 +1904,7 @@ function buildWorld() {
   // تحليل صوت الموظف لحركة الفم (من نفس مشغّل الصوت)
   let mouthAn = null, mouthBuf = null;
   function mouthLevel() {
+    if (window.__rtMouth) return window.__rtMouth();
     if (!mouthAn) { try { const ac = new (window.AudioContext || window.webkitAudioContext)(); const src = ac.createMediaElementSource(player); mouthAn = ac.createAnalyser(); mouthAn.fftSize = 512; src.connect(mouthAn); mouthAn.connect(ac.destination); mouthBuf = new Float32Array(mouthAn.fftSize); document.addEventListener("click", () => ac.resume(), { once: true }); ac.resume(); } catch { mouthAn = false; } }
     if (!mouthAn || player.paused) return 0;
     mouthAn.getFloatTimeDomainData(mouthBuf); let sum = 0; for (const v of mouthBuf) sum += v * v; return Math.min(1, Math.sqrt(sum / mouthBuf.length) * 9);
@@ -1698,16 +1965,16 @@ function buildWorld() {
       rotW(av, A.sp, AX, 0.12 * k.type);
       const tp = typing ? 1 : 0.25;
       for (const [a, f, h, s] of [[A.la, A.lf, A.lh, 1], [A.ra, A.rf, A.rh, -1]]) {
-        rotW(av, a, AX, -0.75 * k.type); rotW(av, a, AZ, s * 0.18 * k.type);
-        rotW(av, f, AX, -0.95 * k.type); rotW(av, f, AY, -s * 0.35 * k.type);
-        rotW(av, h, AX, (0.25 + Math.sin(t * 13 + s * 1.7) * 0.07 * tp) * k.type);
+        rotW(av, a, AX, -0.42 * k.type); rotW(av, a, AZ, s * 0.12 * k.type);
+        rotW(av, f, AX, -0.38 * k.type); rotW(av, f, AY, -s * 0.2 * k.type);
+        rotW(av, h, AX, (0.15 + Math.sin(t * 13 + s * 1.7) * 0.06 * tp) * k.type);
       }
     }
     // بيحكي: إشارات بالإيدين (يمين أكثر) وكتف بيتحرك
     if (k.talk > 0.01) {
       const g1 = Math.sin(t * 2.3) * 0.5 + 0.5, g2 = Math.sin(t * 1.6 + 1.3) * 0.5 + 0.5;
-      rotW(av, A.ra, AX, -(0.25 + g1 * 0.35) * k.talk); rotW(av, A.rf, AX, -(0.55 + g1 * 0.5) * k.talk); rotW(av, A.rf, AY, Math.sin(t * 3.1) * 0.3 * k.talk);
-      rotW(av, A.la, AX, -(0.1 + g2 * 0.2) * k.talk); rotW(av, A.lf, AX, -(0.35 + g2 * 0.35) * k.talk);
+      rotW(av, A.ra, AX, -(0.12 + g1 * 0.18) * k.talk); rotW(av, A.rf, AX, -(0.35 + g1 * 0.35) * k.talk); rotW(av, A.rf, AY, Math.sin(t * 3.1) * 0.2 * k.talk);
+      rotW(av, A.la, AX, -(0.05 + g2 * 0.12) * k.talk); rotW(av, A.lf, AX, -(0.2 + g2 * 0.25) * k.talk);
       rotW(av, A.sp2, AY, Math.sin(t * 1.1) * 0.06 * k.talk);
     }
     // على التلفون: الإيد اليمين للأذن
@@ -1778,7 +2045,40 @@ function buildWorld() {
       const ph = (w.act.time / w.clipDur) * 2, st = Math.floor(ph); if (st !== w.lastStep) { w.lastStep = st; if (dist < 16) SND.step(g.position.x, g.position.z, true, false, 0.7); }
     }
   }
-  const ready = (async () => { await new Promise(r => setTimeout(r, 0)); await loadAvatars(); await makeWalkers(); await hdrReady; await prewarm(); loadDone = true; })();
+  // 🧍 جسمك إنت (المدير): بتشوفه لما تطلّع لتحت، بيمشي معك، وبيقعد على الكرسي وإيديه على الكيبورد
+  let me = null;
+  async function makePlayerBody() {
+    if (!REALISTIC) return; let men; try { men = (await loadMen()).filter(Boolean); } catch { return; } if (!men.length) return;
+    const tpl = men[0], root = skelClone(tpl), mixer = new THREE.AnimationMixer(root);
+    const clip = (re) => tpl.animations.find(a => re.test(a.name));
+    const walk = clip(/walk/i).clone(); for (const tr of walk.tracks) if (/Hips\.position$/.test(tr.name)) { const v = tr.values; for (let i = 0; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; } }
+    const idle = mixer.clipAction(clip(/idle/i)), wk = mixer.clipAction(walk); idle.play(); wk.play(); wk.weight = 0;
+    // الراس مخفي (الكاميرا مكان عيونك) — بس ظلّك وجسمك ظاهرين
+    const head = root.getObjectByName("Head"); if (head) head.scale.setScalar(0.001); const neck = root.getObjectByName("Neck"); if (neck) neck.scale.setScalar(0.4);
+    root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    const g = new THREE.Group(); g.add(root); scene.add(g);
+    const B = (n) => root.getObjectByName(n);
+    const av = { fbx: true, root, mixer, ph: 0, legs: ["Left", "Right"].map(sd => ({ up: B(sd + "UpLeg"), knee: B(sd + "Leg") })), arms: { la: B("LeftArm"), lf: B("LeftForeArm"), lh: B("LeftHand"), ra: B("RightArm"), rf: B("RightForeArm"), rh: B("RightHand"), sp: B("Spine1"), sp2: B("Spine2") } };
+    me = { g, av, idle, wk, last: new THREE.Vector3(), speed: 0, p: { g, seated: false } };
+  }
+  const _eu = new THREE.Euler(0, 0, 0, "YXZ");
+  function updatePlayerBody(dt) {
+    if (!me) return; const o = controls.getObject().position;
+    me.g.visible = !top.on && !BIL.on;
+    const v = Math.hypot(o.x - me.last.x, o.z - me.last.z) / Math.max(dt, 1e-3); me.last.copy(o); me.speed += (Math.min(v, 6) - me.speed) * Math.min(1, dt * 8);
+    _eu.setFromQuaternion(camera.quaternion, "YXZ");
+    const av = me.av;
+    if (sitting && seatInfo) {
+      me.g.position.set(seatInfo.x, 0, seatInfo.z); me.g.rotation.y = seatInfo.yaw; me.wk.weight = 0; me.idle.weight = 1;
+      av.mixer.update(dt); av.root.position.set(0, -0.43, 0.08); av.ph += dt; sitPose(av, 1); humanize({ ...me.p, typingUntil: performance.now() + 500 }, av, true, false, dt);
+    } else {
+      const yaw = _eu.y + Math.PI, back = 0.14 + Math.max(0, -_eu.x) * 0.28;
+      me.g.position.set(o.x - Math.sin(yaw) * back, 0, o.z - Math.cos(yaw) * back); me.g.rotation.y = yaw; av.root.position.set(0, 0, 0);
+      const w = Math.min(1, me.speed / 1.2); me.wk.weight = w; me.idle.weight = 1 - w; me.wk.timeScale = Math.max(0.6, me.speed / 1.3);
+      av.mixer.update(dt);
+    }
+  }
+  const ready = (async () => { await new Promise(r => setTimeout(r, 0)); await loadAvatars(); await makeWalkers(); await makePlayerBody(); await hdrReady; await prewarm(); loadDone = true; })();
 
   // ═════════ 🎨 خامات الذكاء الاصطناعي (لو متولّدة) ═════════
   const TEX_MAP = { floor_wood: ["oak", 6], carpet: ["carpet", 8], carpet_warm: ["carpet2", 8], marble: ["marble", 6], concrete: ["concrete", 6], wall: ["wall", 3], wall_dark: ["wallDark", 3], ceiling: ["ceiling", 20], desk: ["desk", 1], walnut: ["walnut", 1], leather: ["leather", 1], fabric: ["fabric", 1], steel: ["steel", 1], cardboard: ["box", 1], rack: ["rack", 1] };
@@ -1821,16 +2121,17 @@ function buildWorld() {
     if (e.code === "KeyM") toggleMap();
     if (e.code === "KeyV") toggleRoomVoice();
     if (e.code === "KeyG") openSettings();
-    if (e.code === "Tab") { e.preventDefault(); setTopView(); }
+    if (e.code === "Tab") { e.preventDefault(); if (!BIL.on) setTopView(); }
     if (e.code === "KeyP") phoneOpen();
     if (e.code === "KeyB") summonSecretary();
+    if (e.code === "Escape" && BIL.on) { endBilliards(); return; }
     if (e.code === "Escape") { if ($("meet").classList.contains("open")) closeMeeting(); else if ($("pc").classList.contains("open")) closePC(); else if (panel.mode) closePanel(); }
   });
   addEventListener("keyup", (e) => { keys[e.code] = false; });
   controls.addEventListener("lock", () => { $("overlay").style.display = "none"; lockedForUI = false; });
   controls.addEventListener("unlock", () => { if (!lockedForUI && !panel.mode && !mapOpen) $("overlay").style.display = "flex"; });
   $("enterBtn").onclick = () => controls.lock();
-  sit = (x, z, lookZ) => { sitting = true; try { SND.seat(); } catch {} controls.getObject().position.set(x, 1.18, z); camera.lookAt(x, 1.0, lookZ); toast("جالس على مكتبك — E على الشاشات، أو E للوقوف"); stand = () => { sitting = false; controls.getObject().position.set(x, EYE, z + (z - lookZ) * 1.2); }; };
+  sit = (x, z, lookZ) => { sitting = true; seatInfo = { x, z, yaw: lookZ > z ? 0 : Math.PI }; try { SND.seat(); } catch {} controls.getObject().position.set(x, 1.18, z); camera.lookAt(x, 1.0, lookZ); toast("جالس على مكتبك — E على الشاشات، أو E للوقوف"); stand = () => { sitting = false; controls.getObject().position.set(x, EYE, z + (z - lookZ) * 1.2); }; };
 
   // 🏢 المدير دايماً بيبلّش من مكتبه (مكتب المدير العام) قاعد على كرسيه
   if (ceoSeat) { sit(ceoSeat.x, ceoSeat.z, ceoSeat.lookZ); setTimeout(() => toast("أهلاً بك بمكتبك — 📱 P للتلفون · 🔔 B للسكرتيرة · E للوقوف"), 1500); }
@@ -1978,6 +2279,7 @@ function buildWorld() {
       else burst(dest, t, { dur: 0.11, f: 420, type: "lowpass", q: 0.7, g: 0.42 * k });
     }
     function door(x, z) { if (!ctx) return; const pn = panner(x, 1.2, z, 2), t = ctx.currentTime, n = noiseSrc(false), bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 3; bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(1400, t + 0.6); const a = ctx.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.22, t + 0.1); a.gain.exponentialRampToValueAtTime(0.0001, t + 0.8); n.connect(bp); bp.connect(a); a.connect(pn); n.start(t); n.stop(t + 0.9); tone(pn, t + 0.75, 110, 0.15, 0.2); }
+    function click(x, z, k = 0.5) { if (!ctx) return; const pn = panner(x, 0.85, z, 1); const t = ctx.currentTime; tone(pn, t, 2400 + Math.random() * 600, 0.03, 0.35 * k, "sine", 0.001); burst(pn, t, { dur: 0.02, f: 3500, q: 2, g: 0.3 * k }); }
     function chime() { if (!ctx) return; const t = ctx.currentTime; tone(bus.sfx, t, 880, 0.35, 0.18); tone(bus.sfx, t + 0.12, 1318, 0.5, 0.15); }
     function ringback() { if (!ctx) return; const t = ctx.currentTime; for (let i = 0; i < 2; i++) tone(bus.sfx, t + i * 1.1, 425, 0.7, 0.12, "sine", 0.02); }
     function seat() { if (!ctx) return; burst(bus.sfx, ctx.currentTime, { dur: 0.25, f: 300, type: "lowpass", g: 0.35 }); }
@@ -1995,9 +2297,10 @@ function buildWorld() {
       const crowd = Object.values(empPeople).filter(p => Math.hypot(p.g.position.x - o.x, p.g.position.z - o.z) < 14).length;
       murmurGain.gain.setTargetAtTime(Math.min(0.9, crowd * 0.12) * (talking ? 0.3 : 1), ctx.currentTime, 0.5);
     }
-    return { init, tick, step, door, chime, ringback, seat, setVol, get vol() { return vol; }, get on() { return !!ctx && ctx.state === "running"; }, ring: (id) => { const p = empPeople[id]; if (p && ctx) ring(p.g.position.x, p.g.position.z, p); } };
+    return { init, tick, step, door, click, chime, ringback, seat, setVol, get vol() { return vol; }, get on() { return !!ctx && ctx.state === "running"; }, ring: (id) => { const p = empPeople[id]; if (p && ctx) ring(p.g.position.x, p.g.position.z, p); } };
   })();
   window.__snd = SND;
+  $("bilEnd").onclick = () => endBilliards(); $("bilNew").onclick = () => { BIL.score = { me: 0, opp: 0 }; BIL.turn = "me"; rackBalls(); bilHud("لعبة جديدة — دورك"); };
   controls.addEventListener("lock", () => SND.init());
   addEventListener("pointerdown", () => SND.init(), { once: true });
   addEventListener("keydown", () => SND.init(), { once: true });
@@ -2106,7 +2409,7 @@ function buildWorld() {
       else if (focus) { $("prompt").innerHTML = `<kbd>E</kbd>${esc(focus.label)}`; $("prompt").style.display = "block"; } else $("prompt").style.display = "none";
       const r = roomAt(obj.position.x, obj.position.z); if (r.id !== curRoom) { curRoom = r.id; $("roomLabel").textContent = r.name; }
     } else $("prompt").style.display = "none";
-    updateWalkers(dt);
+    updateWalkers(dt); updatePlayerBody(dt); updateBilliards(dt);
     if (now - (frame.lastSnd || 0) > 100) { frame.lastSnd = now; let ne = 99; for (const p of Object.values(empPeople)) ne = Math.min(ne, Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z)); SND.tick(curRoom, ne); }
     renderer.render(scene, camera);
   }
@@ -2122,6 +2425,10 @@ function buildWorld() {
     release() { for (const p of Object.values(empPeople)) if (p.inMeeting) { p.inMeeting = false; placeAt(p, p.home.x, p.home.z, p.home.rot); setSeated(p, p.home.seated); p.speakingNow = false; } },
     lookOut(dy = 0.9) { const o = controls.getObject().position; sitting = false; o.set(-19, EYE, ZN - 0.6); camera.lookAt(-19, EYE - dy * 40, ZN + 40); },
     walkers: () => walkersFbx.map(w => w.g.position.toArray().map(v => +v.toFixed(1))),
+    bilSim: (sec = 25) => { let t = 0; while (t < sec) { const r = stepBilliards(0.05); BIL.pot.push(...r.potted); t += 0.05; if (!r.moving) break; } return { t: +t.toFixed(2), potted: BIL.pot.map(b => b.n) }; },
+    billiards: (id) => startBilliards(id), bilState: () => ({ on: BIL.on, turn: BIL.turn, score: BIL.score, moving: BIL.moving, left: BIL.balls.filter(b => b.n && !b.in).length }), bilShoot: (a, sp) => shoot(a, sp), endBilliards: () => endBilliards(),
+    cam(x, y, z, lx, ly, lz) { const o = controls.getObject().position; sitting = false; o.set(x, y, z); camera.lookAt(lx, ly, lz); },
+    bil: () => ({ cx: BIL.cx, cz: BIL.cz }), cityInfo: () => { const r = []; scene.traverse(o => { if (o.isMesh && /Asphalt|Concrete|tex/.test(o.material.name)) r.push(o.material.name); }); return r; },
     corridor(i) { const o = controls.getObject().position; sitting = false; const w = walkersFbx[i]; const x = w ? w.g.position.x - w.dir * 4 : X0 + 6; o.set(x, EYE, 0); camera.lookAt(w ? w.g.position.x : X0 + 30, 1.2, w ? w.g.position.z : 0); },
     summon(id) {
       const p = empPeople[id]; if (!p) return;
@@ -2155,6 +2462,7 @@ function buildWorld() {
   window.__hqUI = { startVoice: (id) => startVoice(EMPLOYEES.find(e => e.id === id)), stopVoice, voiceState: () => voice.emp && voice.emp.id, roomRound, roomPeople, setRoomVoice: (v) => roomVoice.on = v, openMeetingSetup, startMeeting, meetingSay, closeMeeting, openChat: (id) => openChat(EMPLOYEES.find(e => e.id === id)), openPC: (id, p) => openPC(EMPLOYEES.find(e => e.id === id), p), openDept, openApprovals, ask };
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/desk.glb`); window.__deskGLB = g.scene; } catch (e) { console.warn("desk model:", e && e.message); }
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/office-desk.glb`); window.__stationGLB = g.scene; } catch (e) { console.warn("office desk model:", e && e.message); }
+  try { const g = await new GLTFLoader().loadAsync(`${API}/asset/bookcase.glb`); window.__bookGLB = g.scene; } catch (e) { console.warn("bookcase model:", e && e.message); }
   window.__decor = {};
   await Promise.all(["corridor", "living", "props"].map(async (k) => { try { window.__decor[k] = (await new GLTFLoader().loadAsync(`${API}/asset/decor-${k}.glb`)).scene; } catch (e) { console.warn("decor", k, e && e.message); } }));
   try { world = buildWorld(); window.__hq = world; } catch (e) { console.error(e); window.__hqError = String(e && e.stack || e); return fallback(); }

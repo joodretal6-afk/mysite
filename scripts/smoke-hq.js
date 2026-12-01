@@ -70,7 +70,8 @@ const missingMods = slugs.filter(x => !modMapped.has(x) || (fs.existsSync(`publi
 const brokenLinks = reg.DEPARTMENTS.flatMap(d => d.employees.flatMap(e => e.pages.map(p => p.path))).filter(p => p.startsWith("/admin/f/") && !fs.existsSync(`public/features-${p.slice(9)}.html`));
 ok(brokenLinks.length === 0, `ولا رابط كمبيوتر مكسور${brokenLinks.length ? " — " + brokenLinks.join("، ") : ""}`);
 ok(slugs.length >= 30 && missingMods.length === 0, `كل وحدات الميزات (${slugs.length}) إلها موظف وشاشة${missingMods.length ? " — ناقص: " + missingMods.join("، ") : ""}`);
-ok(reg.DEPARTMENTS.every(d => d.employees.length >= 1), "كل قسم فيه موظف واحد على الأقل");
+ok(reg.DEPARTMENTS.filter(d => d.id !== "executive").every(d => d.employees.length >= 1), "كل قسم فيه موظف واحد على الأقل");
+ok(reg.DEPARTMENTS.find(d => d.id === "executive").employees.length === 0, "مكتب المدير العام إله لحاله — ما في موظفين فيه");
 for (const e of reg.allEmployees()) for (const a of e.actions || []) ok(!!reg.ACTIONS[a], `صلاحية ${e.name} «${a}» معرّفة`);
 
 // ═══ العمليات: تحقّق صارم قبل التنفيذ ═══
