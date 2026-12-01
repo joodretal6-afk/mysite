@@ -173,6 +173,9 @@
   #phone .pur .err { color:#f15c6d; min-height:16px; }
   #phone .ph-in button { background:#00a884; border:0; border-radius:50%; width:38px; height:38px; cursor:pointer; font-size:16px; }
   #callBar { position:fixed; top:60px; left:50%; transform:translateX(-50%); z-index:31; background:#0f5132; color:#fff; padding:8px 16px; border-radius:20px; display:none; font-size:14px; }
+  .filecard { display:flex; align-items:center; gap:10px; border:1px solid rgba(216,180,106,.45); background:rgba(216,180,106,.08); border-radius:12px; padding:9px 11px; margin-top:8px; font-size:13px; flex-wrap:wrap; }
+  .filecard .fi { font-size:26px; } .filecard .fm { flex:1; min-width:120px; } .filecard .fm small { display:block; color:#8696a0; font-size:11px; margin-top:2px; }
+  .filecard .fb { display:flex; gap:6px; } .phfiles { padding:8px 10px; } .phfiles .filecard { color:#e9edef; background:#202c33; border-color:#2a3942; }
 </style>
 </head>
 <body>
@@ -211,7 +214,7 @@
   <span style="width:120px;height:8px;background:#222;border-radius:4px;overflow:hidden;display:inline-block"><span id="bilPow" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#3fb27f,#e0a63b,#e2574c)"></span></span>
   <button class="btn sm" id="bilNew">لعبة جديدة</button><button class="btn ghost sm" id="bilEnd">إنهاء</button></div>
 <div id="phone"><div class="ph-top"><button id="phBack" style="display:none">→</button><b id="phTitle">📱 تلفون المدير</b><button id="phClose">✕</button></div>
-  <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button><button data-t="pur">🛒 مشتريات</button></div>
+  <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button><button data-t="pur">🛒 مشتريات</button><button data-t="files">📁 الملفات</button></div>
   <div class="ph-body" id="phBody"></div>
   <div class="ph-in" id="phIn" style="display:none"><input id="phText" placeholder="اكتب رسالة…"><button id="phSend">➤</button></div></div>
 
@@ -396,7 +399,7 @@ function renderChat() {
   const actBtns = (emp.actions || []).map(a => `<button class="chip" data-act="${a.id}">⚙️ ${esc(a.title)}</button>`).join("");
   const chips = `<div class="chips">${(QUICK[emp.id] || []).map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}${actBtns}</div>`;
   $("pBody").innerHTML = chips + `<div class="chat"><div class="msg them">أهلاً. أنا ${esc(emp.name)}، ${esc(emp.role)}. ${emp.actions && emp.actions.length ? "بقدر أجهّزلك عمليات على النظام وبتنفّذ بعد تأكيدك." : "بقدر أشرحلك وضع قسمي من بيانات النظام."}</div>${H.map((h, i) =>
-    `<div class="msg ${h.role === "me" ? "me" : "them"}">${esc(h.text)}${h.facts ? `<div class="facts">${esc(h.facts)}</div>` : ""}${h.action ? actionCard(h, i) : ""}${h.export ? exportCard(h, i) : ""}</div>`).join("")}</div>`;
+    `<div class="msg ${h.role === "me" ? "me" : "them"}">${esc(h.text)}${h.facts ? `<div class="facts">${esc(h.facts)}</div>` : ""}${h.action ? actionCard(h, i) : ""}${h.export ? exportCard(h, i) : ""}${h.file ? fileCard(h.file) : ""}</div>`).join("")}</div>`;
   $("pBody").querySelectorAll("[data-q]").forEach(b => b.onclick = () => ask(b.dataset.q));
   $("pBody").querySelectorAll("[data-act]").forEach(b => b.onclick = () => actionForm(b.dataset.act));
   $("pBody").querySelectorAll("[data-run]").forEach(b => b.onclick = () => runAction(Number(b.dataset.run)));
@@ -459,7 +462,7 @@ async function ask(q) {
     const j = await getJSON(`${API}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: panel.emp.id, question: q, history: H.slice(0, -2).map(h => ({ role: h.role, text: h.text })) }) });
     H.pop();
     if (j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
-    if (j.answer) { H.push({ role: "them", text: j.answer + (j.executed ? `\n✅ انسجلت: ${j.executed.summary}` : "") + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null, export: j.export || null }); if (!calling) speak(j.answer); }
+    if (j.answer) { H.push({ role: "them", text: j.answer + (j.executed ? `\n✅ انسجلت: ${j.executed.summary}` : "") + (j.action_error ? `\n⚠️ ${j.action_error}` : "") + (j.file_error ? `\n⚠️ الملف: ${j.file_error}` : ""), action: j.action || null, export: j.export || null, file: j.file || null }); if (!calling) speak(j.answer); }
     else H.push({ role: "them", text: (j.note || j.error || "ما قدرت أجاوب هلأ.") + (j.status_items && j.status_items.length ? "\n\n" + j.status_items.join("\n") : ""), facts: j.facts });
   } catch { H.pop(); H.push({ role: "them", text: "صار خطأ بالاتصال بالنظام." }); }
   panel.busy = false; renderChat();
@@ -848,6 +851,7 @@ async function startRealtime(emp, tok, lines, say) {
 }
 // 🛒 أداة الصوت المباشر: الموظف نادى record_purchase ⇒ بننفّذ فوراً بالسيرفر ونرجّع النتيجة للنموذج ليأكّد بجملة
 async function rtToolCall(emp, rt, callId, name, args) {
+  if (callId && name === "make_file") return rtMakeFile(emp, rt, callId, args);
   if (!callId || name !== "record_purchase") return;
   rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
   let j; try { j = await getJSON(`${API}/voice-purchase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, args }) }); }
@@ -859,6 +863,18 @@ async function rtToolCall(emp, rt, callId, name, args) {
   rt.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } }));
   rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: j.ok ? "أكّد للمدير بجملة قصيرة وحدة شو انسجّل والمجموع." : "قول للمدير باختصار ليش ما انسجّل واسأله سؤال واحد عن الناقص." } }));
 }
+// 📁 أداة make_file بالصوت المباشر: بنجهّز الملف بالسيرفر (بيانات حقيقية) وبتطلع بطاقة تنزيل/فتح، والموظف بيقول جملة
+async function rtMakeFile(emp, rt, callId, args) {
+  rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
+  let spec = args; if (typeof spec === "string") { try { spec = JSON.parse(spec); } catch { spec = null; } }
+  const j = spec ? await makeFile(emp.id, spec) : { ok: false, error: "طلب الملف مش مفهوم" };
+  if (!j.ok) toast("⚠️ ما تجهّز الملف: " + (j.error || "خطأ"));
+  else (panel.histories[emp.id] ||= []).push({ role: "them", text: `📁 جهّزت «${j.title}»`, file: j });
+  if (voice.rt !== rt || !rt.dc || rt.dc.readyState !== "open") return;
+  const output = JSON.stringify(j.ok ? { ok: true, title: j.title, format: j.format, rows: j.rows, note: "الملف ظاهر للمدير بزر تنزيل" } : { ok: false, error: j.error });
+  rt.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } }));
+  rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: j.ok ? "قول للمدير بجملة قصيرة وحدة إن الملف جاهز وبيقدر ينزّله بزر تنزيل." : "قول للمدير باختصار ليش ما تجهّز الملف." } }));
+}
 function purchaseToast(summary, orderId) {
   window.__questPoll && window.__questPoll();
   const d = document.createElement("div"); d.className = "toast"; d.textContent = "✅ انسجلت: " + summary + " ";
@@ -867,6 +883,133 @@ function purchaseToast(summary, orderId) {
   d.appendChild(b); $("toasts").prepend(d); setTimeout(() => d.remove(), 20000);
   while ($("toasts").children.length > 4) $("toasts").lastChild.remove();
 }
+// ═════════════ 📁 ملفات الموظفين: PDF (بيتبنى هون بتشكيل عربي سليم) + Excel (من السيرفر) ═════════════
+//   «تنزيل» ⇒ الملف بينزل مباشرة على الجهاز. «فتح» ⇒ ببرنامج سطح المكتب: اسم التنزيل بينتهي بـ ".open.pdf/.open.xlsx"
+//   وdesktop/main.js بيشيل العلامة وبيفتح الملف بعد ما يخلص. بالمتصفح العادي: الـ PDF بينفتح بتبويب جديد والإكسل بينزل.
+const IS_DESKTOP = /Electron/i.test(navigator.userAgent);
+const PDF_LIBS = ["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];
+let pdfLibs = null;
+function loadPdfLibs() {
+  return pdfLibs ||= Promise.all(PDF_LIBS.map(src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { pdfLibs = null; rej(new Error("تعذّر تحميل مكتبة الـ PDF")); }; document.head.appendChild(s); })));
+}
+const fmtCell = (v, c) => v == null || v === "" ? "" : c && c.type === "money" ? Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v);
+/** بيبني PDF من بيانات الملف الحقيقية: صفحات A4 بالعربي (RTL) ⇒ { blob, filename, pages } */
+async function buildPdf(id) {
+  const [d] = await Promise.all([getJSON(`${API}/files/${id}.json`), loadPdfLibs()]);
+  if (!d.ok) throw new Error(d.error || "الملف مش موجود");
+  const W = 794, Hh = 1123, PAD = 40;
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:-20000px;top:0;z-index:-1;";
+  host.innerHTML = `<style>
+    .pp{width:${W}px;height:${Hh}px;box-sizing:border-box;padding:${PAD}px ${PAD}px 60px;background:#fff;color:#1d2733;direction:rtl;font-family:"Segoe UI",Tahoma,"Noto Sans Arabic","Noto Naskh Arabic","DejaVu Sans",Arial,sans-serif;font-size:12px;position:relative;overflow:hidden;margin-bottom:10px}
+    .pp .hd{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1f3a5f;padding-bottom:10px;margin-bottom:14px}
+    .pp .logo{font-size:20px;font-weight:700;color:#1f3a5f}.pp .logo small{display:block;font-size:11px;color:#8a6d2f;font-weight:400}
+    .pp .meta{text-align:left;font-size:11px;color:#555;line-height:1.6}
+    .pp h1{font-size:20px;margin:0 0 4px;color:#1f3a5f}.pp .sub{color:#666;margin-bottom:12px;font-size:12px}
+    .pp table{width:100%;border-collapse:collapse;table-layout:auto}.pp th{background:#1f3a5f;color:#fff;padding:6px 5px;font-weight:600;text-align:right;font-size:11px}
+    .pp td{padding:5px;border-bottom:1px solid #e3e8ee;vertical-align:top;font-size:11px;word-break:break-word}.pp tr.z td{background:#f2f5f9}
+    .pp tr.tot td{background:#fff2cc;font-weight:700;border-top:2px solid #1f3a5f}.pp td.n{direction:ltr;text-align:right;white-space:nowrap}
+    .pp .prose p{margin:0 0 8px;line-height:1.9;font-size:13px;white-space:pre-wrap}.pp .ft{position:absolute;bottom:22px;left:${PAD}px;right:${PAD}px;display:flex;justify-content:space-between;font-size:10px;color:#888;border-top:1px solid #ddd;padding-top:6px}
+    .pp .note{color:#a33;font-size:11px;margin:6px 0}</style>`;
+  document.body.appendChild(host);
+  try {
+    const created = new Date(d.created_at || Date.now()).toLocaleString("en-GB", { hour12: false });
+    const head = `<div class="hd"><div class="logo">🏢 مقر الشركة<small>أجبان ومواد تنظيف — الأردن</small></div><div class="meta">${esc(created)}<br>${esc(d.employee_name || "")}</div></div>`;
+    const thead = d.columns.length ? `<thead><tr>${d.columns.map(c => `<th>${esc(c.header)}</th>`).join("")}</tr></thead>` : "";
+    const pages = [];
+    const newPage = (first) => {
+      const p = document.createElement("div"); p.className = "pp";
+      p.innerHTML = head + (first ? `<h1>${esc(d.title)}</h1><div class="sub">${esc([d.subtitle, d.columns.length ? `${d.rows.length} سطر` : ""].filter(Boolean).join(" · "))}</div>${d.truncated ? `<div class="note">⚠️ الملف مقصوص لأول ${d.rows.length} سطر</div>` : ""}${d.missing ? `<div class="note">ما في بيانات مسجّلة لهالقسم بالنظام بعد.</div>` : ""}` : "") + `<div class="bd"></div><div class="ft"><span>${esc(d.title)}</span><span class="pn"></span></div>`;
+      host.appendChild(p); pages.push(p); return p.querySelector(".bd");
+    };
+    const fits = (bdEl) => bdEl.offsetTop + bdEl.offsetHeight <= Hh - 70;
+    let bd = newPage(true);
+    const tdc = (c) => c.type !== "text" ? "n" : "";
+    const tblRows = d.rows.map((r, i) => `<tr class="${i % 2 ? "z" : ""}">${d.columns.map(c => `<td class="${tdc(c)}">${esc(fmtCell(r[c.key], c))}</td>`).join("")}</tr>`);
+    if (d.columns.length && Object.keys(d.totals || {}).length) tblRows.push(`<tr class="tot">${d.columns.map((c, i) => `<td class="${tdc(c)}">${esc(d.totals[c.key] != null ? fmtCell(d.totals[c.key], c) : i === 0 ? "المجموع" : "")}</td>`).join("")}</tr>`);
+    if (d.columns.length) {
+      let tb = null;
+      const startTable = () => { bd.insertAdjacentHTML("beforeend", `<table>${thead}<tbody></tbody></table>`); tb = bd.lastElementChild.querySelector("tbody"); };
+      startTable();
+      for (const h of tblRows) {
+        tb.insertAdjacentHTML("beforeend", h);
+        if (!fits(bd) && tb.children.length > 1) { tb.lastElementChild.remove(); bd = newPage(false); startTable(); tb.insertAdjacentHTML("beforeend", h); }
+      }
+    }
+    if (d.text) {
+      bd.insertAdjacentHTML("beforeend", `<div class="prose" style="margin-top:14px"></div>`); let pr = bd.lastElementChild;
+      for (const para of String(d.text).split(/\n+/).filter(s => s.trim())) {
+        pr.insertAdjacentHTML("beforeend", `<p>${esc(para)}</p>`);
+        if (!fits(bd) && pr.children.length > 1) { pr.lastElementChild.remove(); bd = newPage(false); bd.insertAdjacentHTML("beforeend", `<div class="prose"></div>`); pr = bd.lastElementChild; pr.insertAdjacentHTML("beforeend", `<p>${esc(para)}</p>`); }
+      }
+    }
+    pages.forEach((p, i) => { p.querySelector(".pn").textContent = `صفحة ${i + 1} من ${pages.length}`; });
+    try { await document.fonts.ready; } catch {}
+    const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait", compress: true });
+    for (let i = 0; i < pages.length; i++) {
+      const cv = await window.html2canvas(pages[i], { scale: 2, backgroundColor: "#ffffff", logging: false, useCORS: true, width: W, height: Hh, windowWidth: W });
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 595.28, 841.89);
+    }
+    pdf.setProperties({ title: d.title, creator: "مقر الشركة" });
+    return { blob: pdf.output("blob"), filename: d.filename || d.title, pages: pages.length };
+  } finally { host.remove(); }
+}
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+const fileBusy = new Set();
+/** تنزيل/فتح ملف. open=true ⇒ بسطح المكتب بينفتح بعد التنزيل، وبالمتصفح الـ PDF بتبويب */
+async function fileGet(id, format, open = false, btn = null) {
+  const key = id + ":" + open; if (fileBusy.has(key)) return; fileBusy.add(key);
+  const old = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = "⏳ عم يتجهّز…"; }
+  try {
+    if (format === "xlsx") {
+      const a = document.createElement("a"); a.href = `${API}/files/${id}.xlsx${open && IS_DESKTOP ? "?open=1" : ""}`; a.download = "";
+      document.body.appendChild(a); a.click(); a.remove();
+      toast(open && IS_DESKTOP ? "📂 عم ينزل الإكسل وبينفتح لحاله" : "⬇️ نزل ملف الإكسل على جهازك (التنزيلات)");
+    } else {
+      const tab = open && !IS_DESKTOP ? window.open("", "_blank") : null;
+      if (tab) try { tab.document.write(`<p dir="rtl" style="font-family:sans-serif">… عم يتجهّز الملف</p>`); } catch {}
+      const r = await buildPdf(id);
+      if (tab) tab.location.href = URL.createObjectURL(r.blob);
+      else { saveBlob(r.blob, r.filename + (open ? ".open.pdf" : ".pdf")); toast(open ? "📂 عم ينزل الـ PDF وبينفتح لحاله" : `⬇️ نزل «${r.filename}.pdf» على جهازك (${r.pages} صفحة)`); }
+      window.__lastPdf = { size: r.blob.size, pages: r.pages, filename: r.filename };
+    }
+  } catch (e) { toast("⚠️ ما زبط الملف: " + ((e && e.message) || "خطأ")); }
+  finally { fileBusy.delete(key); if (btn) { btn.disabled = false; btn.textContent = old; } }
+}
+function fileCard(f) {
+  if (!f || !f.id) return "";
+  const pdf = f.format !== "xlsx", rows = f.rows ?? f.rows_count, ff = pdf ? "pdf" : "xlsx";
+  const when = f.created_at ? " · " + new Date(f.created_at).toLocaleString("en-GB", { hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  return `<div class="filecard"><div class="fi">${pdf ? "📕" : "📗"}</div><div class="fm"><b>${esc(f.title)}</b><small>${pdf ? "PDF" : "Excel"}${rows ? ` · ${rows} سطر` : ""}${f.employee_name ? " · " + esc(f.employee_name) : ""}${when}</small></div>
+    <div class="fb"><button class="btn sm" data-fdl="${Number(f.id)}" data-ff="${ff}">⬇️ تنزيل</button><button class="btn ghost sm" data-fopen="${Number(f.id)}" data-ff="${ff}">📂 فتح</button></div></div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-fdl],[data-fopen]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  fileGet(Number(b.dataset.fdl || b.dataset.fopen), b.dataset.ff, !!b.dataset.fopen, b);
+}, true);
+function fileToast(f) {
+  const d = document.createElement("div"); d.className = "toast"; d.innerHTML = "📁 ملف جاهز:" + fileCard(f);
+  $("toasts").prepend(d); setTimeout(() => d.remove(), 45000);
+  while ($("toasts").children.length > 4) $("toasts").lastChild.remove();
+}
+async function makeFile(employee, spec) {
+  let j; try { j = await getJSON(`${API}/files`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee, spec }) }); } catch { j = { ok: false, error: "تعذّر الاتصال بالنظام" }; }
+  if (j.ok) { fileToast(j); if (phone.tab === "files" && $("phone").classList.contains("open")) phoneTab("files"); }
+  return j;
+}
+async function filesBox() {
+  $("phTitle").textContent = "📁 الملفات"; $("phBody").innerHTML = `<div style="padding:16px;color:#8696a0">…</div>`;
+  let j; try { j = await getJSON(`${API}/files?limit=60`); } catch { $("phBody").innerHTML = `<div style="padding:16px">تعذّر الاتصال</div>`; return; }
+  if (phone.tab !== "files" || phone.thread) return;
+  $("phBody").innerHTML = `<div class="phfiles">${(j.items || []).map(fileCard).join("") || `<div style="padding:16px;color:#8696a0">ما في ملفات لسّا. اطلب من أي موظف مثلاً: «ابعتلي تقرير مبيعات الأسبوع PDF».</div>`}</div>`;
+}
+window.__hqFiles = { make: makeFile, get: fileGet, buildPdf, card: fileCard, toast: fileToast };
 async function undoPurchaseUI(orderId) {
   let j; try { j = await getJSON(`${API}/purchases/${Number(orderId)}/undo`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch { j = { ok: false, error: "تعذّر الاتصال" }; }
   toast(j.ok ? "↩️ " + (j.summary || "تم التراجع") : "❌ " + (j.error || "ما زبط التراجع"));
@@ -908,7 +1051,8 @@ async function startVoice(emp, opts = {}) {
     if (j && j.answer) reply = j.answer;
     else if (j && j.status_items && j.status_items.length) reply = "الذكاء مش مربوط، بس هاد وضع شغلي من النظام: " + j.status_items.slice(0, 3).join(". ");
     else reply = (j && (j.note || j.error)) || "ما قدرت أجاوب هلأ.";
-    H.push({ role: "them", text: reply, action: j && j.action || null, export: j && j.export || null });
+    H.push({ role: "them", text: reply, action: j && j.action || null, export: j && j.export || null, file: j && j.file || null });
+    if (j && j.file) fileToast(j.file);
     if (j && j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
     say(emp.name, reply); if (world) world.speaking(emp.id); await speakEmp(emp, reply); if (world) world.speaking(null);
     if (j && j.action) { toast(`${emp.name} جهّز عملية بتحتاج تأكيدك — فتحتلك المحادثة`); stopVoice(); openChat(emp); return; }
@@ -943,6 +1087,7 @@ async function phoneTab(t) {
     return;
   }
   if (t === "pur") return purchasesBox();
+  if (t === "files") return filesBox();
   if (t === "chats") {
     $("phTitle").textContent = "📱 واتساب الشركة"; $("phBody").innerHTML = `<div style="padding:16px;color:#8696a0">…</div>`;
     let j; try { j = await getJSON(`${API}/phone/threads`); } catch { $("phBody").innerHTML = `<div style="padding:16px">تعذّر الاتصال</div>`; return; }
@@ -1019,6 +1164,8 @@ async function phoneSend() {
     const j = await getJSON(`${API}/phone/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread: phone.thread, text }) });
     phoneRender(j.messages || []);
     if (j.export && j.export.count) { const e = EMPLOYEES.find(x => x.id === phone.thread); if (e) { const H = (panel.histories[e.id] ||= []); H.push({ role: "them", text: "القائمة من الواتساب:", export: j.export }); } $("phChat").insertAdjacentHTML("beforeend", `<div class="bub them">📤 <a href="${API}/${j.export.xlsx_url}" style="color:#53bdeb" download>تنزيل ملف الإكسل</a> · <a href="#" id="phCopy" style="color:#53bdeb">نسخ القائمة</a></div>`); const c = $("phCopy"); c.onclick = async (ev) => { ev.preventDefault(); try { await navigator.clipboard.writeText(j.export.text); c.textContent = "✅ انتسخت"; } catch {} }; }
+    if (j.file) { $("phChat").insertAdjacentHTML("beforeend", `<div class="bub them">${fileCard(j.file)}</div>`); $("phBody").scrollTop = 1e6; }
+    if (j.file_error) toast("⚠️ الملف: " + j.file_error);
     if (j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
     if (j.action) toast("في عملية بحاجة تأكيدك — افتح محادثة الموظف (T) لتأكيدها");
   } catch { const t = $("phTyping"); if (t) t.textContent = "ما وصلت الرسالة — جرّب كمان مرة"; }

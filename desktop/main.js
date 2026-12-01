@@ -54,7 +54,9 @@ function setupDownloads(ses) {
   ses.on("will-download", (e, item) => {
     const dir = downloadDir();
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-    const target = uniquePath(dir, item.getFilename());
+    // 📂 «فتح» من المقر: اسم الملف بينتهي بـ ".open.pdf" / ".open.xlsx" ⇒ منشيل العلامة ومنفتح الملف بعد التنزيل
+    const raw = item.getFilename(), autoOpen = /\.open\.(pdf|xlsx)$/i.test(raw);
+    const target = uniquePath(dir, autoOpen ? raw.replace(/\.open(\.(pdf|xlsx))$/i, "$1") : raw);
     reserved.add(target);
     item.setSavePath(target);   // بدون نافذة حفظ
     item.once("done", (ev, state) => {
@@ -64,6 +66,7 @@ function setupDownloads(ses) {
         if (state === "interrupted" && Notification.isSupported()) new Notification({ title: "فشل التنزيل", body: name }).show();
         return;
       }
+      if (autoOpen) { shell.openPath(target).then(err => { if (err && Notification.isSupported()) new Notification({ title: "تعذّر فتح الملف", body: err }).show(); }); return; }
       if (Notification.isSupported()) {
         const n = new Notification({ title: "تم تنزيل الملف: " + name, body: "اضغط لفتح الملف", actions: [{ type: "button", text: "إظهار في المجلد" }] });
         n.on("click", () => shell.openPath(target));

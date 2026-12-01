@@ -14,6 +14,7 @@ import express from "express";
 import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
 import { checkPurchase, purchaseSummary, recordPurchase, resetPlan, resetStock, undoPurchase, purchasesToday, purchasedToday, purchaseNames } from "./hq-warehouse.js";
 import { router as engageRouter, tick as engageTick } from "./hq-engage.js";
+import { FILE_RULES, sourcesText, parseFileLine, createFile, setEmployeesProvider, getFile, listFiles, fileDataset, datasetXlsx, fileName, SOURCES as FILE_SOURCES } from "./hq-files.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
 
 export const slug = "hq";
@@ -168,6 +169,7 @@ function factsFor(dept) {
 import { DEPARTMENTS as ORG, ACTIONS, allEmployees, SPECIAL_PAGES } from "./hq-registry.js";
 import { getCatalog, matchRoute, blockedReason, writableCatalogText, internalGet } from "./hq-routes.js";
 export const EMPLOYEES = allEmployees();
+setEmployeesProvider(() => EMPLOYEES);
 
 // لقطة جداول الوحدة: عدد السجلات + آخر السجلات (بدون أي حقول حسّاسة)
 const SENSITIVE_TABLES = /^(users|page_tokens|settings|kv|sqlite_.*|.*_settings)$/i;
@@ -362,7 +364,7 @@ export function validateAction(emp, proposal) {
 export async function employeeAnswer(empId, question, history = [], mode = "text") {
   const emp = EMPLOYEES.find(e => e.id === empId);
   if (!emp) return { ok: false, error: "موظف غير معروف" };
-  if (emp.id === "fares" && !/^\s*(مين|شو بتعمل|عرّف|عرف)/.test(question)) {
+  if (emp.id === "fares" && !/^\s*(مين|شو بتعمل|عرّف|عرف)/.test(question) && !/pdf|بي دي اف|ملف|تقرير|كشف/i.test(question)) {
     const x = exportFromText(question);
     return { ok: true, employee: { id: emp.id, name: emp.name, role: emp.role }, answer: x.answer, ai_available: true,
       action: null, action_error: null, facts: x.answer, status_items: [],
@@ -378,7 +380,7 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
   const acts = (emp.actions || []).map(a => `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
   const secRules = (emp.secretary && (emp.actions || []).includes("admin_api") ? SECRETARY_RULES(writableCatalogText()) : "") +
-    ((emp.actions || []).includes("stock_purchase") ? PURCHASE_RULES : "");
+    ((emp.actions || []).includes("stock_purchase") ? PURCHASE_RULES : "") + FILE_RULES(sourcesText());
   const hist = (Array.isArray(history) ? history : []).slice(-6)
     .map(h => `${h.role === "me" ? "المدير" : emp.name}: ${String(h.text || "").slice(0, 400)}`).join("\n");
   const prompt =
@@ -389,7 +391,14 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
     (hist ? `المحادثة السابقة:\n${hist}\n\n` : "") +
     `كلام المدير: «${question}»\nردّ ${emp.name}:`;
   let answer = await askAI(prompt);
-  let action = null, actionError = null, executed = null;
+  let action = null, actionError = null, executed = null, file = null, fileError = null;
+  // 📁 سطر FILE: ⇒ ملف حقيقي من القاعدة (الأرقام من النظام، مش من الذكاء)
+  const fl = answer ? parseFileLine(answer) : null;
+  if (fl) {
+    answer = answer.replace(fl.line, "").trim();
+    let r; try { r = fl.spec ? createFile(emp.id, fl.spec, emp.name) : { ok: false, error: "سطر الملف مش مفهوم" }; } catch (e) { r = { ok: false, error: (e && e.message) || "تعذّر تجهيز الملف" }; }
+    if (r.ok) { file = r; if (!answer) answer = `جهّزتلك «${r.title}» (${r.rows} سطر).`; } else fileError = r.error;
+  }
   // قراءة داخلية للسكرتيرة: READ: GET /admin/... ⇒ منجيب البيانات ومنعيد السؤال مرة وحدة
   const rd = answer && emp.secretary ? answer.trim().split("\n")[0].match(/^READ:\s*GET\s+(\S+)\s*$/) : null;
   if (rd) {
@@ -412,7 +421,7 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
   }
   return {
     ok: true, employee: { id: emp.id, name: emp.name, role: emp.role },
-    answer: answer || null, ai_available: !!answer, action, action_error: actionError, executed,
+    answer: answer || null, ai_available: !!answer, action, action_error: actionError, executed, file, file_error: fileError,
     facts, status_items: st.items.map(i => ({ problem: "⚠️ ", complaint: "😟 ", request: "🙏 ", suggestion: "💡 ", idea: "✨ ", good: "✅ " }[i.type] || "") + i.text),
     note: answer ? null : `الذكاء الاصطناعي غير مربوط حالياً — هذا وضع شغلي من النظام:`
   };
@@ -474,11 +483,22 @@ export function realtimeInstructions(emp) {
     `ممنوع تخترع أي رقم: الأرقام بس من البيانات تحت، وإذا مش موجودة قول ما عندي هالرقم هلأ.\n\n` +
     (PURCHASE_VOICE.has(emp.id) ? PURCHASE_RULES.replace(/ACTION: \{[^\n]*\}/, "نادِ الأداة record_purchase") +
       "- بالمحادثة الصوتية: أول ما تكتمل المعلومات نادِ الأداة record_purchase فوراً بدون ما تطلب تأكيد، وبعد نتيجتها أكّد بجملة قصيرة وحدة (شو انسجّل والمجموع). إذا رجعت خطأ قوله باختصار واسأل عن الناقص.\n" : "") +
+    "ملفات PDF/Excel: لما المدير يطلب ملف أو تقرير أو كشف، نادِ الأداة make_file فوراً (المصدر والفلاتر بس — الأرقام بتنجاب من النظام، ممنوع تكتبها بالنص)، وبعد نتيجتها قول جملة قصيرة وحدة إن الملف جاهز بزر «تنزيل».\n" +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts.slice(0, 12000)}`;
 }
+// 📁 أداة الملفات بالصوت المباشر (لكل الموظفين)
+export const MAKE_FILE_TOOL = { type: "function", name: "make_file",
+  description: "تجهيز ملف PDF أو Excel من بيانات النظام الحقيقية (أو مستند نصي مثل رسالة/خطة). نادِها لما المدير يطلب ملف/تقرير/كشف.",
+  parameters: { type: "object", additionalProperties: false, required: ["format", "title", "source"], properties: {
+    format: { type: "string", enum: ["pdf", "xlsx"], description: "pdf افتراضياً، xlsx إذا طلب إكسل" },
+    title: { type: "string", description: "عنوان الملف بالعربي" },
+    source: { type: "string", enum: Object.keys(FILE_SOURCES), description: "مصدر البيانات: " + Object.entries(FILE_SOURCES).map(([k, v]) => `${k}=${v.title}`).join("، ") },
+    filters: { type: "object", description: "period (today|yesterday|week|month|all) أو from/to (YYYY-MM-DD)، page، status، has_phone، low، supplier، item، category ..." },
+    text: { type: "string", description: "نص اختياري (رسالة، خطة، ملخص) — بدون أرقام مخترعة" } } } };
 // 🛠️ أدوات الصوت المباشر: تسجيل شراء (لليلى وخالد بس)
 export function realtimeTools(emp) {
-  if (!emp || !PURCHASE_VOICE.has(emp.id) || !(emp.actions || []).includes("stock_purchase")) return [];
+  if (!emp) return [];
+  if (!PURCHASE_VOICE.has(emp.id) || !(emp.actions || []).includes("stock_purchase")) return [MAKE_FILE_TOOL];
   return [{ type: "function", name: "record_purchase",
     description: "تسجيل شراء بضاعة من مورد مباشرة بالنظام (مخزون + أمر شراء مستلم + فاتورة مورد). نادِها لما المدير يحكي إنه اشترى بضاعة وتكون كل الحقول معروفة.",
     parameters: { type: "object", additionalProperties: false, required: ["item", "qty", "unit_cost", "supplier"], properties: {
@@ -486,7 +506,7 @@ export function realtimeTools(emp) {
       qty: { type: "number", description: "العدد/الكمية (أكبر من صفر)" },
       unit_cost: { type: "number", description: "سعر الوحدة بالدينار (مش المجموع)" },
       supplier: { type: "string", description: "اسم المورد، مثلاً «هيثم» من «من هيثم»" },
-      unit: { type: "string", description: "الوحدة إذا انذكرت: نصية / تنكة / كرتونة / كيلو / علبة" } } } }];
+      unit: { type: "string", description: "الوحدة إذا انذكرت: نصية / تنكة / كرتونة / كيلو / علبة" } } } }, MAKE_FILE_TOOL];
 }
 /** 🎤 تنفيذ شراء من أداة الصوت المباشر: نفس تحقّق validateAction(stock_purchase) ثم تسجيل فوري */
 export function voicePurchase(empId, args) {
@@ -608,9 +628,28 @@ router.post("/phone/send", async (req, res) => {
   const r = await employeeAnswer(id, text, history, "text");
   const reply = r.answer || ((r.status_items || []).length ? "هاد وضعي من النظام:\n" + r.status_items.join("\n") : "ما قدرت أرد هلأ.");
   chatAdd(id, id, reply); safe(() => db.prepare(`UPDATE hq_chat SET seen=1 WHERE thread=?`).run(id), null);
-  res.json({ ok: true, messages: chatOf(id), export: r.export || null, action: r.action || null });
+  res.json({ ok: true, messages: chatOf(id), export: r.export || null, action: r.action || null, file: r.file || null, file_error: r.file_error || null });
 });
 
+// 📁 ملفات الموظفين: إنشاء (بيانات حقيقية) + إكسل من السيرفر + JSON للـ PDF (بينبني بالمتصفح)
+router.post("/files", (req, res) => {
+  const emp = EMPLOYEES.find(e => e.id === String(req.body?.employee || ""));
+  if (!emp) return res.status(404).json({ ok: false, error: "موظف غير معروف" });
+  try { const r = createFile(emp.id, req.body?.spec, emp.name); res.status(r.ok ? 200 : 400).json(r); }
+  catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر تجهيز الملف" }); }
+});
+router.get("/files", (req, res) => res.json({ ok: true, items: listFiles(req.query.limit).map(f => ({ ...f, employee_name: EMPLOYEES.find(e => e.id === f.employee)?.name || f.employee })) }));
+router.get("/files/:id.json", (req, res) => {
+  const d = fileDataset(req.params.id); if (!d) return res.status(404).json({ ok: false, error: "الملف مش موجود" });
+  res.json({ ok: true, ...d, employee_name: EMPLOYEES.find(e => e.id === d.employee)?.name || d.employee, filename: fileName(d.title, d.created_at) });
+});
+router.get("/files/:id.xlsx", async (req, res) => {
+  const d = fileDataset(req.params.id); if (!d) return res.status(404).json({ ok: false, error: "الملف مش موجود" });
+  const name = fileName(d.title, d.created_at) + (req.query.open === "1" ? ".open" : "");
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="file-${d.id}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}.xlsx`);
+  res.end(await datasetXlsx(d));
+});
 router.get("/export/pages", (req, res) => res.json({ ok: true, pages: exportPages() }));
 router.get("/export", (req, res) => {
   const x = req.query.q ? exportFromText(String(req.query.q)) : null;
