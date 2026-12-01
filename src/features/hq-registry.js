@@ -168,7 +168,8 @@ export const DEPARTMENTS = [
     employees: [
       { id: "yousef", name: "يوسف", role: "منسّق الشحن", facts: ["shipping"],
         persona: "بيعرف الطلبات الجاهزة للشحن، شركات التوصيل، البوالص والعناوين.",
-        pages: [P("/admin/f/delivery", "شركات التوصيل والبوالص")], modules: ["delivery"], actions: ["order_status"] }
+        pages: [P("/admin/f/delivery", "شركات التوصيل والبوالص"), P("/admin/f/courier", "ربط شركة التوصيل")],
+        modules: ["delivery", "courier"], tables: ["courier_parcels", "courier_sync_log"], actions: ["order_status"] }
     ] },
 
   { id: "procurement", name: "المشتريات والموردين", kind: "office",

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>🔗 ربط شركة التوصيل — منصة الأجبان</title>
+  <script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("pm-theme")||"obsidian")}catch(e){}</script>
+  <link rel="stylesheet" href="/premium.css">
+  <style>
+    :root { --green:#2e7d32; --green2:#1b5e20; --bg:#f4f6f8; --card:#fff; --line:#e6e9ec; --mut:#78909c; --red:#c62828; --amber:#ef6c00; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Segoe UI',Tahoma,Arial,sans-serif; background:var(--bg); color:#263238; }
+    header { background:linear-gradient(120deg,var(--green2),var(--green)); color:#fff; padding:16px 22px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+    header h1 { font-size:20px; }
+    header a { color:#fff; text-decoration:none; background:rgba(255,255,255,.2); padding:8px 14px; border-radius:8px; font-size:13px; }
+    .wrap { max-width:1280px; margin:0 auto; padding:18px; }
+    .tabs { display:flex; gap:8px; overflow-x:auto; padding:4px 2px 12px; }
+    .tab { flex:0 0 auto; padding:9px 15px; border:1.5px solid var(--line); background:#fff; border-radius:10px; cursor:pointer; font-family:inherit; font-size:13.5px; font-weight:600; white-space:nowrap; color:#37474f; }
+    .tab.active { background:var(--green); color:#fff; border-color:var(--green); }
+    .panel { display:none; } .panel.active { display:block; }
+    .card { background:var(--card); border-radius:14px; box-shadow:0 2px 10px rgba(0,0,0,.05); padding:16px; margin-bottom:14px; }
+    .card h2 { font-size:16px; color:var(--green2); margin-bottom:10px; }
+    .hint { font-size:12.5px; color:var(--mut); margin-bottom:10px; line-height:1.8; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:8px; }
+    .field { display:flex; flex-direction:column; gap:5px; }
+    .field label { font-size:12.5px; color:var(--mut); font-weight:600; }
+    input, select, textarea { padding:10px 12px; border:1.5px solid var(--line); border-radius:10px; font-size:14px; font-family:inherit; background:#fff; min-width:120px; }
+    textarea { width:100%; min-height:220px; direction:ltr; font-family:monospace; font-size:12.5px; }
+    input:focus, select:focus, textarea:focus { outline:none; border-color:var(--green); }
+    .btn { padding:10px 18px; border:none; border-radius:10px; background:var(--green); color:#fff; font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+    .btn:disabled { opacity:.55; cursor:default; }
+    .btn.gray { background:#eceff1; color:#37474f; } .btn.red { background:var(--red); }
+    .btn.sm { padding:5px 11px; font-size:12px; border-radius:8px; }
+    .tbl-scroll { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; }
+    th, td { padding:9px 11px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+    th { background:#f0f4f1; color:var(--green2); font-weight:700; }
+    tr:hover { background:#fafcfa; }
+    .empty { text-align:center; padding:34px 14px; color:var(--mut); font-size:14px; }
+    .pill { display:inline-block; padding:2px 9px; border-radius:20px; font-size:11.5px; font-weight:700; }
+    .pill.ok { background:#e8f5e9; color:#1b5e20; }
+    .pill.no { background:#ffebee; color:#c62828; }
+    .pill.unk { background:#fff8e1; color:#ef6c00; }
+    .msg { padding:10px 13px; border-radius:10px; font-size:13.5px; margin-bottom:10px; display:none; line-height:1.7; }
+    .msg.err { background:#ffebee; color:#c62828; display:block; }
+    .msg.ok { background:#e8f5e9; color:#1b5e20; display:block; }
+    .na { color:var(--mut); }
+    details summary { cursor:pointer; color:var(--green2); font-weight:700; margin:8px 0; }
+    @media (max-width:600px) { .wrap { padding:16px; } input, select { min-width:0; width:100%; } .field { width:100%; } }
+  </style>
+</head>
+<body>
+<header>
+  <h1>🔗 ربط شركة التوصيل</h1>
+  <a href="/admin/features">← كل الميزات</a>
+</header>
+
+<div class="wrap">
+  <div class="tabs">
+    <button class="tab active" data-p="acc">🔐 الحسابات</button>
+    <button class="tab" data-p="parcels">📦 الطرود</button>
+    <button class="tab" data-p="logs">🧾 سجل المزامنة</button>
+  </div>
+
+  <div class="panel active" id="p-acc">
+    <div class="card">
+      <h2>حساب التاجر لكل صفحة</h2>
+      <p class="hint">لكل صفحة (براند) حساب خاص على موقع شركة التوصيل. كلمة السر بتنحفظ مشفّرة وما بتطلع على الشاشة أبداً — اتركها فاضية عند التعديل لتضل القديمة.
+        المزامنة بتصير تلقائياً كل 15 دقيقة: «تم التوصيل» بيخصم من المخزون، و«طرد مرجع» بيرجّع اللي انخصم — مرة وحدة بس لكل طرد.</p>
+      <div id="acc-msg" class="msg"></div>
+      <input type="hidden" id="f-id">
+      <div class="row">
+        <div class="field"><label>الصفحة</label><select id="f-page"></select></div>
+        <div class="field"><label>رابط الموقع</label><input id="f-url" placeholder="https://..." dir="ltr"></div>
+        <div class="field"><label>اسم المستخدم</label><input id="f-user" placeholder="aka111" dir="ltr" autocomplete="off"></div>
+        <div class="field"><label>كلمة السر</label><input id="f-pass" type="password" autocomplete="new-password" placeholder="••• محفوظة"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>صنف المخزون عند الشركة</label><select id="f-item"></select></div>
+        <div class="field"><label>حبات بالطرد</label><input id="f-ppp" type="number" min="0.001" step="any" value="1"></div>
+        <div class="field"><label>فعّال</label><select id="f-active"><option value="1">نعم</option><option value="0">لا</option></select></div>
+      </div>
+      <details>
+        <summary>⚙️ إعدادات متقدمة (المحوّل)</summary>
+        <p class="hint">المحوّل العام بيجرب مسارات الدخول الشائعة. لما نعرف API الموقع، اضبط هون: login_path، token_field، list_path، items_path، fields، و status_map (نص الحالة ← delivered/returned/cancelled/in_transit/pending/postponed/stuck).</p>
+        <div class="row"><div class="field"><label>المحوّل</label><input id="f-adapter" value="generic" dir="ltr"></div></div>
+        <textarea id="f-config" spellcheck="false"></textarea>
+      </details>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="btn-save">💾 حفظ</button>
+        <button class="btn gray" id="btn-new">➕ جديد</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>الحسابات المحفوظة</h2>
+      <div class="tbl-scroll"><table id="acc-tbl"></table></div>
+    </div>
+  </div>
+
+  <div class="panel" id="p-parcels">
+    <div class="card">
+      <h2>الطرود عند شركة التوصيل</h2>
+      <div class="tbl-scroll"><table id="par-tbl"></table></div>
+    </div>
+  </div>
+
+  <div class="panel" id="p-logs">
+    <div class="card">
+      <h2>سجل المزامنة</h2>
+      <div class="tbl-scroll"><table id="log-tbl"></table></div>
+    </div>
+  </div>
+</div>
+
+<script src="/theme.js"></script>
+<script>
+const API = "/admin/f-api/courier";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const t = (ms) => ms ? new Date(Number(ms)).toLocaleString("ar-JO") : '<span class="na">—</span>';
+async function api(path, opts) {
+  const r = await fetch(API + path, opts);
+  const j = await r.json().catch(() => ({ ok:false, error:"رد غير مفهوم من الخادم" }));
+  if (!j.ok) throw new Error(j.error || "خطأ");
+  return j;
+}
+const jpost = (body) => ({ method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(body || {}) });
+function say(el, text, kind) { el.className = "msg " + kind; el.textContent = text; }
+
+let META = { pages: [], items: [], default_config: {}, labels: {} }, ACCS = [];
+
+document.querySelectorAll(".tab").forEach(tb => tb.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(x => x.classList.remove("active"));
+  tb.classList.add("active"); $("#p-" + tb.dataset.p).classList.add("active");
+  if (tb.dataset.p === "parcels") loadParcels();
+  if (tb.dataset.p === "logs") loadLogs();
+});
+
+function fillForm(a) {
+  $("#f-id").value = a ? a.id : "";
+  $("#f-page").value = a ? a.page_id : (META.pages[0]?.page_id || "");
+  $("#f-url").value = a ? a.base_url : "";
+  $("#f-user").value = a ? a.username : "";
+  $("#f-pass").value = "";
+  $("#f-pass").placeholder = a && a.password_set ? "••• محفوظة" : "كلمة السر";
+  $("#f-item").value = a && a.stock_item_id ? a.stock_item_id : "";
+  $("#f-ppp").value = a ? a.pieces_per_parcel : 1;
+  $("#f-active").value = a && !a.active ? "0" : "1";
+  $("#f-adapter").value = a ? a.adapter : "generic";
+  $("#f-config").value = JSON.stringify(a && Object.keys(a.config || {}).length ? a.config : META.default_config, null, 2);
+}
+
+async function loadAccounts() {
+  ACCS = (await api("/accounts")).accounts;
+  $("#acc-tbl").innerHTML = ACCS.length ? `<tr><th>الصفحة</th><th>الموقع</th><th>المستخدم</th><th>كلمة السر</th><th>آخر مزامنة</th><th>الحالة</th><th></th></tr>` +
+    ACCS.map(a => `<tr><td>${esc(a.page_name || a.page_id)}</td><td dir="ltr">${esc(a.base_url) || '<span class="na">—</span>'}</td>
+      <td dir="ltr">${esc(a.username)}</td><td>${esc(a.password) || '<span class="na">غير محفوظة</span>'}</td>
+      <td>${t(a.last_sync_at)}</td>
+      <td>${a.last_status ? `<span class="pill ${a.last_status === "ناجحة" ? "ok" : "no"}">${esc(a.last_status)}</span>` : '<span class="na">—</span>'}
+        ${a.last_error ? `<div class="hint">${esc(a.last_error)}</div>` : ""}</td>
+      <td><button class="btn sm gray" data-edit="${a.id}">تعديل</button>
+        <button class="btn sm" data-test="${a.id}">اختبار الاتصال</button>
+        <button class="btn sm" data-sync="${a.id}">مزامنة الآن</button>
+        <button class="btn sm red" data-del="${a.id}">حذف</button></td></tr>`).join("")
+    : `<tr><td class="empty">ما في حسابات بعد — أضف حساب لكل صفحة.</td></tr>`;
+}
+
+$("#acc-tbl").onclick = async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const m = $("#acc-msg");
+  try {
+    if (b.dataset.edit) { fillForm(ACCS.find(a => a.id == b.dataset.edit)); window.scrollTo(0, 0); }
+    if (b.dataset.test) {
+      b.disabled = true;
+      const r = await api("/test/" + b.dataset.test, jpost());
+      say(m, r.list ? `✅ الدخول ناجح وجبنا ${r.parcels} طرد` : `⚠️ الدخول ناجح بس جلب الطرود فشل: ${r.error}`, r.list ? "ok" : "err");
+    }
+    if (b.dataset.sync) {
+      b.disabled = true;
+      const r = await api("/sync/" + b.dataset.sync, jpost());
+      say(m, `✅ مزامنة: ${r.fetched} طرد، ${r.new_parcels} جديد، ${r.matched} مربوط، ${r.status_updates} حالة، خصم ${r.deducted}، إرجاع ${r.restocked}${r.error ? " — " + r.error : ""}`, "ok");
+    }
+    if (b.dataset.del && confirm("حذف الحساب؟")) { await api("/accounts/" + b.dataset.del, { method: "DELETE" }); say(m, "انحذف", "ok"); }
+  } catch (err) { say(m, "❌ " + err.message, "err"); }
+  b.disabled = false; loadAccounts();
+};
+
+$("#btn-new").onclick = () => fillForm(null);
+$("#btn-save").onclick = async () => {
+  const m = $("#acc-msg");
+  try {
+    let config;
+    try { config = JSON.parse($("#f-config").value || "{}"); } catch { throw new Error("الإعدادات المتقدمة مش JSON صحيح"); }
+    const pg = META.pages.find(p => p.page_id === $("#f-page").value);
+    const body = { id: $("#f-id").value || undefined, page_id: $("#f-page").value, page_name: pg ? pg.page_name : "",
+      base_url: $("#f-url").value, username: $("#f-user").value, password: $("#f-pass").value,
+      stock_item_id: $("#f-item").value || null, pieces_per_parcel: $("#f-ppp").value,
+      active: $("#f-active").value === "1", adapter: $("#f-adapter").value, config };
+    const r = await api("/accounts", jpost(body));
+    fillForm(r.account); say(m, "✅ انحفظ", "ok"); loadAccounts();
+  } catch (err) { say(m, "❌ " + err.message, "err"); }
+};
+
+async function loadParcels() {
+  const rows = (await api("/parcels")).parcels;
+  $("#par-tbl").innerHTML = rows.length ? `<tr><th>المرجع</th><th>الهاتف</th><th>المبلغ</th><th>حالة الشركة</th><th>حالتنا</th><th>الطلب</th><th>آخر ظهور</th></tr>` +
+    rows.map(p => `<tr><td dir="ltr">${esc(p.ref)}</td><td dir="ltr">${esc(p.phone)}</td><td>${p.cod_amount ?? "—"}</td>
+      <td>${esc(p.status_raw)}</td><td>${esc(META.labels[p.status] || p.status || "—")}</td>
+      <td>${p.order_id ? "#" + p.order_id + " (" + esc(p.order_status) + ")" : '<span class="na">غير مربوط</span>'}</td><td>${t(p.last_seen)}</td></tr>`).join("")
+    : `<tr><td class="empty">ما في طرود بعد.</td></tr>`;
+}
+async function loadLogs() {
+  const rows = (await api("/logs")).logs;
+  $("#log-tbl").innerHTML = rows.length ? `<tr><th>الحساب</th><th>البداية</th><th>النتيجة</th><th>طرود</th><th>جديد</th><th>مربوط</th><th>حالات</th><th>خصم</th><th>إرجاع</th><th>خطأ</th></tr>` +
+    rows.map(l => `<tr><td>${esc((ACCS.find(a => a.id === l.account_id) || {}).page_name || l.account_id)}</td><td>${t(l.started_at)}</td>
+      <td><span class="pill ${l.ok ? "ok" : "no"}">${l.ok ? "ناجحة" : "فشلت"}</span></td><td>${l.fetched}</td><td>${l.new_parcels}</td><td>${l.matched}</td>
+      <td>${l.status_updates}</td><td>${l.deducted}</td><td>${l.restocked}</td><td>${esc(l.error)}</td></tr>`).join("")
+    : `<tr><td class="empty">ما في مزامنات بعد.</td></tr>`;
+}
+
+async function boot() {
+  try {
+    META = await api("/meta");
+    $("#f-page").innerHTML = META.pages.map(p => `<option value="${esc(p.page_id)}">${esc(p.page_name || p.page_id)}</option>`).join("");
+    $("#f-item").innerHTML = `<option value="">— بدون خصم مخزون —</option>` + META.items.map(i => `<option value="${i.id}">${esc(i.name)}</option>`).join("");
+    fillForm(null);
+    await loadAccounts();
+  } catch (e) { say($("#acc-msg"), "❌ " + e.message, "err"); }
+}
+boot();
+</script>
+</body>
+</html>
