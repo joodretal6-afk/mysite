@@ -184,6 +184,32 @@ router.get("/expenses", (req, res) => {
   }
 });
 
+
+// ── 🔗 ربط المصروف بالخزنة ──
+// المصروف بينكتب مرة وحدة بدفتر المصاريف (للربح). إذا انبعت account_id
+// بنعمل حركة «صرف» وحدة بالخزنة مربوطة فيه (ref_type='finance_expense')،
+// فما بيضطر حدا يدخله يدوي بالخزنة كمان ⇒ ما بينحسب مرتين. التعديل بيحدّثها
+// والحذف بيشيلها. (الفهرس الفريد على cash_moves بيمنع التكرار.)
+const hasTable = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
+const CASH_CAT = { "إعلانات": "إعلانات", "تغليف": "تغليف", "بضاعة": "بضاعة" };
+function linkExpenseCash(id, { account_id, amount, category, note, spent }) {
+  if (!hasTable("cash_moves") || !hasTable("cash_accounts")) return null;
+  const existing = db.prepare("SELECT id, account_id FROM cash_moves WHERE ref_type='finance_expense' AND ref_id=?").get(String(id));
+  const accId = account_id ? Number(account_id) : (existing ? existing.account_id : null);
+  if (!accId) return null;
+  const acc = db.prepare("SELECT id, active FROM cash_accounts WHERE id=?").get(accId);
+  if (!acc) throw Object.assign(new Error("الخزنة غير موجودة"), { status: 400 });
+  if (existing) db.prepare("DELETE FROM cash_moves WHERE id=?").run(existing.id);
+  else if (!acc.active) throw Object.assign(new Error("الخزنة موقوفة — ما بتستقبل حركات"), { status: 400 });
+  return Number(db.prepare(`INSERT INTO cash_moves (account_id,amount,kind,category,party,ref_type,ref_id,note,at)
+                            VALUES (?,?,'صرف',?,'','finance_expense',?,?,?)`)
+    .run(acc.id, -r2(amount), CASH_CAT[category] || "أخرى", String(id),
+         `مصروف #${id} (${category})${note ? " — " + note.slice(0, 200) : ""}`, spent).lastInsertRowid);
+}
+function unlinkExpenseCash(id) {
+  if (hasTable("cash_moves")) db.prepare("DELETE FROM cash_moves WHERE ref_type='finance_expense' AND ref_id=?").run(String(id));
+}
+
 router.post("/expenses", (req, res) => {
   try {
     const b = req.body || {};
@@ -193,11 +219,16 @@ router.post("/expenses", (req, res) => {
     if (!CATS.includes(category)) return res.status(400).json({ error: "الفئة غير صحيحة — اختر من: " + CATS.join("، ") });
     if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "المبلغ يجب أن يكون رقماً أكبر من صفر" });
     const spent = dayStart(b.spent_at) ?? dayStart(todayStr());
-    retryDb(() => db.prepare(
-      "INSERT INTO finance_expenses (category, amount, note, spent_at, created_at) VALUES (?,?,?,?,?)"
-    ).run(category, r2(amount), note, spent, Date.now()));
-    res.json({ ok: true });
+    const out = retryDb(() => db.transaction(() => {
+      const id = Number(db.prepare(
+        "INSERT INTO finance_expenses (category, amount, note, spent_at, created_at) VALUES (?,?,?,?,?)"
+      ).run(category, r2(amount), note, spent, Date.now()).lastInsertRowid);
+      const cash_move_id = linkExpenseCash(id, { account_id: b.account_id, amount, category, note, spent });
+      return { id, cash_move_id };
+    })());
+    res.json({ ok: true, ...out });
   } catch (e) {
+    if (e.status === 400) return res.status(400).json({ error: e.message });
     console.error("finance/expenses add:", e.message);
     res.status(500).json({ error: "تعذّر حفظ المصروف" });
   }
@@ -215,12 +246,17 @@ router.put("/expenses/:id", (req, res) => {
     if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "المبلغ يجب أن يكون رقماً أكبر من صفر" });
     const spent = dayStart(b.spent_at);
     if (spent == null) return res.status(400).json({ error: "التاريخ غير صحيح (YYYY-MM-DD)" });
-    const r = retryDb(() => db.prepare(
-      "UPDATE finance_expenses SET category=?, amount=?, note=?, spent_at=? WHERE id=?"
-    ).run(category, r2(amount), note, spent, id));
+    const r = retryDb(() => db.transaction(() => {
+      const u = db.prepare(
+        "UPDATE finance_expenses SET category=?, amount=?, note=?, spent_at=? WHERE id=?"
+      ).run(category, r2(amount), note, spent, id);
+      if (u.changes) linkExpenseCash(id, { account_id: b.account_id, amount, category, note, spent });
+      return u;
+    })());
     if (!r.changes) return res.status(400).json({ error: "المصروف غير موجود" });
     res.json({ ok: true });
   } catch (e) {
+    if (e.status === 400) return res.status(400).json({ error: e.message });
     console.error("finance/expenses edit:", e.message);
     res.status(500).json({ error: "تعذّر تعديل المصروف" });
   }
@@ -230,7 +266,11 @@ router.delete("/expenses/:id", (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: "رقم المصروف غير صحيح" });
-    const r = retryDb(() => db.prepare("DELETE FROM finance_expenses WHERE id=?").run(id));
+    const r = retryDb(() => db.transaction(() => {
+      const d = db.prepare("DELETE FROM finance_expenses WHERE id=?").run(id);
+      if (d.changes) unlinkExpenseCash(id);
+      return d;
+    })());
     if (!r.changes) return res.status(400).json({ error: "المصروف غير موجود" });
     res.json({ ok: true });
   } catch (e) {

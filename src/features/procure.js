@@ -571,6 +571,79 @@ router.delete("/orders/:id", guard((req, res) => {
   ok(res, { deleted: true });
 }));
 
+// ══════════ 🔗 الربط مع الجرد والخزنة ══════════
+// ما منستورد stock.js / cash.js هون (كانوا رح ينشئوا جداولهم) —
+// إذا الجداول مش موجودة منتجاهل الربط بهدوء.
+const tableExists = (t) =>
+  !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
+const normName = (s) => norm(s).toLowerCase();
+
+/**
+ * 📦 مزامنة الجرد مع المستلم فعلياً لأمر شراء.
+ * لكل سطر: المطلوب بالجرد = received_qty. المسجّل = مجموع حركات «procure-line»
+ * للسطر (+ حركة «procure» القديمة اللي بيسجّلها شراء المقر لنفس الأمر والصنف).
+ * منضيف الفرق بس ⇒ إعادة الاستدعاء ما بتضاعف، والاستلام الجزئي بيضيف الدلتا.
+ */
+export function syncOrderStock(orderId, at = Date.now()) {
+  if (!tableExists("stock_items") || !tableExists("stock_moves")) return { skipped: true, moves: [] };
+  const oid = Number(orderId);
+  const order = db.prepare("SELECT id, supplier_id FROM procure_orders WHERE id=?").get(oid);
+  if (!order) return { skipped: true, moves: [] };
+  const sup = db.prepare("SELECT name FROM procure_suppliers WHERE id=?").get(order.supplier_id);
+  const items = db.prepare("SELECT id, name, unit, cost FROM stock_items").all();
+  const moves = [];
+  for (const l of orderLines(oid)) {
+    const want = r3(l.received_qty);
+    const lineRec = Number(db.prepare(
+      "SELECT COALESCE(SUM(qty),0) s FROM stock_moves WHERE ref_type='procure-line' AND (ref_id=? OR ref_id LIKE ?)")
+      .get(String(l.id), `${l.id}@%`).s) || 0;
+    let it = items.find((i) => normName(i.name) === normName(l.item_name));
+    const legacy = it ? Number(db.prepare(
+      "SELECT COALESCE(SUM(qty),0) s FROM stock_moves WHERE ref_type='procure' AND ref_id=? AND item_id=?")
+      .get(String(oid), it.id).s) || 0 : 0;
+    const delta = r3(want - lineRec - legacy);
+    if (delta <= 0) continue;                       // ما في جديد (أو مسجّل أصلاً)
+    const price = r2(l.unit_price);
+    if (!it) {
+      db.prepare("INSERT INTO stock_items (name, unit, cost, price, reorder_point, active, created_at) VALUES (?,?,?,0,0,1,?)")
+        .run(norm(l.item_name).slice(0, 120), l.unit || "حبة", price, Date.now());
+      it = db.prepare("SELECT id, name, unit, cost FROM stock_items WHERE name=?").get(norm(l.item_name).slice(0, 120));
+      items.push(it);
+    }
+    // متوسط مرجّح للتكلفة (نفس منطق شراء المقر)
+    const before = Math.max(0, Number(db.prepare(
+      "SELECT COALESCE(SUM(qty),0) s FROM stock_moves WHERE item_id=?").get(it.id).s) || 0);
+    const newCost = before > 0 ? r2((before * Number(it.cost || 0) + delta * price) / (before + delta)) : price;
+    try {
+      const r = db.prepare(`INSERT INTO stock_moves (item_id,qty,kind,ref_type,ref_id,batch,expiry,unit_cost,note,at)
+                            VALUES (?,?,'استلام','procure-line',?,'','',?,?,?)`)
+        .run(it.id, delta, `${l.id}@${want}`, price,
+             `استلام أمر شراء #${oid}${sup ? " من " + sup.name : ""}`.slice(0, 300), Number(at) || Date.now());
+      db.prepare("UPDATE stock_items SET cost=? WHERE id=?").run(newCost, it.id);
+      it.cost = newCost;
+      moves.push({ id: Number(r.lastInsertRowid), item_id: it.id, item_name: it.name, qty: delta });
+    } catch (e) {
+      if (!/UNIQUE|constraint/i.test(e.message)) throw e;   // مسجّلة أصلاً
+    }
+  }
+  return { skipped: false, moves };
+}
+
+/** 💵 الخزنة الافتراضية لطريقة الدفع: نقدي → صندوق نقدي، حوالة → حساب بنكي، شيك → لا شيء (بيتسجّل لما ينصرف) */
+function cashAccountFor(method, explicitId) {
+  if (!tableExists("cash_accounts") || !tableExists("cash_moves")) return null;
+  if (explicitId) {
+    const a = db.prepare("SELECT id, active FROM cash_accounts WHERE id=?").get(Number(explicitId));
+    if (!a) throw new Error("الخزنة المختارة غير موجودة");
+    if (!a.active) throw new Error("الخزنة موقوفة — ما بتستقبل حركات");
+    return a.id;
+  }
+  const kind = method === "حوالة" ? "حساب بنكي" : method === "شيك" ? null : "صندوق نقدي";
+  if (!kind) return null;
+  const a = db.prepare("SELECT id FROM cash_accounts WHERE active=1 AND kind=? ORDER BY id LIMIT 1").get(kind);
+  return a ? a.id : null;
+}
+
 // ══════════ (5) الاستلام الكامل أو الجزئي ══════════
 // كل سطر بتستلمه بينسجّل بكميته الفعلية، والفرق بينحسب لحاله.
 // وسعر الاستلام (إذا اختلف) بينكتب بتاريخ التكلفة حتى تشوف
@@ -601,7 +674,7 @@ router.post("/orders/:id/receive", guard((req, res) => {
 
   const now = Date.now();
   const at = isDate(req.body?.day) ? Date.parse(req.body.day + "T00:00:00Z") - TZ_MS : now;
-  db.transaction(() => {
+  const stockSync = db.transaction(() => {
     for (const u of updates) {
       db.prepare("UPDATE procure_order_lines SET received_qty=?, unit_price=? WHERE id=?")
         .run(u.total, u.price == null ? u.line.unit_price : u.price, u.line.id);
@@ -613,11 +686,13 @@ router.post("/orders/:id/receive", guard((req, res) => {
     const st = statusFromReceipt(v.order.status, after);
     db.prepare("UPDATE procure_orders SET status=?, received_at=? WHERE id=?")
       .run(st, st === "مستلم" ? at : (after.received > 0 ? at : null), v.order.id);
+    return syncOrderStock(v.order.id, at);
   })();
 
   const out = orderView(v.order.id);
   ok(res, {
     status: out.order.status, totals: out.totals,
+    stock_moves: stockSync.moves, stock_linked: !stockSync.skipped,
     // الفرق سطر بسطر — هاد اللي بتحاسب عليه المورد
     variances: out.lines.filter((l) => l.variance !== 0)
       .map((l) => ({ item_name: l.item_name, ordered: l.qty, received: l.received_qty,
@@ -677,16 +752,38 @@ router.post("/payments", guard((req, res) => {
   if (!Number.isFinite(amount) || amount <= 0) return bad(res, "قيمة الدفعة لازم أكبر من صفر");
   if (b.paid_at && !isDate(b.paid_at)) return bad(res, "تاريخ الدفع لازم بصيغة YYYY-MM-DD");
   if (b.method && !METHODS.includes(String(b.method))) return bad(res, "طريقة الدفع غير معروفة");
-  const r = db.prepare(`INSERT INTO procure_payments (supplier_id,bill_id,amount,paid_at,method,note,created_at)
-                        VALUES (?,?,?,?,?,?,?)`)
-    .run(sid, b.bill_id ? Number(b.bill_id) : null, r2(amount),
-         String(b.paid_at || dayStr(Date.now())), String(b.method || "نقدي"),
-         String(b.note || "").slice(0, 300), Date.now());
-  ok(res, { id: Number(r.lastInsertRowid) });
+  const method = String(b.method || "نقدي");
+  const paidAt = String(b.paid_at || dayStr(Date.now()));
+  const accId = cashAccountFor(method, b.account_id);   // بيرمي خطأ إذا الخزنة المختارة غلط
+  const out = db.transaction(() => {
+    const r = db.prepare(`INSERT INTO procure_payments (supplier_id,bill_id,amount,paid_at,method,note,created_at)
+                          VALUES (?,?,?,?,?,?,?)`)
+      .run(sid, b.bill_id ? Number(b.bill_id) : null, r2(amount), paidAt, method,
+           String(b.note || "").slice(0, 300), Date.now());
+    const id = Number(r.lastInsertRowid);
+    let cashMove = null;
+    if (accId) {
+      // 💵 الدفعة للمورد = صرف من الخزنة، مربوط بالدفعة (ref) حتى ما يتسجّل مرتين وينعكس بالحذف
+      const supName = db.prepare("SELECT name FROM procure_suppliers WHERE id=?").get(sid)?.name || "";
+      cashMove = Number(db.prepare(`INSERT INTO cash_moves (account_id,amount,kind,category,party,ref_type,ref_id,note,at)
+                                    VALUES (?,?,'صرف','بضاعة',?,'procure_payment',?,?,?)`)
+        .run(accId, -r2(amount), supName.slice(0, 120), String(id),
+             `دفعة لمورد #${id}${b.note ? " — " + String(b.note).slice(0, 200) : ""}`,
+             Date.parse(paidAt + "T00:00:00Z") - TZ_MS).lastInsertRowid);
+    }
+    return { id, cash_move_id: cashMove };
+  })();
+  ok(res, { ...out, cash_linked: !!out.cash_move_id });
 }));
 
 router.delete("/payments/:id", guard((req, res) => {
-  db.prepare("DELETE FROM procure_payments WHERE id=?").run(Number(req.params.id));
+  const id = Number(req.params.id);
+  db.transaction(() => {
+    db.prepare("DELETE FROM procure_payments WHERE id=?").run(id);
+    // عكس أثرها على الخزنة
+    if (tableExists("cash_moves"))
+      db.prepare("DELETE FROM cash_moves WHERE ref_type='procure_payment' AND ref_id=?").run(String(id));
+  })();
   ok(res, {});
 }));
 
