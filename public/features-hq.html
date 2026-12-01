@@ -1463,38 +1463,67 @@ function buildWorld() {
   function placeAt(p, x, z, rot) { p.g.position.set(x, 0, z); p.g.rotation.y = rot; p.it.pos.set(x, 1.4, z); }
   const workstation = (emp, pos) => interact.push({ kind: "pc", pos, radius: 2.1, label: `افتح كمبيوتر ${emp.name}: ${emp.pages.map(p => p.title).slice(0, 2).join("، ")}${emp.pages.length > 2 ? "…" : ""}`, action: () => openPC(emp) });
 
-  // ═════════ الاستقبال ═════════
+  // ═════════ الاستقبال (لوبي حقيقي) ═════════
+  // ⇠ مصاعد بالغرب • بالنص مزروعة دايرية وحلقة إضاءة • مكتب الاستقبال قدّام المصاعد وجدار الشعار وراه جنب مدخل الممر
+  // • بوابات أمن على مدخل الممر • صالة انتظار جنوب، وكنب فخم شمال
   {
     const R = ROOMS[0]; ceilingLights(R);
-    // جدار الشعار: خشب + حروف ذهبية مضيئة من ورا (هالة دافية) + إطار نحاسي وشريط إنارة مخفي فوق وتحت
+    // 🛗 كتلة المصاعد: 4 مصاعد بإطار نحاسي وأبواب ستانلس ومؤشر طوابق مضيء
+    box(1.2, H, 13.6, M.panel, -25.0, H / 2, 0, { collide: true });
+    for (const ez of [-4.6, -1.55, 1.55, 4.6]) {
+      box(0.05, 2.5, 1.36, GOLD, -24.38, 1.25, ez); box(0.04, 2.36, 0.6, M.steel, -24.35, 1.2, ez - 0.31); box(0.04, 2.36, 0.6, M.steel, -24.35, 1.2, ez + 0.31);
+      box(0.045, 2.36, 0.012, M.black, -24.34, 1.2, ez);
+      const ind = label("▲ 101", 0.62, 0.17, { bg: "#0b0d10", color: "#ffb347" }); ind.position.set(-24.34, 2.68, ez); ind.rotation.y = Math.PI / 2; scene.add(ind);
+      box(0.03, 0.16, 0.08, GOLD, -24.36, 1.15, ez + 0.82); }
+    wallClock(-24.37, 0, Math.PI / 2, 3.05);
+    // ⭕ النص: حوض مزروعات دايري + أرضية رخام غامق + حلقة إضاءة بالسقف
+    const inl = new THREE.Mesh(new THREE.CircleGeometry(3.1, 64), M.walnut); inl.rotation.x = -Math.PI / 2; inl.position.set(-19, 0.004, 0); inl.receiveShadow = true; scene.add(inl);
+    const inl2 = new THREE.Mesh(new THREE.RingGeometry(3.1, 3.22, 64), GOLD); inl2.rotation.x = -Math.PI / 2; inl2.position.set(-19, 0.005, 0); scene.add(inl2);
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.55, 40), M.pot); pl.position.set(-19, 0.275, 0); pl.castShadow = true; scene.add(pl); colliders.push({ minX: -20, maxX: -18, minZ: -1, maxZ: 1 });
+    kit("nature-grass-reed-kit", "GrassReedClump", -19, 0, 0, { collide: false, y: 0.5, s: 0.9 }); kit("nature-grass-reed-kit", "GrassMiscanthusPlume", -18.7, 0.3, 2, { collide: false, y: 0.5, s: 0.8 });
+    const ringL = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.06, 10, 80), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff1d6, emissiveIntensity: 2.6 })); ringL.rotation.x = Math.PI / 2; ringL.position.set(-19, H - 0.12, 0); scene.add(ringL);
+    box(5.6, 0.1, 5.6, M.ceiling, -19, H - 0.04, 0, { cast: false });
+    // 🛎️ مكتب الاستقبال: قوس خشب وسطح رخام، الموظفة وراه ووجهها للمصاعد
+    const dcx = -16.0, dcz = 6.4;
+    const rd = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.1, 40, 1, true, -Math.PI * 0.35, Math.PI * 0.7), M.walnut.clone()); rd.material.side = THREE.DoubleSide; rd.position.set(dcx, 0.55, dcz); rd.rotation.y = Math.PI / 2; rd.castShadow = true; scene.add(rd);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.05, 40, 1, false, -Math.PI * 0.35, Math.PI * 0.7), M.marble); top.position.set(dcx, 1.12, dcz); top.rotation.y = Math.PI / 2; scene.add(top);
+    const glow = new THREE.Mesh(new THREE.CylinderGeometry(2.42, 2.42, 0.03, 40, 1, true, -Math.PI * 0.35, Math.PI * 0.7), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc98a, emissiveIntensity: 2.2, side: THREE.DoubleSide })); glow.position.set(dcx, 0.06, dcz); glow.rotation.y = Math.PI / 2; scene.add(glow);
+    colliders.push({ minX: dcx - 2.5, maxX: dcx - 0.9, minZ: dcz - 2.1, maxZ: dcz + 2.1 });
+    monitor(dcx + 0.8, 1.12, dcz + 0.6, -1.2);
+    const rana = empObj("rana"); if (rana) { placeEmp(rana, { x: dcx + 1.5, z: dcz, rot: -Math.PI / 2, suit: 0x3a2f45, hair: 0x2a1a12 }); workstation(rana, new THREE.Vector3(dcx + 0.8, 1, dcz + 0.6)); }
+    const dy = { collide: false, y: 1.145 };
+    kit("elec-kbd-kit", "KBF", dcx + 0.45, dcz + 0.62, Math.PI / 2, dy); kit("room-table-clock-kit", "AC", dcx + 0.5, dcz - 0.9, -Math.PI / 2, dy);
+    kit("room-table-lamp-kit", "TS", dcx + 0.6, dcz - 1.6, 0, dy); kit("room-book-kit", "BKE", dcx + 0.5, dcz + 1.55, -Math.PI / 2, dy);
+    // 🏷️ جدار الشعار ورا الاستقبال (على جدار المدخل) — حروف ذهبية مضيئة وإطار نحاسي وإنارة مخفية
     const logoTex = canvasTex(1024, 220, (x, cw, ch) => { x.clearRect(0, 0, cw, ch); x.font = `700 ${Math.round(ch * .52)}px "Segoe UI",Tahoma,Arial`; x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl";
       x.shadowColor = "rgba(255,190,110,.85)"; x.shadowBlur = 28; x.fillStyle = "#f3d18a"; x.fillText("مقر الشركة", cw / 2, ch / 2 + 4); x.shadowBlur = 0;
       const g = x.createLinearGradient(0, ch * .2, 0, ch * .8); g.addColorStop(0, "#fff0c4"); g.addColorStop(.5, "#d9ab55"); g.addColorStop(1, "#a8782e"); x.fillStyle = g; x.fillText("مقر الشركة", cw / 2, ch / 2 + 4); });
-    const logo = new THREE.Mesh(new THREE.PlaneGeometry(5, 5 * 220 / 1024), new THREE.MeshStandardMaterial({ map: logoTex, emissive: 0xffffff, emissiveMap: logoTex, emissiveIntensity: 1.25, transparent: true, roughness: 0.3, metalness: 0.6 }));
-    logo.position.set(-25.53, 2.25, 0); logo.rotation.y = Math.PI / 2; scene.add(logo);
-    box(0.3, 3.0, 7, M.panel, -25.7, 1.5, 0);
-    box(0.05, 3.06, 0.05, GOLD, -25.55, 1.53, -3.52); box(0.05, 3.06, 0.05, GOLD, -25.55, 1.53, 3.52); box(0.05, 0.05, 7.1, GOLD, -25.55, 3.04, 0);
+    const lw = { x: -12.28, z0: 3.4, z1: 11.6 }, lz = (lw.z0 + lw.z1) / 2, lwid = lw.z1 - lw.z0;
+    box(0.25, 3.0, lwid, M.panel, lw.x, 1.5, lz);
+    const logo = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6 * 220 / 1024), new THREE.MeshStandardMaterial({ map: logoTex, emissive: 0xffffff, emissiveMap: logoTex, emissiveIntensity: 1.25, transparent: true, roughness: 0.3, metalness: 0.6 }));
+    logo.position.set(lw.x - 0.135, 2.2, lz); logo.rotation.y = -Math.PI / 2; scene.add(logo);
+    box(0.05, 3.06, 0.05, GOLD, lw.x - 0.14, 1.53, lw.z0); box(0.05, 3.06, 0.05, GOLD, lw.x - 0.14, 1.53, lw.z1); box(0.05, 0.05, lwid, GOLD, lw.x - 0.14, 3.04, lz);
     const strip = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc98a, emissiveIntensity: 2.4 });
-    box(0.04, 0.025, 6.6, strip, -25.53, 0.06, 0, { cast: false }); box(0.04, 0.025, 6.6, strip, -25.53, 2.96, 0, { cast: false });
-    const rd = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.1, 40, 1, true, -Math.PI * 0.35, Math.PI * 0.7), M.walnut.clone()); rd.material.side = THREE.DoubleSide; rd.position.set(-21.5, 0.55, 0); rd.rotation.y = -Math.PI / 2; rd.castShadow = true; scene.add(rd);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.05, 40, 1, false, -Math.PI * 0.35, Math.PI * 0.7), M.marble); top.position.set(-21.5, 1.12, 0); top.rotation.y = -Math.PI / 2; scene.add(top);
-    colliders.push({ minX: -22.6, maxX: -19.0, minZ: -2.1, maxZ: 2.1 });
-    monitor(-22.3, 1.12, 0.6, 1.2);
-    const rana = empObj("rana"); if (rana) { placeEmp(rana, { x: -23, z: 0, rot: Math.PI / 2, suit: 0x3a2f45, hair: 0x2a1a12 }); workstation(rana, new THREE.Vector3(-22.3, 1, 0.6)); }
-    if (!(luxLounge(-17.5, -11.5, 0) && luxLounge(-17.5, 11.5, Math.PI))) { sofa(-17, -11, 0); sofa(-17, 11, Math.PI); sofa(-24.5, -11, Math.PI / 2); }
-    if (DEC.living) { decPlace(L, LIV.console, { w: 1.7 }, -25.35, 7.5, Math.PI / 2); decPlace(L, LIV.dresser, { w: 1.7 }, -25.35, -7.5, Math.PI / 2); wallClock(-25.75, 0, Math.PI / 2, 3.05); }
-    plant(-25, -14.4); plant(-25, 14.4); plant(-13, -14.4, 1.3); plant(-13, 14.4, 1.3);
-    // كيبورد الاستقبال، صالة انتظار، ستاند مجلات، لوحة ترحيب، بوابات أمن على مدخل الممر، ودرج للسطح
-    kit("elec-kbd-kit", "KBF", -21.95, 0.62, -Math.PI / 2, { collide: false, y: 1.145 });
-    kit("room-table-clock-kit", "AC", -22.0, -0.9, Math.PI / 2, { collide: false, y: 1.145 }); kit("room-table-lamp-kit", "TS", -22.1, -1.6, 0, { collide: false, y: 1.145 }); kit("room-book-kit", "BKE", -22.0, 1.55, Math.PI / 2, { collide: false, y: 1.145 });
-    kit("office-reception-sofa-kit", "S3", -16.2, 7.4, Math.PI, {}); kit("office-reception-sofa-kit", "S1", -14.2, 6.2, -Math.PI / 2, {}); kit("office-reception-sofa-kit", "S1", -18.2, 6.2, Math.PI / 2, {});
-    kit("restaurant-waiting-area", "MR", -13.0, 8.6, -Math.PI / 2); kit("restaurant-waiting-area", "ES", -13.2, -3.6, -Math.PI / 2 - 0.3, { collide: false });
-    kit("office-security-gate-kit", "FC", X0 - 0.7, -1.0, Math.PI / 2, { collide: false }); kit("office-security-gate-kit", "FO", X0 - 0.7, -0.05, Math.PI / 2, { collide: false }); kit("office-security-gate-kit", "SW", X0 - 0.7, 1.15, Math.PI / 2, { collide: false });
-    if (kit("room-interior-stair-kit", "S29", -24.9, -11.4, Math.PI)) box(1.0, 0.02, 1.4, M.black, -24.9, H - 0.005, -12.6, { cast: false });
-    for (const [gx, gz] of [[-13.1, 12.2], [-13.1, -12.2], [-25.2, 4.6], [-25.2, -4.6]]) kit("nature-grass-reed-kit", gx < -20 ? "GrassMiscanthusPlume" : "GrassReedClump", gx, gz, gx * 3, { s: gx < -20 ? 0.8 : 0.75 });
-    // دليل الأقسام (من السجل)
+    box(0.04, 0.025, lwid - 0.3, strip, lw.x - 0.15, 0.06, lz, { cast: false }); box(0.04, 0.025, lwid - 0.3, strip, lw.x - 0.15, 2.96, lz, { cast: false });
+    // 🚧 بوابات الأمن على مدخل الممر + حواجز زجاج للجوانب
+    for (const [pre, gz] of [["FC", -1.9], ["SW", 0], ["FC", 1.9]]) kit("office-security-gate-kit", pre, X0 - 0.6, gz, Math.PI / 2, { collide: false });
+    for (const sz of [-1, 1]) box(0.04, 1.0, 0.6, M.glass, X0 - 0.6, 0.5, sz * 2.7, { cast: false });
+    // 🛋️ صالة انتظار جنوب: كنبة 3 + كرسيين حوالين طاولة قهوة على سجادة
+    const wz = -9.2, wx = -18.5;
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 3.6), new THREE.MeshStandardMaterial({ map: canvasTex(256, 180, (x, w, h) => { x.fillStyle = "#3b2f2a"; x.fillRect(0, 0, w, h); x.strokeStyle = "#b08d57"; x.lineWidth = 6; x.strokeRect(10, 10, w - 20, h - 20); x.lineWidth = 2; x.strokeRect(22, 22, w - 44, h - 44); for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * .08})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }), roughness: 1 }));
+    rug.rotation.x = -Math.PI / 2; rug.position.set(wx, 0.006, wz); rug.receiveShadow = true; scene.add(rug);
+    kit("office-reception-sofa-kit", "S3", wx, wz - 1.35, 0); kit("office-reception-sofa-kit", "S1", wx - 2.0, wz + 0.1, Math.PI / 2); kit("office-reception-sofa-kit", "S1", wx + 2.0, wz + 0.1, -Math.PI / 2);
+    box(1.3, 0.05, 0.7, M.marble, wx, 0.42, wz + 0.2, { collide: true }); box(1.2, 0.38, 0.6, M.walnut, wx, 0.2, wz + 0.2);
+    kit("room-book-kit", "BKS", wx - 0.3, wz + 0.2, 0.4, { collide: false, y: 0.445 }); kit("restaurant-waiting-area", "MR", wx + 3.4, wz - 1.6, -Math.PI / 2);
+    kit("restaurant-waiting-area", "ES", -22.4, -6.4, -Math.PI / 2 + 0.25, { collide: false });
+    // 🛋️ الشمال: كنب تشسترفيلد فخم قريب من الشباك
+    if (!luxLounge(-20.2, 11.6, Math.PI)) sofa(-20.2, 11.2, Math.PI);
+    // 🌿 نباتات بالزوايا وعشب طويل جنب الزجاج
+    plant(-25.3, -14.3); plant(-25.3, 14.3); plant(-12.9, -14.3, 1.3); plant(-12.9, 14.3, 1.3); plant(-12.9, -3.7); plant(-24.2, -7.4); plant(-24.2, 7.4);
+    for (const gz of [-11.5, 11.5]) kit("nature-grass-reed-kit", "GrassMiscanthusPlume", -25.4, gz, gz, { s: 0.85 });
+    // 📋 دليل الأقسام (من السجل)
     const dirMat = liveScreen(2.8, 2.6, async (x, cw, ch) => { scr(x, cw, ch, "دليل الأقسام"); kv(x, cw, ch, rooms.map(r => [r.d.name, r.side > 0 ? "يسار الممر" : "يمين الممر"]), 0.2); });
-    const dir = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.6), dirMat); dir.position.set(-12.4, 1.75, -6.5); dir.rotation.y = -Math.PI / 2; scene.add(dir);
+    const dir = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.6), dirMat); dir.position.set(-12.4, 1.75, -7.5); dir.rotation.y = -Math.PI / 2; scene.add(dir);
   }
   ceilingLights(ROOMS[1]);
 
