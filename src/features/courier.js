@@ -70,6 +70,31 @@ try {
     PRIMARY KEY (ref, kind)
   );
 
+  -- سطر لكل صنف انخصم/رجع فعلاً لكل طرد (الطلب ممكن فيه أكثر من صنف)
+  CREATE TABLE IF NOT EXISTS courier_stock_lines (
+    ref      TEXT NOT NULL,
+    kind     TEXT NOT NULL,           -- deduct | restock
+    item_id  INTEGER NOT NULL,
+    qty      REAL NOT NULL,
+    label    TEXT DEFAULT '',
+    move_id  INTEGER,
+    at       INTEGER NOT NULL,
+    PRIMARY KEY (ref, kind, item_id)
+  );
+
+  -- أصناف بالطلب ما قدرنا نربطها بصنف مخزون — ما بنخصم بدالها إشي، بنسجّلها للمراجعة
+  CREATE TABLE IF NOT EXISTS courier_stock_unmatched (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref       TEXT NOT NULL,
+    order_id  INTEGER,
+    label     TEXT NOT NULL,
+    qty       REAL,
+    reason    TEXT DEFAULT '',
+    resolved  INTEGER NOT NULL DEFAULT 0,
+    at        INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS courier_unm_uq ON courier_stock_unmatched(ref, label);
+
   CREATE TABLE IF NOT EXISTS courier_sync_log (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id     INTEGER NOT NULL,
@@ -197,27 +222,96 @@ function matchOrder(account, p) {
 }
 
 // ══════════ المخزون (مرة وحدة لكل طرد) ══════════
+// الخصم بيصير حسب أصناف الطلب الحقيقية (orders.order_string مثل «شخل (2) + سوبر (1)»)
+// مش صنف ثابت. الصنف اللي ما بنعرف نربطه بالمخزون بينسجّل «غير مطابق» وما بنخصم بداله.
+const toLatin = s => String(s || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d));
+/** تطبيع عربي للمقارنة: بلا تشكيل/تطويل، أ/إ/آ→ا، ة→ه، ى→ي */
+export function normName(s) {
+  return toLatin(s).toLowerCase().replace(/[ً-ٰٟـ]/g, "")
+    .replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+}
+/** «شخل (2) + سوبر (1)» → [{label:"شخل", qty:2}, {label:"سوبر", qty:1}] — بلا رقم = 1 */
+export function parseOrderItems(str) {
+  const out = [];
+  for (const part of toLatin(str).split(/\s*(?:\+|،|,|\n|;| و(?=\s))\s*/)) {
+    const p = part.trim(); if (!p) continue;
+    const m = /\((\d+(?:\.\d+)?)[^)]*\)/.exec(p) || /(?:^|\s)[x×]\s*(\d+(?:\.\d+)?)\s*$/i.exec(p);
+    const qty = m ? Number(m[1]) : 1;
+    const label = p.replace(/\([^)]*\)/g, " ").replace(/(?:^|\s)[x×]\s*\d+(?:\.\d+)?\s*$/i, " ").replace(/\s+/g, " ").trim();
+    if (label && qty > 0) out.push({ label, qty });
+  }
+  return out;
+}
+const STOP = new Set(["جبنه", "جبن", "حبه", "حبات", "كيلو", "كغ", "علبه", "عبوه", "قطعه", "نصيه", "تنكه", "كرتونه"]);
+const words = s => normName(s).split(" ").filter(w => w.length > 1 && !STOP.has(w));
+/** بيربط اسم منتج من الطلب بصنف مخزون واحد بس — لو في غموض (أكثر من صنف بنفس الدرجة) بيرجع null */
+export function matchStockItem(label, items) {
+  const n = normName(label); if (!n) return null;
+  const exact = items.filter(i => normName(i.name) === n);
+  if (exact.length === 1) return exact[0];
+  const lw = words(label); if (!lw.length) return null;
+  let best = [], bestScore = 0;
+  for (const it of items) {
+    const iw = words(it.name); if (!iw.length) continue;
+    const hit = lw.filter(w => iw.includes(w)).length;
+    if (!hit) continue;
+    const score = hit / Math.max(lw.length, iw.length) + (lw.every(w => iw.includes(w)) ? 1 : 0);
+    if (score > bestScore) { bestScore = score; best = [it]; } else if (score === bestScore) best.push(it);
+  }
+  return best.length === 1 ? best[0] : null;
+}
+
+function noteUnmatched(ref, order_id, label, qty, reason) {
+  db.prepare(`INSERT INTO courier_stock_unmatched (ref,order_id,label,qty,reason,at) VALUES (?,?,?,?,?,?)
+    ON CONFLICT(ref,label) DO UPDATE SET order_id=excluded.order_id, qty=excluded.qty, reason=excluded.reason`)
+    .run(ref, order_id ?? null, label, qty ?? null, reason, Date.now());
+}
+
 function applyStock(account, ref, kind) {
-  if (!account.stock_item_id) return false;
   if (db.prepare("SELECT 1 FROM courier_stock_applied WHERE ref=? AND kind=?").get(ref, kind)) return false;
-  let qty = Math.abs(Number(account.pieces_per_parcel) || 1), item_id = account.stock_item_id;
+  let lines;
   if (kind === "restock") {
-    // بنرجع بس اللي انخصم فعلاً (طرد انخصم عند التوصيل ثم رجع)
+    // بنرجع بس اللي انخصم فعلاً (طرد انخصم عند التوصيل ثم رجع/انلغى)
     const d = db.prepare("SELECT item_id, qty FROM courier_stock_applied WHERE ref=? AND kind='deduct'").get(ref);
     if (!d) return false;
-    qty = d.qty; item_id = d.item_id;
+    lines = db.prepare("SELECT item_id, qty, label FROM courier_stock_lines WHERE ref=? AND kind='deduct'").all(ref);
+    if (!lines.length && d.item_id) lines = [{ item_id: d.item_id, qty: d.qty, label: "" }]; // خصم قديم قبل التعديل
+  } else {
+    const parcel = db.prepare("SELECT order_id FROM courier_parcels WHERE ref=?").get(ref);
+    const order = parcel?.order_id ? db.prepare("SELECT id, order_string FROM orders WHERE id=?").get(parcel.order_id) : null;
+    if (!order) { noteUnmatched(ref, null, "—", null, "الطرد مش مربوط بطلب — ما انخصم إشي"); return false; } // بنعيد المحاولة لما ينربط
+    const parsed = parseOrderItems(order.order_string);
+    if (!parsed.length) { noteUnmatched(ref, order.id, String(order.order_string || "—").slice(0, 120), null, "نص الطلب فاضي/مش مفهوم"); }
+    const items = db.prepare("SELECT id, name FROM stock_items WHERE active=1").all();
+    const agg = new Map();
+    for (const p of parsed) {
+      const it = matchStockItem(p.label, items);
+      if (!it) { noteUnmatched(ref, order.id, p.label, p.qty, "ما في صنف مخزون مطابق (أو أكثر من صنف محتمل)"); continue; }
+      const cur = agg.get(it.id) || { item_id: it.id, qty: 0, label: [] };
+      cur.qty += p.qty; cur.label.push(p.label); agg.set(it.id, cur);
+    }
+    lines = [...agg.values()].map(l => ({ ...l, label: l.label.join(" + ") }));
+    db.prepare("DELETE FROM courier_stock_unmatched WHERE ref=? AND label='—'").run(ref);
   }
-  let move_id = null;
-  try {
-    move_id = addMove({
-      item_id, qty: kind === "deduct" ? -qty : qty, kind: kind === "deduct" ? "بيع" : "مرتجع",
-      ref_type: kind === "deduct" ? "courier_dlv" : "courier_ret", ref_id: ref,
-      note: (kind === "deduct" ? "تم التوصيل — طرد " : "طرد مرجع — ") + ref
-    });
-  } catch (e) { if (!/UNIQUE|constraint/i.test(e.message)) throw e; }
+  const now = Date.now();
+  let total = 0;
+  for (const l of lines) {
+    let move_id = null;
+    try {
+      move_id = addMove({
+        item_id: l.item_id, qty: kind === "deduct" ? -l.qty : l.qty, kind: kind === "deduct" ? "بيع" : "مرتجع",
+        ref_type: kind === "deduct" ? "courier_dlv" : "courier_ret", ref_id: ref,
+        note: (kind === "deduct" ? "تم التوصيل — طرد " : "طرد مرجع — ") + ref + (l.label ? " — " + l.label : "")
+      });
+    } catch (e) { if (!/UNIQUE|constraint/i.test(e.message)) throw e; }
+    db.prepare("INSERT OR IGNORE INTO courier_stock_lines (ref,kind,item_id,qty,label,move_id,at) VALUES (?,?,?,?,?,?,?)")
+      .run(ref, kind, l.item_id, l.qty, l.label || "", move_id, now);
+    total += l.qty;
+  }
   db.prepare("INSERT INTO courier_stock_applied (ref,kind,item_id,qty,move_id,at) VALUES (?,?,?,?,?,?)")
-    .run(ref, kind, item_id, qty, move_id, Date.now());
-  return true;
+    .run(ref, kind, lines.length === 1 ? lines[0].item_id : 0, total, null, now);
+  return lines.length > 0;
 }
 
 // ══════════ المزامنة ══════════
@@ -265,7 +359,7 @@ export async function syncAccount(id) {
           }
         }
         if (status === "delivered") if (applyStock(account, p.ref, "deduct")) c.deducted++;
-        if (status === "returned") if (applyStock(account, p.ref, "restock")) c.restocked++;
+        if (status === "returned" || status === "cancelled") if (applyStock(account, p.ref, "restock")) c.restocked++;
       }
     })();
     if (unknown.size) error = "حالات غير معروفة (أضفها لـ status_map): " + [...unknown].slice(0, 10).join("، ");
@@ -349,6 +443,13 @@ router.get("/parcels", guard((req, res) => {
      LEFT JOIN orders o ON o.id=p.order_id ${aid ? "WHERE p.account_id=?" : ""} ORDER BY p.last_seen DESC LIMIT 500`)
     .all(...(aid ? [aid] : []));
   ok(res, { parcels: rows });
+}));
+
+router.get("/unmatched", guard((req, res) =>
+  ok(res, { rows: db.prepare(`SELECT u.*, o.order_string FROM courier_stock_unmatched u LEFT JOIN orders o ON o.id=u.order_id
+     WHERE u.resolved=0 ORDER BY u.id DESC LIMIT 300`).all() })));
+router.post("/unmatched/:id/resolve", guard((req, res) => {
+  db.prepare("UPDATE courier_stock_unmatched SET resolved=1 WHERE id=?").run(Number(req.params.id)); ok(res, {});
 }));
 
 router.get("/logs", guard((req, res) =>

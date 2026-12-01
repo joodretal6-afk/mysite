@@ -76,8 +76,9 @@
         <div class="field"><label>كلمة السر</label><input id="f-pass" type="password" autocomplete="new-password" placeholder="••• محفوظة"></div>
       </div>
       <div class="row">
-        <div class="field"><label>صنف المخزون عند الشركة</label><select id="f-item"></select></div>
-        <div class="field"><label>حبات بالطرد</label><input id="f-ppp" type="number" min="0.001" step="any" value="1"></div>
+        <div class="field"><label>صنف المخزون (قديم — غير مستخدم بالخصم)</label><select id="f-item"></select></div>
+        <div class="field"><label>حبات بالطرد (قديم)</label><input id="f-ppp" type="number" min="0.001" step="any" value="1"></div>
+        <p class="hint" style="width:100%">الخصم من المخزون صار حسب أصناف الطلب الفعلية وكمياتها. الأصناف اللي ما انربطت بصنف مخزون بتظهر بقائمة «غير مطابق» (GET /admin/f-api/courier/unmatched) وما بينخصم بدالها إشي.</p>
         <div class="field"><label>فعّال</label><select id="f-active"><option value="1">نعم</option><option value="0">لا</option></select></div>
       </div>
       <details>

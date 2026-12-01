@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>⚖️ مطابقة فلوس التوصيل — منصة الأجبان</title>
+  <style>
+    :root { --green:#2e7d32; --green2:#1b5e20; --bg:#f4f6f8; --card:#fff; --line:#e6e9ec; --mut:#607d8b; --red:#c62828; --amber:#ef6c00; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Segoe UI',Tahoma,Arial,sans-serif; background:var(--bg); color:#263238; }
+    header { background:linear-gradient(120deg,var(--green2),var(--green)); color:#fff; padding:16px 22px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+    header h1 { font-size:20px; }
+    header a { color:#fff; text-decoration:none; background:rgba(255,255,255,.2); padding:8px 14px; border-radius:8px; font-size:13px; }
+    .wrap { max-width:1280px; margin:0 auto; padding:18px; }
+    .card { background:var(--card); border-radius:14px; box-shadow:0 2px 10px rgba(0,0,0,.05); padding:16px; margin-bottom:14px; }
+    .card h2 { font-size:16px; color:var(--green2); margin-bottom:10px; }
+    .hint { font-size:12.5px; color:var(--mut); margin-bottom:10px; line-height:1.8; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; }
+    .field { display:flex; flex-direction:column; gap:5px; }
+    .field label { font-size:12.5px; color:var(--mut); font-weight:600; }
+    input, select { padding:9px 11px; border:1.5px solid var(--line); border-radius:10px; font-size:14px; font-family:inherit; background:#fff; min-width:120px; }
+    .btn { padding:10px 18px; border:none; border-radius:10px; background:var(--green); color:#fff; font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+    .btn.sm { padding:5px 11px; font-size:12px; } .btn.red { background:var(--red); }
+    .tbl-scroll { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; }
+    th, td { padding:9px 11px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+    th { background:#f0f4f1; color:var(--green2); }
+    tfoot td { font-weight:700; background:#fafafa; }
+    .pos { color:var(--amber); font-weight:700; } .neg { color:var(--red); font-weight:700; } .zero { color:var(--green); font-weight:700; }
+    .pill { display:inline-block; padding:2px 9px; border-radius:20px; font-size:11.5px; font-weight:700; }
+    .p-ok { background:#e8f5e9; color:var(--green2); } .p-bad { background:#fff3e0; color:var(--amber); } .p-na { background:#eceff1; color:#546e7a; }
+    .warn { font-size:12px; color:var(--amber); }
+    .empty { text-align:center; padding:30px; color:var(--mut); }
+    .msg { margin-top:8px; font-size:13px; }
+  </style>
+</head>
+<body>
+<header><h1>⚖️ مطابقة فلوس شركات التوصيل</h1><a href="/admin/features">← الأقسام</a></header>
+<div class="wrap">
+  <div class="card">
+    <h2>الفترة</h2>
+    <p class="hint">المستحق = تحصيل البوالص المسلّمة (من «شركات التوصيل والبوالص») ناقص أجرة التوصيل. الكشف = كشوفات المحاسبة + أي مبلغ كشف بتدخله هون. الواصل = دفعات الشركة المسجّلة بالخزنة. الفرق الموجب يعني لسا إلنا فلوس عند الشركة.</p>
+    <div class="row">
+      <div class="field"><label>من</label><input id="from" type="date"></div>
+      <div class="field"><label>إلى</label><input id="to" type="date"></div>
+      <button class="btn" id="go">عرض</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>المطابقة لكل شركة</h2>
+    <div class="tbl-scroll"><table>
+      <thead><tr><th>الشركة</th><th>بوالص مسلّمة</th><th>التحصيل</th><th>الأجور</th><th>المستحق لنا</th><th>كشف الشركة</th><th>الواصل فعلاً</th><th>مستحق − واصل</th><th>كشف − واصل</th><th>مستحق − كشف</th><th>الحالة</th></tr></thead>
+      <tbody id="rows"></tbody><tfoot id="foot"></tfoot>
+    </table></div>
+  </div>
+  <div class="card">
+    <h2>إدخال مبلغ كشف الشركة</h2>
+    <p class="hint">إذا الشركة بعتتلك كشف وما انرفع على المحاسبة، سجّل صافي مبلغه هون.</p>
+    <div class="row">
+      <div class="field"><label>الشركة</label><input id="s-courier" list="couriers"></div>
+      <div class="field"><label>من</label><input id="s-from" type="date"></div>
+      <div class="field"><label>إلى</label><input id="s-to" type="date"></div>
+      <div class="field"><label>صافي الكشف (د)</label><input id="s-amount" type="number" step="0.01"></div>
+      <div class="field"><label>ملاحظة</label><input id="s-note"></div>
+      <button class="btn" id="save">حفظ</button>
+    </div>
+    <datalist id="couriers"></datalist>
+    <div class="msg" id="msg"></div>
+    <div class="tbl-scroll" style="margin-top:12px"><table>
+      <thead><tr><th>#</th><th>الشركة</th><th>الفترة</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead>
+      <tbody id="st"></tbody>
+    </table></div>
+  </div>
+</div>
+<script>
+const API = "/admin/f-api/reconcile";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const fmt = v => v == null ? "—" : Number(v).toFixed(2);
+const dif = v => v == null ? "—" : `<span class="${Math.abs(v) < 0.01 ? "zero" : v > 0 ? "pos" : "neg"}">${fmt(v)}</span>`;
+async function j(path, opts) { const r = await fetch(API + path, opts); const d = await r.json(); if (!d.ok) throw new Error(d.error || "خطأ"); return d; }
+async function load() {
+  const d = await j(`/summary?from=${$("#from").value}&to=${$("#to").value}`);
+  $("#from").value = d.from; $("#to").value = d.to;
+  if (!$("#s-from").value) { $("#s-from").value = d.from; $("#s-to").value = d.to; }
+  $("#rows").innerHTML = d.rows.length ? d.rows.map(r => `<tr>
+    <td><b>${esc(r.courier)}</b>${r.warning ? `<div class="warn">⚠️ ${esc(r.warning)}</div>` : ""}</td>
+    <td>${r.delivered_count}</td><td>${fmt(r.cod_total)}</td><td>${fmt(r.fees_total)}</td><td><b>${fmt(r.owed)}</b></td>
+    <td title="${esc(r.statement_sources.map(s => s.src + ": " + s.amount).join(" | "))}">${fmt(r.statement)}</td>
+    <td>${fmt(r.received)}</td><td>${dif(r.diff_owed_received)}</td><td>${dif(r.diff_statement_received)}</td><td>${dif(r.diff_owed_statement)}</td>
+    <td><span class="pill ${r.status === "مطابق" ? "p-ok" : r.status === "في فرق" ? "p-bad" : "p-na"}">${esc(r.status)}</span></td></tr>`).join("")
+    : `<tr><td colspan="11" class="empty">ما في بيانات بهالفترة</td></tr>`;
+  const t = d.totals;
+  $("#foot").innerHTML = `<tr><td>المجموع</td><td></td><td></td><td></td><td>${fmt(t.owed)}</td><td>${fmt(t.statement)}</td><td>${fmt(t.received)}</td><td>${dif(t.diff_owed_received)}</td><td>${dif(t.diff_statement_received)}</td><td></td><td></td></tr>`;
+  const s = await j("/statements");
+  $("#st").innerHTML = s.rows.map(r => `<tr><td>${r.id}</td><td>${esc(r.courier)}</td><td>${esc(r.period_from)} → ${esc(r.period_to)}</td><td>${fmt(r.amount)}</td><td>${esc(r.note)}</td><td><button class="btn sm red" data-del="${r.id}">حذف</button></td></tr>`).join("");
+  const c = await j("/couriers");
+  $("#couriers").innerHTML = c.couriers.map(n => `<option value="${esc(n)}">`).join("");
+}
+$("#go").onclick = () => load().catch(e => alert(e.message));
+$("#save").onclick = async () => {
+  try {
+    await j("/statements", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      courier: $("#s-courier").value, period_from: $("#s-from").value, period_to: $("#s-to").value, amount: $("#s-amount").value, note: $("#s-note").value }) });
+    $("#msg").textContent = "✅ انحفظ"; $("#s-amount").value = ""; $("#s-note").value = ""; load();
+  } catch (e) { $("#msg").textContent = "❌ " + e.message; }
+};
+$("#st").onclick = async e => { const id = e.target.dataset.del; if (id && confirm("حذف مبلغ الكشف؟")) { await j("/statements/" + id, { method: "DELETE" }); load(); } };
+load().catch(e => alert(e.message));
+</script>
+</body>
+</html>

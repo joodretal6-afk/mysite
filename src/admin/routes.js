@@ -32,7 +32,7 @@ import { getStudy, updateStudyData, studiesToday } from "../db/database.js";
 import fs from "node:fs";
 import { WEB, CONFIG } from "../config.js";
 import { sendText, openReplyWindow, closeReplyWindow } from "../bot/messenger.js";
-import { requireAuth, requireAdmin, setAuthCookie, clearAuthCookie } from "./auth.js";
+import { requireAuth, requireAdmin, featureOwnerGuard, setAuthCookie, clearAuthCookie } from "./auth.js";
 import { inboxUrl } from "../brain/links.js";
 import { PAGES } from "../bot/brain.js";
 import { fetchConversations, fetchMessages, collectConversationsInRange } from "../bot/inbox.js";
@@ -769,7 +769,7 @@ adminRouter.post("/api/orders/:id/edit", requireAuth, (req, res) => {
 });
 
 // حذف أوردر
-adminRouter.delete("/api/orders/:id", requireAuth, (req, res) => {
+adminRouter.delete("/api/orders/:id", requireAuth, requireAdmin, (req, res) => {
   deleteOrder(req.params.id);
   res.json({ ok: true });
 });
@@ -786,7 +786,7 @@ adminRouter.post("/api/costs", requireAuth, (req, res) => {
   setCost(product, cost);
   res.json({ ok: true });
 });
-adminRouter.delete("/api/costs/:product", requireAuth, (req, res) => {
+adminRouter.delete("/api/costs/:product", requireAuth, requireAdmin, (req, res) => {
   deleteCost(decodeURIComponent(req.params.product));
   res.json({ ok: true });
 });
@@ -839,7 +839,7 @@ adminRouter.post("/api/inventory", requireAuth, (req, res) => {
   setInventory(product, stock, low);
   res.json({ ok: true });
 });
-adminRouter.delete("/api/inventory/:product", requireAuth, (req, res) => {
+adminRouter.delete("/api/inventory/:product", requireAuth, requireAdmin, (req, res) => {
   deleteInventory(decodeURIComponent(req.params.product));
   res.json({ ok: true });
 });
@@ -1104,7 +1104,7 @@ adminRouter.get("/export.csv", requireAuth, (req, res) => {
 import { loadFeatures } from "../features/index.js";
 const FEATURE_MODULES = await loadFeatures();
 for (const f of FEATURE_MODULES) {
-  adminRouter.use("/f-api/" + f.slug, requireAuth, f.router);
+  adminRouter.use("/f-api/" + f.slug, requireAuth, featureOwnerGuard(f.slug), f.router);
   adminRouter.get("/f/" + f.slug, requireAuth, (req, res) =>
     res.sendFile(path.join(publicDir, "features-" + f.slug + ".html")));
 }

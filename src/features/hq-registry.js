@@ -186,7 +186,8 @@ export const DEPARTMENTS = [
         pages: [P("/admin/f/cash", "الخزنة والتدفق النقدي")], modules: ["cash"] },
       { id: "fadi", name: "فادي", role: "محاسب الأحمال والكشوفات", facts: ["accounting"],
         persona: "بيطابق كشوفات شركات التوصيل والأحمال.",
-        pages: [P("/admin/f/accounting", "المحاسبة والأحمال")], modules: ["accounting"] }
+        pages: [P("/admin/f/accounting", "المحاسبة والأحمال"), P("/admin/f/reconcile", "مطابقة فلوس التوصيل")], modules: ["accounting", "reconcile"],
+        tables: ["recon_statements"] }
     ] },
 
   { id: "warehouse", name: "المستودع والمخزون", kind: "warehouse",

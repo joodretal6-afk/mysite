@@ -9,6 +9,7 @@
     honey: { color: "#f0a030", floor: "#f5ecd9", accent: 0xe39a2a, icon: "🍯", title: "عسل" },
     roastery: { color: "#a0683a", floor: "#ece3d6", accent: 0x8a5a33, icon: "☕", title: "محمصة" },
     meat: { color: "#c0504a", floor: "#efe6e2", accent: 0xb5473f, icon: "🥩", title: "ملحمة" },
+    detergent: { color: "#3fb6c9", floor: "#eaf4f6", accent: 0x3fb6c9, icon: "🧴", title: "منظفات" },
     general: { color: "#5fa8d3", floor: "#eef0f2", accent: 0x4f97c2, icon: "🛍️", title: "متجر" }
   };
   const S = { built: false, stores: [], byId: {}, cust: new Map(), chat: null, onFloor: false };
@@ -128,6 +129,11 @@
       box(3.6, 0.5, 0.9, C.M.glass, cx, 1.1, cz - inward * 0.85, { cast: false });
       for (let i = 0; i < 7; i++) box(0.36, 0.14, 0.26, i % 2 ? white : yellow, cx - 1.45 + i * 0.48, 0.93, cz - inward * 0.85);
       for (let i = 0; i < 3; i++) { const w = cyl(0.26, 0.14, rind, cx - 1.6 + i * 0.6, 1.1, cz + 0.02, 0); w.rotation.z = Math.PI / 2; w.position.y = 1.31; }
+    } else if (kind === "detergent") {
+      // جالونات 20 لتر (أزرق/أخضر/أبيض) على الرفوف وعلى طبليات على الأرض
+      const cols = [0x2f7fd0, 0x3fb68a, 0xf2f4f6, 0x8a5fc9], gal = (m, x, y, z, s = 1) => { box(0.26 * s, 0.38 * s, 0.2 * s, m, x, y + 0.19 * s, z); box(0.08 * s, 0.07 * s, 0.05 * s, mat(0x222222, 0.4), x - 0.06 * s, y + 0.41 * s, z); };
+      for (const sx of [-3.0, 3.0]) for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) gal(mat(cols[(i + r) % cols.length], 0.35), cx + sx - 0.9 + i * 0.36, 0.27 + r * 0.5, shelfZ - inward * 0.05, 0.8);
+      for (const px of [-1.6, 1.6]) { box(1.1, 0.12, 1.1, mat(0x9a7a4f, 0.8), cx + px, 0.06, cz - inward * 1.6, { collide: true }); for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (let l = 0; l < 2; l++) gal(mat(cols[(a + b + l) % 3], 0.35), cx + px - 0.34 + a * 0.34, 0.12 + l * 0.4, cz - inward * (1.6 - 0.3 + b * 0.3), 1); }
     } else {
       const cols = kind === "oil" ? [0x6f8a2a, 0xa3b34a, 0x2f4a1a] : kind === "honey" ? [0xe39a2a, 0xf0b54a, 0xc27a18] : kind === "roastery" ? [0x5a3a22, 0x7a5232, 0x3a2414] : kind === "meat" ? [0xb5473f, 0xe8ddd4, 0x8a2e28] : [0x4f97c2, 0xe9c46a, 0xd96c4a, 0x6bbf8a];
       for (const sx of [-3.0, 3.0]) for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) {
