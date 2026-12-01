@@ -12,6 +12,7 @@
 import { Router } from "express";
 import express from "express";
 import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
+import { router as engageRouter } from "./hq-engage.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
 
 export const slug = "hq";
@@ -372,6 +373,7 @@ export function deptOverview(deptId) {
 
 export const router = Router();
 router.use(express.json({ limit: "200kb" }));
+router.use("/engage", engageRouter);   // 🎯 مهام يومية، نقاط، أوسمة، فعاليات حيّة
 // ═══ ⚡ صوت لحظي (Realtime): الموظف بيسمع وبيرد بنفس اللحظة زي الإنسان، وبتقدر تقاطعه ═══
 //   السيرفر بيجهّز جلسة قصيرة العمر (مفتاح مؤقت) فيها شخصية الموظف وبياناته الحقيقية،
 //   والمتصفح بيتصل مباشرة بالصوت (WebRTC). المفتاح الأصلي ما بيطلع من السيرفر أبداً.
