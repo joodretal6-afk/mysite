@@ -1313,7 +1313,7 @@ function buildWorld() {
     colliders.push({ minX: x - deskSize.width / 2, maxX: x + deskSize.width / 2, minZ: z - deskSize.depth / 2, maxZ: z + deskSize.depth / 2 });
   };
   const desk = (x, z, w = 1.6, d = 0.8, mat = M.desk) => { box(w, 0.04, d, mat, x, 0.74, z); box(0.04, 0.72, d - 0.05, M.steel, x - w / 2 + 0.05, 0.36, z); box(0.04, 0.72, d - 0.05, M.steel, x + w / 2 - 0.05, 0.36, z); box(0.36, 0.02, 0.12, M.black, x, 0.77, z); colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 }); };
-  const plant = (x, z, s = 1) => { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); box(0.4 * s, 0.45 * s, 0.4 * s, M.pot, 0, 0.225 * s, 0, { parent: g }); for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 7, 5), M.plant); l.position.set((Math.random() - .5) * .35 * s, (0.6 + Math.random() * .6) * s, (Math.random() - .5) * .35 * s); l.scale.y = 1.4; l.castShadow = true; g.add(l); } colliders.push({ minX: x - .25, maxX: x + .25, minZ: z - .25, maxZ: z + .25 }); };
+  const plant = (x, z, s = 1) => { if (kit("town-alley-potted-plant-cluster", PLANTS[plantN++ % PLANTS.length], x, z, plantN * 1.7, { s: 1.55 * s })) return; const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); box(0.4 * s, 0.45 * s, 0.4 * s, M.pot, 0, 0.225 * s, 0, { parent: g }); for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 7, 5), M.plant); l.position.set((Math.random() - .5) * .35 * s, (0.6 + Math.random() * .6) * s, (Math.random() - .5) * .35 * s); l.scale.y = 1.4; l.castShadow = true; g.add(l); } colliders.push({ minX: x - .25, maxX: x + .25, minZ: z - .25, maxZ: z + .25 }); };
   const sofa = (x, z, rot = 0, w = 2.2) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(w, 0.42, 0.85, M.fabric, 0, 0.21, 0, { parent: g }); box(w, 0.5, 0.2, M.fabric, 0, 0.6, -0.33, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, -w / 2, 0.3, 0, { parent: g }); box(0.2, 0.55, 0.85, M.fabric, w / 2, 0.3, 0, { parent: g }); const alongX = Math.abs(Math.sin(rot)) < 0.5; colliders.push(alongX ? { minX: x - w / 2 - .1, maxX: x + w / 2 + .1, minZ: z - .45, maxZ: z + .45 } : { minX: x - .45, maxX: x + .45, minZ: z - w / 2 - .1, maxZ: z + w / 2 + .1 }); };
   // 📚 المكتبة المرفوعة (book_case): بارتفاع 2 متر، ظهرها للحيط ووجهها للغرفة
   let bookTpl = null, bookW = 1.5;
@@ -1331,6 +1331,28 @@ function buildWorld() {
     const hx = Math.abs(Math.cos(rot)) * bookW / 2 + Math.abs(Math.sin(rot)) * 0.28, hz = Math.abs(Math.sin(rot)) * bookW / 2 + Math.abs(Math.cos(rot)) * 0.28;
     colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz }); return g;
   };
+  const KITS = window.__kits || {}, kitCache = {};
+  function kitTpl(file, prefix) {
+    const key = file + "|" + prefix; if (key in kitCache) return kitCache[key];
+    const src = KITS[file]; if (!src) return (kitCache[key] = null);
+    src.updateMatrixWorld(true); const inner = new THREE.Group();
+    src.traverse(m => { if (!m.isMesh || m.name.split("_")[0] !== prefix) return;
+      const c = new THREE.Mesh(m.geometry, m.material); m.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+      for (const mt of [c.material].flat()) { mt.aoMap = null; for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "alphaMap"]) if (mt[k]) { mt[k].channel = 0; mt[k].anisotropy = 4; } if (mt.map && mt.transparent && mt.opacity >= 0.99) { mt.alphaTest = 0.4; mt.transparent = false; } mt.needsUpdate = true; }
+      c.castShadow = true; c.receiveShadow = true; inner.add(c); });
+    if (!inner.children.length) return (kitCache[key] = null);
+    const bb = new THREE.Box3().setFromObject(inner), ctr = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3());
+    inner.position.set(-ctr.x, -bb.min.y, -ctr.z); const g = new THREE.Group(); g.add(inner);
+    return (kitCache[key] = { g, size });
+  }
+  // قطعة من الطقم: rot = اتجاه وجهها (0 ⇒ +Z)، s = تكبير
+  function kit(file, prefix, x, z, rot = 0, { collide = true, y = 0, s = 1 } = {}) {
+    const t = kitTpl(file, prefix); if (!t) return null;
+    const g = t.g.clone(true); g.position.set(x, y, z); g.rotation.y = rot; g.scale.setScalar(s); scene.add(g);
+    if (collide) { const w = t.size.x * s / 2, d = t.size.z * s / 2, c = Math.abs(Math.cos(rot)), n = Math.abs(Math.sin(rot)); const hx = c * w + n * d, hz = n * w + c * d; colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz }); }
+    return g;
+  }
+  const PLANTS = ["PFB", "PLB", "PMS", "PRP", "PSG"]; let plantN = 0;
   const shelfUnit = (x, z, rot = 0) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); box(1.6, 2.2, 0.4, M.walnut, 0, 1.1, 0, { parent: g }); for (let i = 0; i < 5; i++) for (let k = 0; k < 6; k++) if (Math.random() > .25) box(0.08, 0.28, 0.25, new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(Math.random(), .3, .35 + Math.random() * .2), roughness: .8 }), -0.65 + k * 0.25, 0.25 + i * 0.42, 0.05, { parent: g }); };
 
   // ── شاشات حيّة ──
@@ -1439,6 +1461,13 @@ function buildWorld() {
     if (!(luxLounge(-17.5, -11.5, 0) && luxLounge(-17.5, 11.5, Math.PI))) { sofa(-17, -11, 0); sofa(-17, 11, Math.PI); sofa(-24.5, -11, Math.PI / 2); }
     if (DEC.living) { decPlace(L, LIV.console, { w: 1.7 }, -25.35, 7.5, Math.PI / 2); decPlace(L, LIV.dresser, { w: 1.7 }, -25.35, -7.5, Math.PI / 2); wallClock(-25.75, 0, Math.PI / 2, 3.05); }
     plant(-25, -14.4); plant(-25, 14.4); plant(-13, -14.4, 1.3); plant(-13, 14.4, 1.3);
+    // كيبورد الاستقبال، صالة انتظار، ستاند مجلات، لوحة ترحيب، بوابات أمن على مدخل الممر، ودرج للسطح
+    kit("elec-kbd-kit", "KBF", -21.95, 0.62, -Math.PI / 2, { collide: false, y: 1.145 });
+    kit("office-reception-sofa-kit", "S3", -16.2, 7.4, Math.PI, {}); kit("office-reception-sofa-kit", "S1", -14.2, 6.2, -Math.PI / 2, {}); kit("office-reception-sofa-kit", "S1", -18.2, 6.2, Math.PI / 2, {});
+    kit("restaurant-waiting-area", "MR", -13.0, 8.6, -Math.PI / 2); kit("restaurant-waiting-area", "ES", -13.2, -3.6, -Math.PI / 2 - 0.3, { collide: false });
+    kit("office-security-gate-kit", "FC", X0 - 0.7, -1.0, Math.PI / 2, { collide: false }); kit("office-security-gate-kit", "FO", X0 - 0.7, -0.05, Math.PI / 2, { collide: false }); kit("office-security-gate-kit", "SW", X0 - 0.7, 1.15, Math.PI / 2, { collide: false });
+    if (kit("room-interior-stair-kit", "S29", -24.9, -11.4, Math.PI)) box(1.0, 0.02, 1.4, M.black, -24.9, H - 0.005, -12.6, { cast: false });
+    for (const [gx, gz] of [[-13.1, 12.2], [-13.1, -12.2], [-25.2, 4.6], [-25.2, -4.6]]) kit("nature-grass-reed-kit", gx < -20 ? "GrassMiscanthusPlume" : "GrassReedClump", gx, gz, gx * 3, { s: gx < -20 ? 0.8 : 0.75 });
     // دليل الأقسام (من السجل)
     const dirMat = liveScreen(2.8, 2.6, async (x, cw, ch) => { scr(x, cw, ch, "دليل الأقسام"); kv(x, cw, ch, rooms.map(r => [r.d.name, r.side > 0 ? "يسار الممر" : "يمين الممر"]), 0.2); });
     const dir = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.6), dirMat); dir.position.set(-12.4, 1.75, -6.5); dir.rotation.y = -Math.PI / 2; scene.add(dir);
@@ -1470,6 +1499,10 @@ function buildWorld() {
     if (!luxLounge(r.x1 - 1.6, cz, -Math.PI / 2)) sofa(r.x1 - 1.2, cz, -Math.PI / 2, 2.4);
     bookcase(cx - 3.3, r.side > 0 ? r.z1 - 0.42 : r.z0 + 0.42, r.side > 0 ? Math.PI : 0); bookcase(cx + 3.3, r.side > 0 ? r.z1 - 0.42 : r.z0 + 0.42, r.side > 0 ? Math.PI : 0);
     plant(r.x0 + 0.6, r.side > 0 ? r.z1 - 0.6 : r.z0 + 0.6, 1.3);
+    // ركن موسيقى وخزائن الموظفين
+    const bk = r.side > 0 ? r.z1 - 0.45 : r.z0 + 0.45, fi = r.side > 0 ? Math.PI : 0, nearDoor = r.side > 0 ? r.z0 + 1.6 : r.z1 - 1.6;
+    kit("room-upright-piano-kit", "UC", cx, bk, fi); kit("school-reed-organ-kit", "RO", r.x0 + 0.5, nearDoor, Math.PI / 2);
+    kit("office-locker-kit", "L6", r.x1 - 0.4, nearDoor, -Math.PI / 2);
     // الكرات (ديناميكية)
     const grp = new THREE.Group(); grp.userData.dynamic = true; scene.add(grp); BIL.grp = grp;
     const COLORS = [0xffffff, 0xf2c200, 0x1d4fd6, 0xd62828, 0x5a2a8a, 0xf07d00, 0x1a7a3a, 0x7a1f1f, 0x111111];
@@ -1615,7 +1648,9 @@ function buildWorld() {
       // مكتب المدير
       const dz = side > 0 ? r.z0 + 7.5 : r.z1 - 7.5;
       desk(cx, dz, 2.6, 1.1, M.walnut);
-      const chairZ = dz - towardDoor * 0.95; chair(cx, chairZ, side > 0 ? Math.PI : 0);
+      const chairZ = dz - towardDoor * 0.95; if (!kit("office-oa-chair-kit", "HB", cx, chairZ, side > 0 ? Math.PI : 0, { collide: false })) chair(cx, chairZ, side > 0 ? Math.PI : 0);
+      kit("elec-kbd-kit", "KBF", cx, dz - towardDoor * 0.28, side > 0 ? 0 : Math.PI, { collide: false, y: 0.76 });
+      for (const gx of [-0.75, 0.75]) kit("office-oa-chair-kit", "MB", cx + gx, dz + towardDoor * 1.05, side > 0 ? 0 : Math.PI);
       for (const [dx, a] of [[-0.75, 0.35], [0, 0], [0.75, -0.35]]) monitor(cx + dx, 0.76, dz + towardDoor * 0.15, (side > 0 ? 0 : Math.PI) + a);
       const apprMat = liveScreen(1.4, 0.8, async (x, cw, ch) => { const j = await getJSON(`${API}/approvals`); scr(x, cw, ch, "معلّق لقرارك"); kv(x, cw, ch, (j.items || []).slice(0, 5).map(a => [a.label, a.count, "#e0a63b"]).concat((j.items || []).length ? [] : [["لا شيء معلّق", "✓", "#3fb27f"]])); });
       const ap = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), apprMat); ap.position.set(r.x0 + 0.14, 1.7, dz); ap.rotation.y = Math.PI / 2; scene.add(ap);
@@ -1635,7 +1670,9 @@ function buildWorld() {
     if (d.id === "meeting") {
       const tz = (r.z0 + r.z1) / 2;
       box(w - 4, 0.06, 2.0, M.walnut, cx, 0.75, tz); box(w - 5, 0.7, 0.3, M.walnut, cx, 0.37, tz); colliders.push({ minX: cx - (w - 4) / 2, maxX: cx + (w - 4) / 2, minZ: tz - 1, maxZ: tz + 1 });
-      for (let x = r.x0 + 2.6; x < r.x1 - 2.2; x += 1.3) { chair(x, tz + 1.4, Math.PI); chair(x, tz - 1.4, 0); meetSeats.push({ x, z: tz + 1.4, rot: Math.PI }, { x, z: tz - 1.4, rot: 0 }); }
+      const mc = (x, z, rot) => { if (!kit("office-oa-chair-kit", "MB", x, z, rot, { collide: false })) chair(x, z, rot); };
+      kit("office-projector-screen-kit", "FS", r.x1 - 0.75, tz, -Math.PI / 2);
+      for (let x = r.x0 + 2.6; x < r.x1 - 2.2; x += 1.3) { mc(x, tz + 1.4, Math.PI); mc(x, tz - 1.4, 0); meetSeats.push({ x, z: tz + 1.4, rot: Math.PI }, { x, z: tz - 1.4, rot: 0 }); }
       emps.forEach((e) => { placeEmp(e, { x: r.x0 + 1.3, z: tz, rot: Math.PI / 2 }); workstation(e, new THREE.Vector3(r.x0 + 1.4, 1, tz - 1.4)); });
       interact.push({ kind: "pc", pos: new THREE.Vector3(cx, 1, tz), radius: 3.5, label: "ابدأ اجتماع مع الموظفين", action: openMeetingSetup });
       for (const bx of [r.x0 + 3.6, r.x1 - 3.6]) bookcase(bx, side > 0 ? r.z1 - 0.42 : r.z0 + 0.42, side > 0 ? Math.PI : 0);
@@ -1691,6 +1728,10 @@ function buildWorld() {
     // مكتبتين بكل قسم: وحدة على كل حيط جانبي، وجههم للغرفة
     const bz = (r.z0 + r.z1) / 2 + towardDoor * -2.2;
     bookcase(r.x0 + 0.42, bz, Math.PI / 2); bookcase(r.x1 - 0.42, bz, -Math.PI / 2);
+    const back = side > 0 ? r.z1 - 0.55 : r.z0 + 0.55, faceIn = side > 0 ? Math.PI : 0;
+    kit("office-filing-cabinet-kit", d.id === "accounting" ? "LT" : "V4", r.x1 - 1.6, back, faceIn);
+    if (d.id === "accounting" || d.id === "staff") kit("office-filing-cabinet-kit", "V3", r.x1 - 2.8, back, faceIn);
+    if (d.id === "staff") { kit("room-oshiire-kit", "OSH", r.x0 + 1.6, side > 0 ? r.z1 - 0.5 : r.z0 + 0.5, faceIn); kit("office-reception-sofa-kit", "S1", r.x0 + 1.4, (r.z0 + r.z1) / 2 + towardDoor * 1.2, Math.PI / 2); }
   }
 
   // 🖥️ رسم كل محطات العمل كنسخ (Instanced): الموديل بيتحمّل على كرت الشاشة مرة وحدة بس
@@ -1710,6 +1751,8 @@ function buildWorld() {
   for (const LG of ROOMS.filter(r => r.id.startsWith("lounge"))) {
     floor(LG.x0, LG.x1, LG.z0, LG.z1, M.oak); ceilingLights(LG); wallZ(LG.z0, LG.z1, LG.x0);
     const mx = (LG.x0 + LG.x1) / 2, mz = (LG.z0 + LG.z1) / 2, north = LG.z0 >= 0, far = north ? LG.z1 - 0.45 : LG.z0 + 0.45, faceIn = north ? Math.PI : 0;
+    kit("live-arena-seating-kit", "RPT", mx, mz + (north ? -2.4 : 2.4), faceIn + Math.PI); kit("restaurant-zashiki-shoe-cabinet", "SC", LG.x1 - 0.35, mz + (north ? 2.5 : -2.5), -Math.PI / 2);
+    kit("nature-grass-reed-kit", "GrassCattail", LG.x1 - 0.6, north ? LG.z1 - 0.7 : LG.z0 + 0.7, 1, { s: 0.9 });
     // 🎮 ركن ألعاب للموظفين: تلفزيون قديم وبلايستيشن وقيتار وبوسترات وكنب جلد
     if (DEC.props && DEC.living) {
       decPlace(R, PRP.tvstand, { w: 1.1 }, mx, far, faceIn);
@@ -2629,6 +2672,10 @@ function buildWorld() {
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/desk.glb`); window.__deskGLB = g.scene; } catch (e) { console.warn("desk model:", e && e.message); }
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/office-desk.glb`); window.__stationGLB = g.scene; } catch (e) { console.warn("office desk model:", e && e.message); }
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/bookcase.glb`); window.__bookGLB = g.scene; } catch (e) { console.warn("bookcase model:", e && e.message); }
+  // 🪑 أطقم الأثاث المرفوعة (كل ملف فيه كذا موديل؛ كل موديل أجزاؤه بتبدأ بنفس البادئة)
+  window.__kits = {};
+  await Promise.all(["office-oa-chair-kit", "office-meeting-chair-kit", "office-reception-sofa-kit", "office-security-gate-kit", "office-filing-cabinet-kit", "office-locker-kit", "office-projector-screen-kit", "town-alley-potted-plant-cluster", "nature-grass-reed-kit", "room-upright-piano-kit", "school-reed-organ-kit", "elec-kbd-kit", "restaurant-waiting-area", "room-oshiire-kit", "restaurant-zashiki-shoe-cabinet", "room-interior-stair-kit", "live-arena-seating-kit"]
+    .map(k => new GLTFLoader().loadAsync(`${API}/asset/kit-${k}.glb`).then(g => { window.__kits[k] = g.scene; }).catch(e => console.warn("kit", k, e && e.message))));
   window.__decor = {};
   await Promise.all(["corridor", "living", "props"].map(async (k) => { try { window.__decor[k] = (await new GLTFLoader().loadAsync(`${API}/asset/decor-${k}.glb`)).scene; } catch (e) { console.warn("decor", k, e && e.message); } }));
   try { world = buildWorld(); window.__hq = world; } catch (e) { console.error(e); window.__hqError = String(e && e.stack || e); return fallback(); }

@@ -1003,6 +1003,7 @@ const HQ_ASSETS = { "desk.glb": "model/gltf-binary", "office-desk.glb": "model/g
   "sky-sunset.hdr": "application/octet-stream",
   "city-night.glb": "model/gltf-binary", "bookcase.glb": "model/gltf-binary", "man-1.fbx": "application/octet-stream", "man-2.fbx": "application/octet-stream", "man-3.fbx": "application/octet-stream", "man-4.fbx": "application/octet-stream" };
 router.get("/asset/:name", (req, res) => {
-  const n = String(req.params.name || ""); if (!HQ_ASSETS[n]) return res.status(404).end();
-  res.set("Cache-Control", "private, max-age=604800").type(HQ_ASSETS[n]).sendFile(pathx.resolve("public/hq-assets", n));
+  const n = String(req.params.name || ""); const kitOk = /^kit-[a-z0-9-]+\.glb$/.test(n) && fsx.existsSync(pathx.resolve("public/hq-assets", n));
+  if (!HQ_ASSETS[n] && !kitOk) return res.status(404).end();
+  res.set("Cache-Control", "private, max-age=604800").type(HQ_ASSETS[n] || "model/gltf-binary").sendFile(pathx.resolve("public/hq-assets", n));
 });
