@@ -124,6 +124,18 @@
   #phone .bub small { display:block; color:#00a884; font-size:11px; margin-bottom:2px; }
   #phone .ph-in { display:flex; gap:6px; padding:8px; background:#202c33; }
   #phone .ph-in input { flex:1; background:#2a3942; border:0; border-radius:18px; color:#e9edef; padding:9px 12px; font-family:inherit; }
+  #phone .pur { padding:10px; display:flex; flex-direction:column; gap:7px; font-size:13px; }
+  #phone .pur .f { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  #phone .pur input { background:#2a3942; border:1px solid #2a3942; border-radius:9px; color:#e9edef; padding:8px 10px; font-family:inherit; font-size:13px; min-width:0; }
+  #phone .pur input:focus { outline:none; border-color:#00a884; }
+  #phone .pur .go { background:#00a884; color:#111; border:0; border-radius:10px; padding:11px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; }
+  #phone .pur .mic { background:#202c33; color:#e9edef; border:1px solid #00a884; border-radius:10px; padding:8px; cursor:pointer; font-family:inherit; }
+  #phone .pur .row { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:7px 4px; border-bottom:1px solid #1f2c33; }
+  #phone .pur .row.undone { opacity:.45; text-decoration:line-through; }
+  #phone .pur .row small { color:#8696a0; display:block; }
+  #phone .pur .undo, .toast .undo { background:none; border:1px solid #8696a0; color:inherit; border-radius:7px; padding:2px 8px; cursor:pointer; font-family:inherit; font-size:12px; flex:none; }
+  #phone .pur .tot { background:#202c33; border-radius:10px; padding:8px 10px; }
+  #phone .pur .err { color:#f15c6d; min-height:16px; }
   #phone .ph-in button { background:#00a884; border:0; border-radius:50%; width:38px; height:38px; cursor:pointer; font-size:16px; }
   #callBar { position:fixed; top:60px; left:50%; transform:translateX(-50%); z-index:31; background:#0f5132; color:#fff; padding:8px 16px; border-radius:20px; display:none; font-size:14px; }
 </style>
@@ -139,6 +151,7 @@
   <button id="mapBtn" title="انتقال سريع">🗺️ انتقال سريع</button>
   <button id="phoneBtn" title="التلفون (P)">📱 التلفون <span id="phoneBadge"></span></button>
   <button id="secBtn" title="استدعاء السكرتيرة (B)">🔔 السكرتيرة</button>
+  <button id="purBtn" title="خانة المشتريات">🛒 المشتريات</button>
   <a href="/admin">النظام التقليدي ↗</a>
 </div>
 <div id="toasts"></div>
@@ -150,7 +163,7 @@
   <span style="width:120px;height:8px;background:#222;border-radius:4px;overflow:hidden;display:inline-block"><span id="bilPow" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#3fb27f,#e0a63b,#e2574c)"></span></span>
   <button class="btn sm" id="bilNew">لعبة جديدة</button><button class="btn ghost sm" id="bilEnd">إنهاء</button></div>
 <div id="phone"><div class="ph-top"><button id="phBack" style="display:none">→</button><b id="phTitle">📱 تلفون المدير</b><button id="phClose">✕</button></div>
-  <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button></div>
+  <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button><button data-t="pur">🛒 مشتريات</button></div>
   <div class="ph-body" id="phBody"></div>
   <div class="ph-in" id="phIn" style="display:none"><input id="phText" placeholder="اكتب رسالة…"><button id="phSend">➤</button></div></div>
 
@@ -397,7 +410,8 @@ async function ask(q) {
   try {
     const j = await getJSON(`${API}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: panel.emp.id, question: q, history: H.slice(0, -2).map(h => ({ role: h.role, text: h.text })) }) });
     H.pop();
-    if (j.answer) { H.push({ role: "them", text: j.answer + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null, export: j.export || null }); if (!calling) speak(j.answer); }
+    if (j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
+    if (j.answer) { H.push({ role: "them", text: j.answer + (j.executed ? `\n✅ انسجلت: ${j.executed.summary}` : "") + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null, export: j.export || null }); if (!calling) speak(j.answer); }
     else H.push({ role: "them", text: (j.note || j.error || "ما قدرت أجاوب هلأ.") + (j.status_items && j.status_items.length ? "\n\n" + j.status_items.join("\n") : ""), facts: j.facts });
   } catch { H.pop(); H.push({ role: "them", text: "صار خطأ بالاتصال بالنظام." }); }
   panel.busy = false; renderChat();
@@ -758,6 +772,8 @@ async function startRealtime(emp, tok, lines, say) {
         if (/^(خلص|مع السلامة|باي|يعطيك العافية)(?:\s|$|[!.،؟])/.test(txt)) setTimeout(() => { if (voice.rt === rt) stopVoice(); }, 3500); } }
     else if (t === "input_audio_buffer.speech_started") { $("roomMic").classList.add("listening"); $("roomMic").textContent = `🎤 ${emp.name} بيسمعك…`; }
     else if (t === "input_audio_buffer.speech_stopped") { $("roomMic").classList.remove("listening"); $("roomMic").textContent = `⚡ ${emp.name} — محادثة مباشرة (E للإنهاء)`; }
+    else if (t === "response.function_call_arguments.done") rtToolCall(emp, rt, ev.call_id, ev.name, ev.arguments);
+    else if (t === "response.output_item.done" && ev.item && ev.item.type === "function_call") rtToolCall(emp, rt, ev.item.call_id, ev.item.name, ev.item.arguments);
     else if (t === "error") console.warn("realtime error", ev.error);
   };
   dc.onopen = () => {
@@ -781,6 +797,32 @@ async function startRealtime(emp, tok, lines, say) {
   // لو بعدت عنه (مش مكالمة تلفون) بتنتهي المحادثة
   rt.away = setInterval(() => { if (!voice.remote && world && world.distTo(emp.id) > 7 && voice.rt === rt) { toast(`ابتعدت عن ${emp.name} — انتهت المحادثة`); stopVoice(); } }, 1000);
   return true;
+}
+// 🛒 أداة الصوت المباشر: الموظف نادى record_purchase ⇒ بننفّذ فوراً بالسيرفر ونرجّع النتيجة للنموذج ليأكّد بجملة
+async function rtToolCall(emp, rt, callId, name, args) {
+  if (!callId || name !== "record_purchase") return;
+  rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
+  let j; try { j = await getJSON(`${API}/voice-purchase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, args }) }); }
+  catch { j = { ok: false, error: "تعذّر الاتصال بالنظام" }; }
+  if (j.ok) { purchaseToast(j.summary, j.order_id); if (phone.tab === "pur" && $("phone").classList.contains("open")) phoneTab("pur"); }
+  else toast("⚠️ ما انسجّل الشراء: " + (j.error || "خطأ"));
+  if (voice.rt !== rt || !rt.dc || rt.dc.readyState !== "open") return;
+  const output = JSON.stringify(j.ok ? { ok: true, summary: j.summary, total: j.total, stock_now: j.stock, order_id: j.order_id } : { ok: false, error: j.error });
+  rt.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } }));
+  rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: j.ok ? "أكّد للمدير بجملة قصيرة وحدة شو انسجّل والمجموع." : "قول للمدير باختصار ليش ما انسجّل واسأله سؤال واحد عن الناقص." } }));
+}
+function purchaseToast(summary, orderId) {
+  const d = document.createElement("div"); d.className = "toast"; d.textContent = "✅ انسجلت: " + summary + " ";
+  const b = document.createElement("button"); b.className = "undo"; b.textContent = "↩️ تراجع";
+  b.onclick = async () => { b.disabled = true; const r = await undoPurchaseUI(orderId); b.textContent = r ? "✅ تراجعت" : "❌ فشل"; };
+  d.appendChild(b); $("toasts").prepend(d); setTimeout(() => d.remove(), 20000);
+  while ($("toasts").children.length > 4) $("toasts").lastChild.remove();
+}
+async function undoPurchaseUI(orderId) {
+  let j; try { j = await getJSON(`${API}/purchases/${Number(orderId)}/undo`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch { j = { ok: false, error: "تعذّر الاتصال" }; }
+  toast(j.ok ? "↩️ " + (j.summary || "تم التراجع") : "❌ " + (j.error || "ما زبط التراجع"));
+  cache.warehouse = null; if (phone.tab === "pur" && $("phone").classList.contains("open")) phoneTab("pur");
+  return !!j.ok;
 }
 function closeRealtime() {
   const rt = voice.rt; if (!rt) return; voice.rt = null; window.__rtMouth = null;
@@ -818,6 +860,7 @@ async function startVoice(emp, opts = {}) {
     else if (j && j.status_items && j.status_items.length) reply = "الذكاء مش مربوط، بس هاد وضع شغلي من النظام: " + j.status_items.slice(0, 3).join(". ");
     else reply = (j && (j.note || j.error)) || "ما قدرت أجاوب هلأ.";
     H.push({ role: "them", text: reply, action: j && j.action || null, export: j && j.export || null });
+    if (j && j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
     say(emp.name, reply); if (world) world.speaking(emp.id); await speakEmp(emp, reply); if (world) world.speaking(null);
     if (j && j.action) { toast(`${emp.name} جهّز عملية بتحتاج تأكيدك — فتحتلك المحادثة`); stopVoice(); openChat(emp); return; }
     if (j && j.export && j.export.count) { toast(`${emp.name} جهّز القائمة — فتحتلك المحادثة`); stopVoice(); openChat(emp); return; }
@@ -850,6 +893,7 @@ async function phoneTab(t) {
     $("phBody").querySelectorAll("[data-call]").forEach(r => r.onclick = () => phoneCall(r.dataset.call));
     return;
   }
+  if (t === "pur") return purchasesBox();
   if (t === "chats") {
     $("phTitle").textContent = "📱 واتساب الشركة"; $("phBody").innerHTML = `<div style="padding:16px;color:#8696a0">…</div>`;
     let j; try { j = await getJSON(`${API}/phone/threads`); } catch { $("phBody").innerHTML = `<div style="padding:16px">تعذّر الاتصال</div>`; return; }
@@ -859,6 +903,51 @@ async function phoneTab(t) {
     phoneBadge((j.threads || []).reduce((a, t) => a + t.unread, 0));
   }
 }
+// ═════════════ 🛒 خانة المشتريات: تسجيل سريع + مشتريات اليوم + تراجع ═════════════
+const purForm = { item: "", qty: "", unit: "", unit_cost: "", supplier: "" };
+async function purchasesBox() {
+  $("phTitle").textContent = "🛒 خانة المشتريات";
+  const fld = (k, ph, list, type = "text") => `<input data-pf="${k}" type="${type}" ${type === "number" ? 'step="any" min="0" inputmode="decimal"' : ""} placeholder="${ph}" value="${esc(purForm[k])}" ${list ? `list="${list}"` : ""}>`;
+  $("phBody").innerHTML = `<div class="pur">
+    <button class="mic" id="purMic">🎤 احكي لليلى (مثلاً: اشتريت 65 نصية غنم من هيثم ب9.5)</button>
+    ${fld("item", "الصنف (جبنة غنم…)", "purItems")}
+    <div class="f">${fld("qty", "العدد", "", "number")}${fld("unit", "الوحدة (نصية…)", "purUnits")}</div>
+    <div class="f">${fld("unit_cost", "السعر للوحدة (د)", "", "number")}${fld("supplier", "المورد", "purSups")}</div>
+    <datalist id="purItems"></datalist><datalist id="purUnits"></datalist><datalist id="purSups"></datalist>
+    <div class="err" id="purErr"></div>
+    <button class="go" id="purGo">سجّل ✅</button>
+    <div id="purToday" style="color:#8696a0">… مشتريات اليوم</div></div>`;
+  $("phBody").querySelectorAll("[data-pf]").forEach(el => el.oninput = () => { purForm[el.dataset.pf] = el.value; });
+  $("phBody").querySelector('[data-pf="supplier"]').addEventListener("keydown", (e) => { if (e.key === "Enter") purchaseSubmit(); });
+  $("purGo").onclick = purchaseSubmit;
+  $("purMic").onclick = () => phoneCall("layla");
+  getJSON(`${API}/purchases/names`).then(n => {
+    if (!$("purItems")) return;
+    const opt = (v) => `<option value="${esc(v)}">`;
+    $("purItems").innerHTML = (n.items || []).map(i => opt(i.name)).join(""); $("purSups").innerHTML = (n.suppliers || []).map(opt).join(""); $("purUnits").innerHTML = (n.units || []).map(opt).join("");
+  }).catch(() => {});
+  purchasesToday();
+}
+async function purchasesToday() {
+  let j; try { j = await getJSON(`${API}/purchases/today`); } catch { return; }
+  const box = $("purToday"); if (!box) return;
+  if (!j.rows || !j.rows.length) { box.innerHTML = `<div class="tot">ما انسجّل ولا شراء اليوم لسّا.</div>`; return; }
+  box.innerHTML = `<div class="tot" style="color:#e9edef"><b>مشتريات اليوم: ${j.count} — ${j.total}د</b>${j.by_supplier.map(s => `<small style="display:block;color:#8696a0">${esc(s.name)}: ${s.total}د</small>`).join("")}</div>` +
+    j.rows.map(r => `<div class="row ${r.undone_at ? "undone" : ""}"><div style="min-width:0;color:#e9edef">${r.qty} ${esc(r.unit || "")} ${esc(r.item_name)} × ${r.unit_cost} = <b>${r.total}د</b><small>${esc(r.supplier_name)} · ${new Date(r.created_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}${r.source === "voice" ? " · 🎤" : ""}</small></div>${r.undone_at ? "" : `<button class="undo" data-undo="${r.order_id}">↩️ تراجع</button>`}</div>`).join("");
+  box.querySelectorAll("[data-undo]").forEach(b => b.onclick = async () => { if (!confirm("تتراجع عن هالشراء؟ (المخزون بيرجع والفاتورة بتنلغى)")) return; b.disabled = true; await undoPurchaseUI(b.dataset.undo); });
+}
+async function purchaseSubmit() {
+  if (phone.busy) return;
+  $("purErr").textContent = "";
+  phone.busy = true; $("purGo").disabled = true; $("purGo").textContent = "…";
+  let j; try { j = await getJSON(`${API}/purchases`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(purForm) }); } catch { j = { ok: false, error: "تعذّر الاتصال بالنظام" }; }
+  phone.busy = false;
+  if (!j.ok) { if ($("purGo")) { $("purGo").disabled = false; $("purGo").textContent = "سجّل ✅"; } if ($("purErr")) $("purErr").textContent = "⚠️ " + (j.error || "خطأ"); return; }
+  purchaseToast(j.summary, j.order_id); cache.warehouse = null;
+  Object.assign(purForm, { item: "", qty: "", unit_cost: "" });   // المورد والوحدة بيضلّوا لتسجيل أسرع
+  if (phone.tab === "pur") purchasesBox();
+}
+function openPurchases() { phone.thread = null; phone.tab = "pur"; phoneOpen(true); }
 function phoneBadge(n) { phone.unread = n; $("phoneBadge").textContent = n ? `(${n})` : ""; }
 function phoneRender(msgs) {
   const name = (id) => id === "me" ? "" : (EMPLOYEES.find(e => e.id === id) || {}).name || "";
@@ -881,6 +970,7 @@ async function phoneSend() {
     const j = await getJSON(`${API}/phone/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread: phone.thread, text }) });
     phoneRender(j.messages || []);
     if (j.export && j.export.count) { const e = EMPLOYEES.find(x => x.id === phone.thread); if (e) { const H = (panel.histories[e.id] ||= []); H.push({ role: "them", text: "القائمة من الواتساب:", export: j.export }); } $("phChat").insertAdjacentHTML("beforeend", `<div class="bub them">📤 <a href="${API}/${j.export.xlsx_url}" style="color:#53bdeb" download>تنزيل ملف الإكسل</a> · <a href="#" id="phCopy" style="color:#53bdeb">نسخ القائمة</a></div>`); const c = $("phCopy"); c.onclick = async (ev) => { ev.preventDefault(); try { await navigator.clipboard.writeText(j.export.text); c.textContent = "✅ انتسخت"; } catch {} }; }
+    if (j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
     if (j.action) toast("في عملية بحاجة تأكيدك — افتح محادثة الموظف (T) لتأكيدها");
   } catch { const t = $("phTyping"); if (t) t.textContent = "ما وصلت الرسالة — جرّب كمان مرة"; }
   phone.busy = false;
@@ -908,6 +998,7 @@ function summonSecretary() {
   setTimeout(() => { if (world) world.relock(); startVoice(sec, { remote: true }); }, 900);
 }
 $("secBtn").onclick = summonSecretary;
+$("purBtn").onclick = openPurchases;
 
 function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; $("toasts").prepend(d); setTimeout(() => d.remove(), 9000); while ($("toasts").children.length > 4) $("toasts").lastChild.remove(); }
 async function pollNotifs() { try { const j = await getJSON(`${API}/notifications?since=${lastNotif}`); for (const it of j.items || []) { const k = it.kind + it.text; if (seen.has(k)) continue; seen.add(k); toast(it.text); } lastNotif = Date.now() - 60000; } catch {} }
