@@ -12,7 +12,7 @@
     detergent: { color: "#3fb6c9", floor: "#eaf4f6", accent: 0x3fb6c9, icon: "🧴", title: "منظفات" },
     general: { color: "#5fa8d3", floor: "#eef0f2", accent: 0x4f97c2, icon: "🛍️", title: "متجر" }
   };
-  const S = { built: false, stores: [], byId: {}, cust: new Map(), chat: null, onFloor: false };
+  const S = { dismissed: new Map(), built: false, stores: [], byId: {}, cust: new Map(), chat: null, onFloor: false };
   const getJSON = async (u, o) => { const r = await fetch(u, o); return r.json(); };
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -109,7 +109,7 @@
     S.drawDir();
     window.__hqMapAlt = (x, z) => z > SZ - 60 ? { b: S.b, rooms: [{ id: "corridor", name: "الممر", x0: X0, x1: X1, z0: SZ - CW, z1: SZ + CW }, { id: "reception", name: "المصعد", x0: X0, x1: 0, z0: Z0, z1: Z1 },
       ...S.stores.filter(s => s.cx != null).map(s => ({ id: "store", name: s.name, color: KIND[s.kind].color + "99", x0: s.x0, x1: s.x1, z0: Math.min(s.fz, s.bz), z1: Math.max(s.fz, s.bz) }))],
-      people: [...S.cust.values()].map(c => ({ x: c.p.g.position.x, z: c.p.g.position.z, hit: S.chat && S.chat.key === c.d.key, color: "#2ee05a" })) } : null;
+      people: [...S.cust.values()].map(c => ({ x: c.p.g.position.x, z: c.p.g.position.z, hit: S.chat && S.chat.key === c.d.key, color: c.d.angry ? "#ff4d4d" : "#2ee05a" })) } : null;
     poll(); setInterval(poll, 20000); setInterval(refreshStores, 60000);
   }
 
@@ -155,7 +155,7 @@
   async function poll() {
     let list = []; try { const j = await getJSON(`${API}/sales/live?minutes=60`); list = (j.customers || []).filter(c => S.byId[c.page_id]).slice(0, 24); } catch { return; }
     const keep = new Set(list.map(c => c.key));
-    for (const d of list) { const c = S.cust.get(d.key); if (c) { c.d = d; setBubble(c); } else spawn(d); }
+    for (const d of list) { if ((S.dismissed.get(d.key) || 0) >= d.last_at) { keep.delete(d.key); continue; } const c = S.cust.get(d.key); if (d.angry && !(c && c.d.angry)) window.__hqSalesCtx.toast(`😠 زبون غاضب عند ${(S.byId[d.page_id] || {}).name || "متجر"}: «${(d.last || "").slice(0, 40)}»`); if (c) { c.d = d; setBubble(c); } else spawn(d); }
     for (const [k, c] of S.cust) if (!keep.has(k) && !c.leaving) leave(c);
     S.drawDir && S.drawDir(); hud();
   }
@@ -163,8 +163,7 @@
     const C = window.__hqSalesCtx, s = S.byId[d.page_id]; if (!s) return;
     const female = Math.random() < 0.45, z = SZ + (Math.random() - 0.5) * 3;
     const p = C.human({ x: -6, z, rot: Math.PI / 2, female, suit: [0x7a8899, 0x9a6b4f, 0x3f6e5a, 0x8a4f6b, 0x4f5f8a, 0x6b6b6b][Math.floor(Math.random() * 6)], shirt: 0xf1efe9 });
-    const tag = C.label(`${d.name} · ${s.name}`, 1.9, 0.24, { bg: "#0e1118", color: "#2ee05a" }); tag.position.y = 2.1; p.g.add(tag);
-    const c = { d, p, tag, bubble: null, route: [], wait: 0, it: null };
+    const c = { d, p, tag: null, bubble: null, route: [], wait: 0, it: null };
     c.it = { kind: "pc", pos: new C.THREE.Vector3(), radius: 2.0, label: "", action: () => openChat(c) }; C.interact.push(c.it);
     S.cust.set(d.key, c); setBubble(c);
     const enterX = s.cx + (Math.random() - 0.5) * 1.6;
@@ -172,11 +171,14 @@
   }
   function setBubble(c) {
     const C = window.__hqSalesCtx, s = S.byId[c.d.page_id];
-    c.it.label = `💬 احكي مع ${c.d.name} (${s ? s.name : ""})${c.d.ordered ? " · طلب اليوم ✓" : ""}`;
+    // 😠 الزبون الغاضب: اسم أحمر ووجه زعلان وفقاعة حمرا، وبيطلع أحمر على الخريطة
+    if (c.tagAngry !== !!c.d.angry || !c.tag) { if (c.tag) c.p.g.remove(c.tag); c.tagAngry = !!c.d.angry; c.bubbleText = null;
+      c.tag = C.label(`${c.d.angry ? "😠 غاضب · " : ""}${c.d.name} · ${s ? s.name : ""}`, 1.9, 0.24, c.d.angry ? { bg: "#5a0f12", color: "#ffb3b3" } : { bg: "#0e1118", color: "#2ee05a" }); c.tag.position.y = 2.1; c.p.g.add(c.tag); }
+    c.it.label = `${c.d.angry ? "😠 زبون غاضب — " : ""}💬 احكي مع ${c.d.name} (${s ? s.name : ""})${c.d.ordered ? " · طلب اليوم ✓" : ""}`;
     const txt = c.d.last ? `«${c.d.last.slice(0, 38)}»` : "";
     if (c.bubbleText === txt) return; c.bubbleText = txt;
     if (c.bubble) { c.p.g.remove(c.bubble); c.bubble = null; }
-    if (txt) { c.bubble = C.label(txt, 2.4, 0.22, { bg: "#ffffff", color: "#111" }); c.bubble.position.y = 2.38; c.p.g.add(c.bubble); }
+    if (txt) { c.bubble = C.label(txt, 2.4, 0.22, c.d.angry ? { bg: "#ffdddd", color: "#8a0f14" } : { bg: "#ffffff", color: "#111" }); c.bubble.position.y = 2.38; c.p.g.add(c.bubble); }
   }
   function leave(c) { c.leaving = true; c.route = [[c.p.g.position.x, SZ], [-6, SZ + (Math.random() - 0.5) * 2]]; }
   function remove(c) {
@@ -198,7 +200,11 @@
       }
       p.legL.rotation.x *= 0.85; p.legR.rotation.x *= 0.85; p.arms[0].sh.rotation.x *= 0.85; p.arms[1].sh.rotation.x *= 0.85;
       if (talking) { let da = Math.atan2(pp.x - g.position.x, pp.z - g.position.z) - g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); g.rotation.y += da * Math.min(1, dt * 5); p.head.rotation.x = Math.sin(p.phase * 4) * 0.06; continue; }
-      if (!c.leaving && (c.wait -= dt) <= 0) { const s = S.byId[c.d.page_id]; if (s) c.route = [s.spots[Math.floor(Math.random() * s.spots.length)]]; c.wait = 8 + Math.random() * 12; }
+      if (c.d.angry) { // واقف إيديه على خصره وبيهز راسه
+        p.arms[0].sh.rotation.z = 0.7; p.arms[1].sh.rotation.z = -0.7; p.arms[0].el.rotation.x = p.arms[1].el.rotation.x = -1.3; p.head.rotation.y = Math.sin(p.phase * 7) * 0.25; p.g.position.y = Math.abs(Math.sin(p.phase * 9)) * 0.02;
+      }
+      else if (p.arms[0].sh.rotation.z > 0.1) { p.arms[0].sh.rotation.z = 0.06; p.arms[1].sh.rotation.z = -0.06; p.arms[0].el.rotation.x = p.arms[1].el.rotation.x = 0; p.head.rotation.y = 0; p.g.position.y = 0; }
+      if (!c.leaving && !c.d.angry && (c.wait -= dt) <= 0) { const s = S.byId[c.d.page_id]; if (s) c.route = [s.spots[Math.floor(Math.random() * s.spots.length)]]; c.wait = 8 + Math.random() * 12; }
     }
   };
 
@@ -215,7 +221,7 @@
   #slChat .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#slChat .warn{color:#f0b54a;font-size:12px}`;
   document.head.appendChild(css);
   const hudEl = document.createElement("div"); hudEl.id = "slHud"; document.body.appendChild(hudEl);
-  function hud() { hudEl.style.display = S.onFloor ? "block" : "none"; if (S.onFloor) hudEl.innerHTML = `🛍️ طابق المبيعات · <span style="color:#2ee05a">${S.cust.size} زبون بيراسل هلأ</span> · ${S.stores.length} متجر`; }
+  function hud() { hudEl.style.display = S.onFloor ? "block" : "none"; if (S.onFloor) hudEl.innerHTML = `🛍️ طابق المبيعات · <span style="color:#2ee05a">${S.cust.size} زبون بيراسل هلأ</span>${(() => { const n = [...S.cust.values()].filter(c => c.d.angry).length; return n ? ` · <span style="color:#ff5b5b">😠 ${n} غاضب</span>` : ""; })()} · ${S.stores.length} متجر`; }
   const box = document.createElement("div"); box.id = "slChat";
   box.innerHTML = `<header><span>💬</span><b id="slTitle"></b><button class="g" id="slClose">✕</button></header><div class="msgs" id="slMsgs"></div>
     <footer><div class="row"><button class="g" id="slBot"></button><span class="warn" id="slWarn"></span></div><textarea id="slText" placeholder="اكتب ردك للزبون… (Enter للإرسال)"></textarea><div class="row"><button id="slSend">إرسال للزبون</button><label style="font-size:12px"><input type="checkbox" id="slPause" checked> وقّف البوت لما أرد</label></div></footer>`;
@@ -232,7 +238,10 @@
     box.style.display = "flex"; window.__hq && window.__hq.unlock && window.__hq.unlock(); botBtn(); await loadChat(); setTimeout(() => $("slText").focus(), 50);
     clearInterval(S.chatTimer); S.chatTimer = setInterval(() => S.chat && loadChat(), 5000);
   }
-  function closeChat() { box.style.display = "none"; S.chat = null; clearInterval(S.chatTimer); window.__hq && window.__hq.relock && window.__hq.relock(); }
+  function closeChat() {
+    // الزبون اللي خلّصت معه بيختفي بعد 10 ثواني (وبيرجع بس إذا بعت رسالة جديدة)
+    const key = S.chat && S.chat.key; if (key) setTimeout(() => { const c = S.cust.get(key); if (!c || (S.chat && S.chat.key === key)) return; S.dismissed.set(key, Math.max(c.d.last_at || 0, Date.now() - 1000)); remove(c); S.drawDir && S.drawDir(); hud(); }, 10000);
+    box.style.display = "none"; S.chat = null; clearInterval(S.chatTimer); window.__hq && window.__hq.relock && window.__hq.relock(); }
   async function loadChat() {
     const c = S.chat; if (!c) return; const j = await getJSON(`${API}/sales/chat/${c.d.page_id}/${c.d.sender_id}`); if (!S.chat || S.chat.key !== c.key) return;
     c.paused = j.paused; botBtn(); const el = $("slMsgs"), atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;

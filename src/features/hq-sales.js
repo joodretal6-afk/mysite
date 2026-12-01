@@ -7,6 +7,7 @@ import { db, logMessage, flagHandoff, resolveHandoff, isBotPaused } from "../db/
 import { pageList, effectivePrices } from "../bot/botTraining.js";
 import { PAGES } from "../bot/brain.js";
 import { CONFIG } from "../config.js";
+import { detectNeedsHuman } from "../bot/handler.js";
 import { sendText, openReplyWindow, closeReplyWindow } from "../bot/messenger.js";
 
 export const router = Router();
@@ -48,7 +49,11 @@ export function liveCustomers(minutes = 60, now = Date.now()) {
     const last = db.prepare(`SELECT body FROM messages WHERE page_id=? AND sender_id=? AND direction='in' ORDER BY created_at DESC LIMIT 1`).get(r.page_id, r.sender_id);
     const ord = db.prepare(`SELECT id, total, area, status FROM orders WHERE page_id=? AND sender_id=? AND created_at >= ? ORDER BY created_at DESC LIMIT 1`).get(r.page_id, r.sender_id, today);
     const sid = String(r.sender_id);
-    return { key: `${r.page_id}_${sid}`, page_id: String(r.page_id), sender_id: sid, name: "زبون " + sid.slice(-4), last_at: Number(r.last_at), msgs: r.n,
+    // 😠 غاضب: البوت علّمه كغاضب (تدخّل مفتوح) أو آخر رسائله فيها غضب/شكوى
+    const ho = db.prepare(`SELECT reason FROM handoffs WHERE session_key=? AND status='open'`).get(`${r.page_id}_${sid}`);
+    const recent = db.prepare(`SELECT body FROM messages WHERE page_id=? AND sender_id=? AND direction='in' AND created_at >= ? ORDER BY created_at DESC LIMIT 5`).all(r.page_id, sid, since);
+    const angry = /غاضب|شكوى|استياء/.test(ho?.reason || "") || recent.some(m => /غاضب/.test(detectNeedsHuman(m.body)?.reason || ""));
+    return { angry, key: `${r.page_id}_${sid}`, page_id: String(r.page_id), sender_id: sid, name: "زبون " + sid.slice(-4), last_at: Number(r.last_at), msgs: r.n,
       last: short(last && last.body), ordered: ord ? { id: ord.id, total: ord.total, area: ord.area, status: ord.status } : null, paused: isBotPaused(r.page_id, sid) };
   });
 }
