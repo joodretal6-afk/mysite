@@ -170,7 +170,7 @@ function offHoursMessage() {
 }
 
 // 🙋 كشف حاجة الزبون لتدخّل بشري (غضب / يطلب موظف / حيرة) — بدون تكلفة ذكاء
-function detectNeedsHuman(text) {
+export function detectNeedsHuman(text) {
   if (!text) return null;
   const t = text.trim();
   // غضب/شكوى/شعور بالغش أو الاستياء (بمفردات أردنية) أو تهديد
