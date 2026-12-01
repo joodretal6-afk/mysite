@@ -1948,7 +1948,7 @@ function buildWorld() {
     const key = file + "|" + prefix; if (key in kitCache) return kitCache[key];
     const src = KITS[file]; if (!src) return (kitCache[key] = null);
     src.updateMatrixWorld(true); const inner = new THREE.Group();
-    src.traverse(m => { if (!m.isMesh || m.name.split("_")[0] !== prefix) return;
+    src.traverse(m => { if (!m.isMesh || (prefix !== "*" && m.name.split("_")[0] !== prefix)) return;
       const c = new THREE.Mesh(m.geometry, m.material); m.matrixWorld.decompose(c.position, c.quaternion, c.scale);
       for (const mt of [c.material].flat()) { mt.aoMap = null; for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "alphaMap"]) if (mt[k]) { mt[k].channel = 0; mt[k].anisotropy = 4; } if (mt.map && mt.transparent && mt.opacity >= 0.99) { mt.alphaTest = 0.4; mt.transparent = false; } mt.needsUpdate = true; }
       c.castShadow = true; c.receiveShadow = true; inner.add(c); });
@@ -2102,13 +2102,16 @@ function buildWorld() {
     const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 3.6), new THREE.MeshStandardMaterial({ map: canvasTex(256, 180, (x, w, h) => { x.fillStyle = "#3b2f2a"; x.fillRect(0, 0, w, h); x.strokeStyle = "#b08d57"; x.lineWidth = 6; x.strokeRect(10, 10, w - 20, h - 20); x.lineWidth = 2; x.strokeRect(22, 22, w - 44, h - 44); for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * .08})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }), roughness: 1 }));
     rug.rotation.x = -Math.PI / 2; rug.position.set(wx, 0.006, wz); rug.receiveShadow = true; scene.add(rug);
     kit("office-reception-sofa-kit", "S3", wx, wz - 1.35, 0); kit("office-reception-sofa-kit", "S1", wx - 2.0, wz + 0.1, Math.PI / 2); kit("office-reception-sofa-kit", "S1", wx + 2.0, wz + 0.1, -Math.PI / 2);
-    box(1.3, 0.05, 0.7, M.marble, wx, 0.42, wz + 0.2, { collide: true }); box(1.2, 0.38, 0.6, M.walnut, wx, 0.2, wz + 0.2);
-    kit("room-book-kit", "BKS", wx - 0.3, wz + 0.2, 0.4, { collide: false, y: 0.445 }); kit("restaurant-waiting-area", "MR", wx + 3.4, wz - 1.6, -Math.PI / 2);
+    if (kit("coffeetable01", "*", wx, wz + 0.2, Math.PI / 2)) { kit("room-book-kit", "BKS", wx - 0.3, wz + 0.2, 0.4, { collide: false, y: 0.395 }); }
+    else { box(1.3, 0.05, 0.7, M.marble, wx, 0.42, wz + 0.2, { collide: true }); box(1.2, 0.38, 0.6, M.walnut, wx, 0.2, wz + 0.2); kit("room-book-kit", "BKS", wx - 0.3, wz + 0.2, 0.4, { collide: false, y: 0.445 }); } kit("restaurant-waiting-area", "MR", wx + 3.4, wz - 1.6, -Math.PI / 2);
     kit("restaurant-waiting-area", "ES", -22.4, -6.4, -Math.PI / 2 + 0.25, { collide: false });
     // 🛋️ الشمال: كنب تشسترفيلد فخم قريب من الشباك
     if (!luxLounge(-20.2, 11.6, Math.PI)) sofa(-20.2, 11.2, Math.PI);
     // 🌿 نباتات بالزوايا وعشب طويل جنب الزجاج
-    plant(-25.3, -14.3); plant(-25.3, 14.3); plant(-12.9, -14.3, 1.3); plant(-12.9, 14.3, 1.3); plant(-12.9, -3.7); plant(-24.2, -7.4); plant(-24.2, 7.4);
+    // 💡 ثريات فوق الصالتين + مرايات جنب اللوغو + نباتات كبيرة بزوايا الزجاج
+    for (const [cx, cz] of [[wx, wz + 0.2], [-20.2, 9.8]]) kit("chandelier02", "*", cx, cz, 0, { collide: false, y: 2.05 });
+    for (const fz of [lw.z0 + 0.75, lw.z1 - 0.75]) kit("mirror01", "*", lw.x - 0.14, fz, -Math.PI / 2, { collide: false, y: 1.2 });
+    for (const pz of [-14.3, 14.3]) if (!kit("pottedplant01", "*", -25.1, pz, pz)) plant(-25.3, pz); plant(-12.9, -14.3, 1.3); plant(-12.9, 14.3, 1.3); plant(-12.9, -3.7); plant(-24.2, -7.4); plant(-24.2, 7.4);
     for (const gz of [-11.5, 11.5]) kit("nature-grass-reed-kit", "GrassMiscanthusPlume", -25.4, gz, gz, { s: 0.85 });
     // 📋 دليل الأقسام (من السجل)
     const dirMat = liveScreen(2.8, 2.6, async (x, cw, ch) => { scr(x, cw, ch, "دليل الأقسام"); kv(x, cw, ch, rooms.map(r => [r.d.name, r.side > 0 ? "يسار الممر" : "يمين الممر"]), 0.2); });
@@ -3391,7 +3394,7 @@ function buildWorld() {
   try { const g = await new GLTFLoader().loadAsync(`${API}/asset/bookcase.glb`); window.__bookGLB = g.scene; } catch (e) { console.warn("bookcase model:", e && e.message); }
   // 🪑 أطقم الأثاث المرفوعة (كل ملف فيه كذا موديل؛ كل موديل أجزاؤه بتبدأ بنفس البادئة)
   window.__kits = {};
-  await Promise.all(["office-oa-chair-kit", "office-meeting-chair-kit", "office-reception-sofa-kit", "office-security-gate-kit", "office-filing-cabinet-kit", "office-locker-kit", "office-projector-screen-kit", "town-alley-potted-plant-cluster", "nature-grass-reed-kit", "room-upright-piano-kit", "school-reed-organ-kit", "elec-kbd-kit", "restaurant-waiting-area", "room-oshiire-kit", "restaurant-zashiki-shoe-cabinet", "room-interior-stair-kit", "live-arena-seating-kit", "room-book-kit", "room-printer-kit", "office-binder-file-kit", "room-table-clock-kit", "room-table-lamp-kit"]
+  await Promise.all(["office-oa-chair-kit", "office-meeting-chair-kit", "office-reception-sofa-kit", "office-security-gate-kit", "office-filing-cabinet-kit", "office-locker-kit", "office-projector-screen-kit", "town-alley-potted-plant-cluster", "nature-grass-reed-kit", "room-upright-piano-kit", "school-reed-organ-kit", "elec-kbd-kit", "restaurant-waiting-area", "room-oshiire-kit", "restaurant-zashiki-shoe-cabinet", "room-interior-stair-kit", "live-arena-seating-kit", "room-book-kit", "room-printer-kit", "office-binder-file-kit", "room-table-clock-kit", "room-table-lamp-kit", "chandelier02", "coffeetable01", "calathea01", "frame01", "mirror01", "pottedplant01", "armchair01", "sofa01", "barchair01", "ceilinglamp01", "tv01"]
     .map(k => new GLTFLoader().loadAsync(`${API}/asset/kit-${k}.glb`).then(g => { window.__kits[k] = g.scene; }).catch(e => console.warn("kit", k, e && e.message))));
   window.__decor = {};
   await Promise.all(["corridor", "living", "props"].map(async (k) => { try { window.__decor[k] = (await new GLTFLoader().loadAsync(`${API}/asset/decor-${k}.glb`)).scene; } catch (e) { console.warn("decor", k, e && e.message); } }));
