@@ -49,11 +49,20 @@ export const ACTIONS = {
     required: ["subject"], body: ["subject", "priority", "order_id"], actorField: "actor"
   },
 
-  // 🗝️ للسكرتيرة فقط: أي تعديل على الموقع عبر API الإدارة الحقيقي (مع حظر المناطق الحساسة)
+  // 📒 دفتر المدير: أي إشي بيحكيه المدير بينسجّل مباشرة (لكل الموظفين) — مع تراجع
+  note: {
+    title: "تسجيل بدفتر المدير", method: "POST", path: "/admin/f-api/hq/notes/apply",
+    params: { op: "create | update | complete | cancel | delete | list", kind: "task | reminder | appointment | note | idea | expense | contact | debt | other",
+      title: "العنوان", details: "تفاصيل", amount: "مبلغ بالدينار", person: "الشخص", phone: "رقم الهاتف", due_at: "YYYY-MM-DDTHH:MM بتوقيت عمّان",
+      remind_at: "وقت التذكير (اختياري)", priority: "high | normal | low", tags: "وسوم", id: "رقم الملاحظة (للتعديل)", match: "كلمات من العنوان (للتعديل)" },
+    required: [], body: ["op", "kind", "title", "details", "amount", "person", "phone", "due_at", "remind_at", "priority", "tags", "id", "match", "when", "status", "q"]
+  },
+
+  // 🗝️ لكل الموظفين: أي تعديل على الموقع عبر API الإدارة الحقيقي (مع حظر المناطق الحساسة وبطاقة تأكيد)
   admin_api: {
     title: "تعديل على الموقع (API الإدارة)", method: "*", path: "{path}",
     params: { method: "POST | PUT | PATCH | DELETE", path: "/admin/api/... أو /admin/f-api/...", body: "كائن JSON (اختياري)", why: "سبب التعديل بجملة" },
-    required: ["method", "path", "why"], body: [], sensitive: true, secretaryOnly: true
+    required: ["method", "path", "why"], body: [], sensitive: true
   }
 };
 
@@ -240,5 +249,10 @@ export const SPECIAL_PAGES = {
   "/admin/f/hq": "المقر نفسه",
   "/admin/f/features": "دليل الأقسام (الاستقبال)"
 };
+
+// 🌐 صلاحيات الإدارة الكاملة لكل موظف: الدفتر + المشتريات + API الإدارة
+// (كل واحد مسؤول عن قسمه، بس بيقدر يسجّل وينفّذ أي إشي بطلبه المدير)
+export const UNIVERSAL_ACTIONS = ["note", "stock_purchase", "admin_api"];
+for (const d of DEPARTMENTS) for (const e of d.employees) e.actions = [...new Set([...(e.actions || []), ...UNIVERSAL_ACTIONS])];
 
 export const allEmployees = () => DEPARTMENTS.flatMap(d => d.employees.map(e => ({ ...e, dept: d.id, deptName: d.name })));

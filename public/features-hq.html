@@ -172,6 +172,25 @@
   #phone .pur .tot { background:#202c33; border-radius:10px; padding:8px 10px; }
   #phone .pur .err { color:#f15c6d; min-height:16px; }
   #phone .ph-in button { background:#00a884; border:0; border-radius:50%; width:38px; height:38px; cursor:pointer; font-size:16px; }
+  /* 📒 دفتر المدير */
+  #phone .nb { padding:8px 10px; display:flex; flex-direction:column; gap:6px; font-size:13px; }
+  #phone .nb .add { display:flex; gap:6px; }
+  #phone .nb input, #phone .nb select { background:#2a3942; border:1px solid #2a3942; border-radius:9px; color:#e9edef; padding:7px 9px; font-family:inherit; font-size:13px; min-width:0; }
+  #phone .nb .add input { flex:1; }
+  #phone .nb .add button { background:#00a884; color:#111; border:0; border-radius:9px; padding:0 12px; font-weight:700; cursor:pointer; font-family:inherit; }
+  #phone .nb .flt { display:flex; gap:4px; flex-wrap:wrap; }
+  #phone .nb .flt button { background:#202c33; color:#e9edef; border:1px solid #2a3942; border-radius:14px; padding:3px 9px; cursor:pointer; font-family:inherit; font-size:12px; }
+  #phone .nb .flt button.on { background:#00a884; color:#111; border-color:#00a884; }
+  #phone .nb .day { color:#00a884; font-size:12px; margin-top:6px; border-bottom:1px solid #1f2c33; padding-bottom:2px; }
+  #phone .nb .it { display:flex; gap:7px; align-items:flex-start; padding:6px 2px; border-bottom:1px solid #1f2c33; }
+  #phone .nb .it.late .t { color:#f15c6d; }
+  #phone .nb .it.done { opacity:.5; } #phone .nb .it.done .t { text-decoration:line-through; }
+  #phone .nb .it input[type=checkbox] { margin-top:3px; accent-color:#00a884; flex:none; }
+  #phone .nb .it .t { flex:1; min-width:0; color:#e9edef; word-wrap:break-word; }
+  #phone .nb .it small { display:block; color:#8696a0; }
+  #phone .nb .it button { background:none; border:0; cursor:pointer; font-size:14px; padding:0 2px; flex:none; }
+  #phone .nb .err { color:#f15c6d; min-height:14px; font-size:12px; }
+  #nbBadge { color:#f15c6d; font-weight:700; }
   #callBar { position:fixed; top:60px; left:50%; transform:translateX(-50%); z-index:31; background:#0f5132; color:#fff; padding:8px 16px; border-radius:20px; display:none; font-size:14px; }
 </style>
 </head>
@@ -187,6 +206,7 @@
   <button id="phoneBtn" title="التلفون (P)">📱 التلفون <span id="phoneBadge"></span></button>
   <button id="secBtn" title="استدعاء السكرتيرة (B)">🔔 السكرتيرة</button>
   <button id="purBtn" title="خانة المشتريات">🛒 المشتريات</button>
+  <button id="nbBtn" title="دفتر المدير: كل إشي بتحكيه بينسجّل هون">📒 دفتري <span id="nbBadge"></span></button>
   <a href="/admin">النظام التقليدي ↗</a>
 </div>
 <div id="toasts"></div>
@@ -211,7 +231,7 @@
   <span style="width:120px;height:8px;background:#222;border-radius:4px;overflow:hidden;display:inline-block"><span id="bilPow" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#3fb27f,#e0a63b,#e2574c)"></span></span>
   <button class="btn sm" id="bilNew">لعبة جديدة</button><button class="btn ghost sm" id="bilEnd">إنهاء</button></div>
 <div id="phone"><div class="ph-top"><button id="phBack" style="display:none">→</button><b id="phTitle">📱 تلفون المدير</b><button id="phClose">✕</button></div>
-  <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button><button data-t="pur">🛒 مشتريات</button></div>
+  <div class="ph-tabs" id="phTabs"><button data-t="chats" class="on">💬 واتساب الشركة</button><button data-t="calls">📞 اتصال</button><button data-t="pur">🛒 مشتريات</button><button data-t="nb">📒 دفتري</button></div>
   <div class="ph-body" id="phBody"></div>
   <div class="ph-in" id="phIn" style="display:none"><input id="phText" placeholder="اكتب رسالة…"><button id="phSend">➤</button></div></div>
 
@@ -458,7 +478,7 @@ async function ask(q) {
   try {
     const j = await getJSON(`${API}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: panel.emp.id, question: q, history: H.slice(0, -2).map(h => ({ role: h.role, text: h.text })) }) });
     H.pop();
-    if (j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
+    if (j.executed) execToast(j.executed);
     if (j.answer) { H.push({ role: "them", text: j.answer + (j.executed ? `\n✅ انسجلت: ${j.executed.summary}` : "") + (j.action_error ? `\n⚠️ ${j.action_error}` : ""), action: j.action || null, export: j.export || null }); if (!calling) speak(j.answer); }
     else H.push({ role: "them", text: (j.note || j.error || "ما قدرت أجاوب هلأ.") + (j.status_items && j.status_items.length ? "\n\n" + j.status_items.join("\n") : ""), facts: j.facts });
   } catch { H.pop(); H.push({ role: "them", text: "صار خطأ بالاتصال بالنظام." }); }
@@ -848,7 +868,9 @@ async function startRealtime(emp, tok, lines, say) {
 }
 // 🛒 أداة الصوت المباشر: الموظف نادى record_purchase ⇒ بننفّذ فوراً بالسيرفر ونرجّع النتيجة للنموذج ليأكّد بجملة
 async function rtToolCall(emp, rt, callId, name, args) {
-  if (!callId || name !== "record_purchase") return;
+  if (!callId) return;
+  if (name === "save_note") return rtNoteCall(emp, rt, callId, args);
+  if (name !== "record_purchase") return;
   rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
   let j; try { j = await getJSON(`${API}/voice-purchase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, args }) }); }
   catch { j = { ok: false, error: "تعذّر الاتصال بالنظام" }; }
@@ -858,6 +880,32 @@ async function rtToolCall(emp, rt, callId, name, args) {
   const output = JSON.stringify(j.ok ? { ok: true, summary: j.summary, total: j.total, stock_now: j.stock, order_id: j.order_id } : { ok: false, error: j.error });
   rt.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } }));
   rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: j.ok ? "أكّد للمدير بجملة قصيرة وحدة شو انسجّل والمجموع." : "قول للمدير باختصار ليش ما انسجّل واسأله سؤال واحد عن الناقص." } }));
+}
+// 📒 أداة الصوت save_note (لأي موظف): تنفيذ فوري بالسيرفر ⇒ توست مع تراجع ⇒ النتيجة للنموذج ليأكّد
+async function rtNoteCall(emp, rt, callId, args) {
+  rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
+  let j; try { j = await getJSON(`${API}/voice-note`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, args }) }); }
+  catch { j = { ok: false, error: "تعذّر الاتصال بالنظام" }; }
+  if (j.ok && j.op !== "list") { noteToast(j.summary, j.log_id); nbRefresh(); } else if (!j.ok) toast("⚠️ ما انسجّل بالدفتر: " + (j.error || "خطأ"));
+  if (voice.rt !== rt || !rt.dc || rt.dc.readyState !== "open") return;
+  const output = JSON.stringify(j.ok ? { ok: true, op: j.op, summary: j.summary, id: j.note_id } : { ok: false, error: j.error });
+  rt.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } }));
+  rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: j.ok ? (j.op === "list" ? "لخّص للمدير القائمة بجملتين بالكثير." : "أكّد للمدير بجملة قصيرة وحدة شو انسجّل.") : "قول للمدير باختصار ليش ما انسجّل واسأله سؤال واحد عن الناقص." } }));
+}
+function execToast(ex) {
+  if (!ex) return;
+  if (ex.name === "note") { noteToast(ex.summary, ex.log_id); nbRefresh(); }
+  else purchaseToast(ex.summary, ex.order_id);
+}
+function noteToast(summary, logId) {
+  const d = document.createElement("div"); d.className = "toast"; d.textContent = "📒 " + summary + " ";
+  if (logId) {
+    const b = document.createElement("button"); b.className = "undo"; b.textContent = "↩️ تراجع";
+    b.onclick = async () => { b.disabled = true; let j; try { j = await getJSON(`${API}/notes/undo/${Number(logId)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch { j = { ok: false }; } b.textContent = j.ok ? "✅ تراجعت" : "❌ فشل"; nbRefresh(); };
+    d.appendChild(b);
+  }
+  $("toasts").prepend(d); setTimeout(() => d.remove(), 20000);
+  while ($("toasts").children.length > 4) $("toasts").lastChild.remove();
 }
 function purchaseToast(summary, orderId) {
   window.__questPoll && window.__questPoll();
@@ -909,7 +957,7 @@ async function startVoice(emp, opts = {}) {
     else if (j && j.status_items && j.status_items.length) reply = "الذكاء مش مربوط، بس هاد وضع شغلي من النظام: " + j.status_items.slice(0, 3).join(". ");
     else reply = (j && (j.note || j.error)) || "ما قدرت أجاوب هلأ.";
     H.push({ role: "them", text: reply, action: j && j.action || null, export: j && j.export || null });
-    if (j && j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
+    if (j && j.executed) execToast(j.executed);
     say(emp.name, reply); if (world) world.speaking(emp.id); await speakEmp(emp, reply); if (world) world.speaking(null);
     if (j && j.action) { toast(`${emp.name} جهّز عملية بتحتاج تأكيدك — فتحتلك المحادثة`); stopVoice(); openChat(emp); return; }
     if (j && j.export && j.export.count) { toast(`${emp.name} جهّز القائمة — فتحتلك المحادثة`); stopVoice(); openChat(emp); return; }
@@ -943,6 +991,7 @@ async function phoneTab(t) {
     return;
   }
   if (t === "pur") return purchasesBox();
+  if (t === "nb") return notebookBox();
   if (t === "chats") {
     $("phTitle").textContent = "📱 واتساب الشركة"; $("phBody").innerHTML = `<div style="padding:16px;color:#8696a0">…</div>`;
     let j; try { j = await getJSON(`${API}/phone/threads`); } catch { $("phBody").innerHTML = `<div style="padding:16px">تعذّر الاتصال</div>`; return; }
@@ -996,6 +1045,90 @@ async function purchaseSubmit() {
   Object.assign(purForm, { item: "", qty: "", unit_cost: "" });   // المورد والوحدة بيضلّوا لتسجيل أسرع
   if (phone.tab === "pur") purchasesBox();
 }
+// ═════════════ 📒 دفتر المدير: كل إشي بتحكيه لأي موظف بينسجّل هون ═════════════
+const NB_KINDS = { task: "✅ مهمة", reminder: "⏰ تذكير", appointment: "📅 موعد", note: "📝 ملاحظة", idea: "💡 فكرة", expense: "💸 مصروف", contact: "📇 جهة اتصال", debt: "🤝 دين", other: "📌 أخرى" };
+const nb = { kind: "", status: "open", when: "", q: "", busy: false };
+const jDayOf = (ts) => new Date(Number(ts) + 108e5).toISOString().slice(0, 10);
+function nbDayLabel(day) {
+  if (day === "none") return "بدون موعد";
+  const t = jDayOf(Date.now()), tm = jDayOf(Date.now() + 864e5), y = jDayOf(Date.now() - 864e5);
+  if (day === t) return "اليوم"; if (day === tm) return "بكرا"; if (day === y) return "مبارح";
+  const d = new Date(day + "T12:00:00Z"); return d.toLocaleDateString("ar-JO", { weekday: "long", day: "numeric", month: "numeric", timeZone: "UTC" });
+}
+async function notebookBox() {
+  $("phTitle").textContent = "📒 دفتر المدير";
+  const f = (k, v, label) => `<button data-nf="${k}" data-v="${v}" class="${nb[k] === v ? "on" : ""}">${label}</button>`;
+  $("phBody").innerHTML = `<div class="nb">
+    <div class="add"><input id="nbQuick" placeholder="اكتب أي إشي… (ذكرني بكرا الساعة 10 أتصل بأبو أحمد)"><button id="nbAdd">سجّل</button></div>
+    <div class="err" id="nbErr"></div>
+    <div class="flt">${f("when", "", "الكل")}${f("when", "today", "اليوم")}${f("when", "overdue", "⚠️ متأخر")}${f("when", "week", "هالأسبوع")}</div>
+    <div class="flt" style="gap:6px"><select id="nbKind"><option value="">كل الأنواع</option>${Object.entries(NB_KINDS).map(([k, v]) => `<option value="${k}" ${nb.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <select id="nbStatus">${[["open", "مفتوح"], ["done", "منجز"], ["cancelled", "ملغي"], ["all", "الكل"]].map(([k, v]) => `<option value="${k}" ${nb.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <input id="nbQ" placeholder="🔎 بحث" value="${esc(nb.q)}" style="flex:1"></div>
+    <div id="nbList" style="color:#8696a0">…</div></div>`;
+  $("phBody").querySelectorAll("[data-nf]").forEach(b => b.onclick = () => { nb[b.dataset.nf] = b.dataset.v; notebookBox(); });
+  $("nbKind").onchange = (e) => { nb.kind = e.target.value; nbList(); };
+  $("nbStatus").onchange = (e) => { nb.status = e.target.value; nbList(); };
+  let qt; $("nbQ").oninput = (e) => { nb.q = e.target.value; clearTimeout(qt); qt = setTimeout(nbList, 250); };
+  $("nbAdd").onclick = nbQuickAdd; $("nbQuick").addEventListener("keydown", (e) => { if (e.key === "Enter") nbQuickAdd(); });
+  nbList();
+}
+async function nbList() {
+  const qs = new URLSearchParams({ status: nb.status, ...(nb.kind ? { kind: nb.kind } : {}), ...(nb.when ? { when: nb.when } : {}), ...(nb.q ? { q: nb.q } : {}) });
+  let j; try { j = await getJSON(`${API}/notes?${qs}`); } catch { if ($("nbList")) $("nbList").textContent = "تعذّر الاتصال"; return; }
+  const box = $("nbList"); if (!box) return;
+  nbBadge(j.stats);
+  if (!j.rows.length) { box.innerHTML = `<div style="padding:14px;text-align:center">ما في إشي هون. احكي لأي موظف «سجّل…» أو اكتب فوق 👆</div>`; return; }
+  const now = Date.now(), groups = new Map();
+  for (const r of j.rows) { const k = r.due_at ? jDayOf(r.due_at) : "none"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const emp = (id) => id === "me" ? "أنت" : ((EMPLOYEES.find(e => e.id === id) || {}).name || "");
+  box.innerHTML = [...groups].map(([day, rows]) => `<div class="day">${esc(nbDayLabel(day))} (${rows.length})</div>` + rows.map(r => {
+    const late = r.status === "open" && r.due_at && r.due_at < now;
+    const meta = [NB_KINDS[r.kind] || r.kind, r.due_at ? new Date(r.due_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Amman" }) : "", r.amount != null ? r.amount + "د" : "",
+      r.person ? "👤 " + r.person : "", r.phone ? "📞 " + r.phone : "", r.priority === "high" ? "🔴 مهم" : "", r.created_by ? "✍️ " + emp(r.created_by) : ""].filter(Boolean).join(" · ");
+    return `<div class="it ${late ? "late" : ""} ${r.status !== "open" ? "done" : ""}"><input type="checkbox" data-chk="${r.id}" ${r.status === "done" ? "checked" : ""} title="منجز">
+      <div class="t">${esc(r.title)}<small>${esc(meta)}</small>${r.details ? `<small>${esc(r.details.slice(0, 200))}</small>` : ""}</div>
+      <button data-ed="${r.id}" title="تعديل">✏️</button><button data-del="${r.id}" title="حذف">🗑️</button></div>`;
+  }).join("")).join("");
+  const post = (u, b, m = "POST") => getJSON(`${API}${u}`, { method: m, headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) });
+  box.querySelectorAll("[data-chk]").forEach(c => c.onchange = async () => { try { const x = await post(`/notes/${c.dataset.chk}/status`, { status: c.checked ? "done" : "open" }); if (x.ok) noteToast(x.summary, x.log_id); } catch {} nbList(); });
+  box.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!confirm("تحذف هالبند من الدفتر؟")) return; try { const x = await post(`/notes/${b.dataset.del}`, null, "DELETE"); if (x.ok) noteToast(x.summary, x.log_id); } catch {} nbList(); });
+  box.querySelectorAll("[data-ed]").forEach(b => b.onclick = async () => {
+    const r = j.rows.find(x => String(x.id) === b.dataset.ed); if (!r) return;
+    const title = prompt("العنوان:", r.title); if (title == null) return;
+    const due = prompt("الموعد (مثلاً: بكرا الساعة 10، الخميس، 2026-12-05T14:00 — فاضي = بلا تغيير):", ""); if (due == null) return;
+    const amount = prompt("المبلغ بالدينار (فاضي = بلا تغيير):", r.amount != null ? r.amount : ""); if (amount == null) return;
+    const body = { title }; if (due.trim()) body.due_at = due.trim(); if (String(amount).trim() !== "" && Number(amount) !== r.amount) body.amount = amount;
+    let x; try { x = await post(`/notes/${r.id}`, body, "PATCH"); } catch { x = { ok: false, error: "تعذّر الاتصال" }; }
+    if (x.ok) noteToast(x.summary, x.log_id); else toast("⚠️ " + (x.error || "ما زبط التعديل"));
+    nbList();
+  });
+}
+async function nbQuickAdd() {
+  const inp = $("nbQuick"); const text = inp.value.trim(); if (!text || nb.busy) return;
+  nb.busy = true; $("nbAdd").disabled = true; $("nbAdd").textContent = "…"; $("nbErr").textContent = "";
+  let j; try { j = await getJSON(`${API}/notes/quick`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }); } catch { j = { ok: false, error: "تعذّر الاتصال بالنظام" }; }
+  nb.busy = false; if (!$("nbAdd")) return;
+  $("nbAdd").disabled = false; $("nbAdd").textContent = "سجّل";
+  if (!j.ok) { $("nbErr").textContent = "⚠️ " + (j.error || "خطأ"); return; }
+  inp.value = ""; execToast(j.executed); if (j.answer && !j.fallback) toast("ليلى: " + j.answer.slice(0, 160));
+}
+function nbBadge(st) { if (!st) return; $("nbBadge").textContent = st.overdue ? `(${st.overdue})` : ""; $("nbBtn").title = `دفتر المدير — مفتوح ${st.open}، اليوم ${st.today}، متأخر ${st.overdue}`; }
+function nbRefresh() { if (phone.tab === "nb" && !phone.thread && $("phone").classList.contains("open")) nbList(); else nbPulse(); }
+function openNotebook() { phone.thread = null; phone.tab = "nb"; phoneOpen(true); }
+// ⏰ نبض الدفتر: التذكيرات اللي وصل وقتها ⇒ توست + جرس (ورسالة من ليلى على الواتساب)
+let nbSince = Date.now();
+async function nbPulse() {
+  let j; try { j = await getJSON(`${API}/notes/pulse?since=${nbSince}`); } catch { return; }
+  nbBadge(j.stats);
+  if (j.fired && j.fired.length) {
+    nbSince = Math.max(nbSince, ...j.fired.map(f => f.at));
+    window.__snd && window.__snd.chime();
+    j.fired.slice(0, 3).forEach(f => toast(`⏰ ليلى بتذكّرك: ${f.title}`));
+    if (phone.tab === "nb" && $("phone").classList.contains("open")) nbList();
+  }
+}
+setInterval(nbPulse, 30000); setTimeout(nbPulse, 4000);
 function openPurchases() { phone.thread = null; phone.tab = "pur"; phoneOpen(true); }
 function phoneBadge(n) { phone.unread = n; $("phoneBadge").textContent = n ? `(${n})` : ""; }
 function phoneRender(msgs) {
@@ -1019,7 +1152,7 @@ async function phoneSend() {
     const j = await getJSON(`${API}/phone/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread: phone.thread, text }) });
     phoneRender(j.messages || []);
     if (j.export && j.export.count) { const e = EMPLOYEES.find(x => x.id === phone.thread); if (e) { const H = (panel.histories[e.id] ||= []); H.push({ role: "them", text: "القائمة من الواتساب:", export: j.export }); } $("phChat").insertAdjacentHTML("beforeend", `<div class="bub them">📤 <a href="${API}/${j.export.xlsx_url}" style="color:#53bdeb" download>تنزيل ملف الإكسل</a> · <a href="#" id="phCopy" style="color:#53bdeb">نسخ القائمة</a></div>`); const c = $("phCopy"); c.onclick = async (ev) => { ev.preventDefault(); try { await navigator.clipboard.writeText(j.export.text); c.textContent = "✅ انتسخت"; } catch {} }; }
-    if (j.executed) purchaseToast(j.executed.summary, j.executed.order_id);
+    if (j.executed) execToast(j.executed);
     if (j.action) toast("في عملية بحاجة تأكيدك — افتح محادثة الموظف (T) لتأكيدها");
   } catch { const t = $("phTyping"); if (t) t.textContent = "ما وصلت الرسالة — جرّب كمان مرة"; }
   phone.busy = false;
@@ -1048,6 +1181,7 @@ function summonSecretary() {
 }
 $("secBtn").onclick = summonSecretary;
 $("purBtn").onclick = openPurchases;
+$("nbBtn").onclick = openNotebook;
 
 function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; $("toasts").prepend(d); setTimeout(() => d.remove(), 9000); while ($("toasts").children.length > 4) $("toasts").lastChild.remove(); }
 async function pollNotifs() { try { const j = await getJSON(`${API}/notifications?since=${lastNotif}`); for (const it of j.items || []) { const k = it.kind + it.text; if (seen.has(k)) continue; seen.add(k); toast(it.text); } lastNotif = Date.now() - 60000; } catch {} }

@@ -43,7 +43,8 @@ bad({ item: "جبنة عكاوي", qty: 0, unit_cost: 3.5, supplier: "أبو أ�
 bad({ item: "جبنة عكاوي", qty: -5, unit_cost: 3.5, supplier: "أبو أحمد" }, "كمية سالبة ⇒ مرفوضة");
 bad({ item: "جبنة عكاوي", qty: 5, unit_cost: 3.5 }, "بدون مورد ⇒ مرفوض");
 bad({ item: "جبنة عكاوي", qty: 5, unit_cost: -1, supplier: "أبو أحمد" }, "سعر سالب ⇒ مرفوض");
-ok(!hq.validateAction(omar, { action: "stock_purchase", params: { item: "x", qty: 1, unit_cost: 1, supplier: "y" } }).ok, "عمر ما إله صلاحية الشراء");
+ok(omar.actions.includes("stock_purchase"), "عمر (وكل موظف) صار عنده صلاحية الشراء");
+ok(!hq.validateAction({ ...omar, actions: [] }, { action: "stock_purchase", params: { item: "x", qty: 1, unit_cost: 1, supplier: "y" } }).ok, "موظف بلا الصلاحية ⇒ مرفوض");
 let r = await call({ method: "POST", path: "/admin/f-api/hq/warehouse/purchase", body: { item: "جبنة عكاوي", qty: 0, unit_cost: 2, supplier: "أبو أحمد" } });
 ok(r.status === 400 && !r.ok, "الـ endpoint نفسه بيرفض كمية صفر");
 r = await call({ method: "POST", path: "/admin/f-api/hq/warehouse/purchase", body: { item: "جبنة عكاوي", qty: 3, unit_cost: 2 } });

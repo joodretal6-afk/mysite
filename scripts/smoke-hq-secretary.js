@@ -59,8 +59,9 @@ ok(!A({ method: "POST", path: "/admin/api/nothing/here", why: "x" }).ok, "مسا
 ok(!A({ method: "POST", path: "/etc/passwd", why: "x" }).ok, "مسار خارج /admin/api مرفوض");
 ok(!A({ method: "POST", path: "/admin/api/../login", why: "x" }).ok, "مسار فيه .. مرفوض");
 ok(!A({ method: "POST", path: "/admin/api/coupons", why: "" }).ok, "بدون سبب مرفوض");
-ok(!A({ method: "POST", path: "/admin/api/coupons", body: { code: "X", value: 5 }, why: "x" }, omar).ok, "عمر (مش السكرتيرة) ممنوع من admin_api");
-ok(!hq.validateAction({ ...omar, actions: ["admin_api"] }, { action: "admin_api", params: { method: "POST", path: "/admin/api/coupons", why: "x" } }).ok, "حتى لو انضافت لموظف تاني: للسكرتيرة فقط");
+ok(A({ method: "POST", path: "/admin/api/coupons", body: { code: "X", value: 5 }, why: "x" }, omar).ok, "عمر (وكل موظف) صار عنده admin_api ببطاقة تأكيد");
+ok(!A({ method: "POST", path: "/admin/api/team", body: {}, why: "x" }, omar).ok, "والحظر نفسه مطبّق على عمر");
+ok(!hq.validateAction({ ...omar, actions: [] }, { action: "admin_api", params: { method: "POST", path: "/admin/api/coupons", why: "x" } }).ok, "موظف بلا الصلاحية ⇒ مرفوض");
 
 // ═══ القراءة الداخلية ═══
 const mk = (headers, addr, method = "GET") => ({ headers, method, socket: { remoteAddress: addr }, cookies: {}, path: "/api/x", originalUrl: "/admin/api/x" });
