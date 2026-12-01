@@ -14,7 +14,10 @@ import express from "express";
 import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
 import { checkPurchase, purchaseSummary, recordPurchase, resetPlan, resetStock, undoPurchase, purchasesToday, purchasedToday, purchaseNames } from "./hq-warehouse.js";
 import { router as engageRouter, tick as engageTick } from "./hq-engage.js";
+import { applyNote, checkNote, undoNoteLog, listNotes, notesStats, notesTick, firedSince, NOTE_RULES, KINDS as NOTE_KINDS, STATUSES as NOTE_STATUSES, updateNote, setNoteStatus, deleteNote, createNote } from "./hq-notes.js";
+import { FILE_RULES, sourcesText, parseFileLine, createFile, setEmployeesProvider, getFile, listFiles, fileDataset, datasetXlsx, fileName, SOURCES as FILE_SOURCES } from "./hq-files.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
+import * as botlab from "./hq-botlab.js";   // 🎓 تعليم البوت + 📋 متابعة الطلبات الناقصة
 
 export const slug = "hq";
 export const title = "مقر الشركة 3D";
@@ -168,6 +171,7 @@ function factsFor(dept) {
 import { DEPARTMENTS as ORG, ACTIONS, allEmployees, SPECIAL_PAGES } from "./hq-registry.js";
 import { getCatalog, matchRoute, blockedReason, writableCatalogText, internalGet } from "./hq-routes.js";
 export const EMPLOYEES = allEmployees();
+setEmployeesProvider(() => EMPLOYEES);
 
 // لقطة جداول الوحدة: عدد السجلات + آخر السجلات (بدون أي حقول حسّاسة)
 const SENSITIVE_TABLES = /^(users|page_tokens|settings|kv|sqlite_.*|.*_settings)$/i;
@@ -204,15 +208,15 @@ function employeeFacts(emp) {
 const RULES =
   "كيف تحكي:\n" +
   "- أنت إنسان حقيقي بتشتغل بهالوظيفة، مش بوت. احكي بطبيعية ودفء ولهجة أردنية، وجاوب على أي سؤال بيسألك إياه المدير: عن شغلك، عن رأيك، نصيحة، فكرة، أو حتى سؤال عام — من خبرة ومنظور وظيفتك.\n" +
-  "- لو سألك عن إشي برّا اختصاصك، جاوب باللي بتعرفه كإنسان، واذكر الزميل المختص إذا الموضوع بده تفاصيله.\n" +
+  "- إنت مسؤول عن قسمك، بس معك إدارة الشركة كاملة: لو المدير طلب أي إشي برّا اختصاصك، اعمله بنفسك (سجّله/نفّذه بالعمليات تحت) أو جاوبه — ممنوع ترفض أو تحوّله لزميل وبس.\n" +
   "قواعد صارمة بالأرقام والتنفيذ:\n" +
   "1) أي رقم أو اسم أو طلب أو رصيد عن الشركة: من «البيانات» المعطاة فقط. ممنوع اختراعه. لو مش موجود قل «هاد مش مسجّل عندي بالنظام».\n" +
   "2) الآراء والنصائح والأفكار مسموحة، بس وضّح إنها رأيك مش رقم من النظام.\n" +
-  "3) ممنوع تقول إنك نفّذت أي إجراء. التنفيذ بيصير فقط لما المدير يضغط «تأكيد» على بطاقة العملية.\n" +
+  "3) ممنوع تقول إنك نفّذت أي إجراء قبل ما يتنفّذ. note و stock_purchase بيتسجّلوا فوراً (مع زر تراجع)؛ باقي العمليات بتتنفّذ لما المدير يضغط «تأكيد» على البطاقة.\n" +
   "4) لو المدير طلب عملية من العمليات المسموحة لك، اكتب سطراً منفصلاً بالضبط بهالشكل في آخر ردّك:\n" +
   "   ACTION: {\"action\":\"<اسم العملية>\",\"params\":{...}}\n" +
   "   واشرح قبلها شو رح يصير. لو ناقصك معلومة (مثل رقم الطلب) اسأل عنها بدل التخمين.\n" +
-  "5) لو العملية مش من صلاحياتك، دلّ المدير على الزميل المختص أو على شاشة النظام عندك (الكمبيوتر).\n";
+  "5) أي تعديل بالموقع مش موجود كعملية جاهزة: استعمل admin_api.\n";
 // 🛒 قواعد تسجيل المشتريات (ليلى وخالد): المدير بيحكي باللهجة وبينسجّل مباشرة
 export const PURCHASE_RULES =
   "تسجيل المشتريات (stock_purchase): لما المدير يحكي إنه اشترى بضاعة، سجّليها/سجّلها بالحقول {item, qty, unit_cost, supplier, unit}.\n" +
@@ -221,19 +225,22 @@ export const PURCHASE_RULES =
   "- «من هيثم» ⇒ supplier = «هيثم». «سعر النصية 9.5» أو «ب9.5» ⇒ unit_cost = 9.5 (سعر الوحدة مش المجموع؛ إذا حكى المجموع بس اقسمه على العدد).\n" +
   "- مثال: «اشتريت 65 نصية من هيثم سعر النصية 9.5 غنم» ⇒ ACTION: {\"action\":\"stock_purchase\",\"params\":{\"item\":\"جبنة غنم\",\"qty\":65,\"unit_cost\":9.5,\"supplier\":\"هيثم\",\"unit\":\"نصية\"}}\n" +
   "- إذا ناقص إشي (العدد أو السعر أو المورد أو الصنف) اسأل سؤال واحد قصير بس، وما تخمّن.\n";
-// الموظفين اللي إلهم أداة تسجيل الشراء بالصوت المباشر، واللي بيتنفّذ شراؤهم فوراً بدون بطاقة
-export const PURCHASE_VOICE = new Set(["layla", "khaled"]);
-export const PURCHASE_DIRECT = new Set(["layla"]);
-const SECRETARY_RULES = (cat) =>
-  "صلاحية خاصة (admin_api): بتقدري تعدّلي أي إشي بالموقع عبر API الإدارة.\n" +
-  "- ردّك جملة أو جملتين بس.\n" +
-  "- أي تعديل بيطلبه المدير (أسعار، كوبونات، منتجات، إعدادات الصفحات، ردود البوت ومعلوماته، حالة الطلبات...) اقترحيه بسطر:\n" +
+// 🛒 كل الموظفين: أداة الشراء بالصوت المباشر + التسجيل الفوري (بدون بطاقة، مع تراجع)
+const hasAct = (emp, a) => !!emp && (emp.actions || []).includes(a);
+// 🗝️ admin_api لكل الموظفين: كتالوج المسارات بس لليلى، أو لما الكلام شكله طلب تعديل (توفير توكنات)
+export const CHANGE_HINT = /عدّل|عدل|غيّر|غير\s|بدّل|بدل|ضيف|أضف|اضف|زيد|نزّل|نزل|احذف|امسح|شيل|فعّل|فعل|وقّف|وقف|أوقف|سكّر|افتح|خلّي|خلي|حط|سعر|كوبون|خصم|عرض|منتج|حالة|ألغي|الغي|اعمل|انشئ|أنشئ|update|change|set|delete|add/i;
+export const wantsCatalog = (emp, q) => !!emp && (emp.id === "layla" || CHANGE_HINT.test(String(q || "")));
+// كلام واضح إنه تسجيل/تعديل ⇒ ما بيتحوّل لتصدير فارس
+const DIRECT_HINT = /سجّل|سجل|ذكّرني|ذكرني|تذكير|موعد|اشتريت|اشترينا|دفتر|مهمة|مهمه|فكرة|فكره|دين|عدّل|عدل|غيّر|احذف/;
+const ADMIN_RULES = (cat) =>
+  "صلاحية الإدارة (admin_api): بتقدر تعدّل أي إشي بالموقع عبر API الإدارة (بعد تأكيد المدير على البطاقة).\n" +
+  "- أي تعديل بيطلبه المدير (أسعار، كوبونات، منتجات، إعدادات الصفحات، ردود البوت ومعلوماته، حالة الطلبات...) اقترحه بسطر:\n" +
   "  ACTION: {\"action\":\"admin_api\",\"params\":{\"method\":\"POST\",\"path\":\"/admin/api/...\",\"body\":{...},\"why\":\"...\"}}\n" +
-  "- لقراءة بيانات قبل الرد اكتبي سطر: READ: GET /admin/api/...\n" +
+  "- لقراءة بيانات قبل الرد اكتب سطر: READ: GET /admin/api/...\n" +
   "- ممنوع نهائياً: الدخول/الجلسات، المستخدمين وكلمات السر، المفاتيح والتوكنات وإعدادات الذكاء، النسخ الاحتياطي/الاستيراد/المسح، والمقر نفسه.\n" +
-  "- لو مش متأكدة من المسار أو قيمة، اسألي سؤال واحد قصير.\n" +
-  "- ميزة جديدة أو تغيير تصميم/كود: قولي باختصار إنك رح تحوّليه للمطوّر واقترحي team_task.\n" +
-  "مسارات التعديل المتاحة:\n" + cat + "\n";
+  "- لو مش متأكد من المسار أو قيمة، اسأل سؤال واحد قصير.\n" +
+  "- ميزة جديدة أو تغيير تصميم/كود: قول باختصار إنه رح يتحوّل للمطوّر واقترح team_task أو سجّله بالدفتر.\n" +
+  (cat ? "مسارات التعديل المتاحة:\n" + cat + "\n" : "(مسارات التعديل بتنعرض لما يكون الطلب تعديل.)\n");
 const STYLE_TEXT = "6) المدير ما بحب الحكي الطويل نهائياً: ردّ بجملة أو جملتين بس (إلا إذا طلب قائمة أو تفصيل)، أرقام واضحة بالدينار، بلا مقدمات ولا Markdown.\n";
 const STYLE_VOICE = "6) هاد حكي بالصوت وجهاً لوجه: ردّ زي ما بيحكي الإنسان — جملة وحدة أو جملتين قصار بالكثير (المدير ما بحب الحكي الطويل)، بلا قوائم ولا رموز ولا Markdown، والأرقام بالكلام الطبيعي. وممكن تسأله سؤال قصير ترجع فيه الحديث إذا مناسب.\n";
 
@@ -300,7 +307,7 @@ function adminApiSummary(method, p, route, body) {
   return s;
 }
 function validateAdminApi(emp, p) {
-  if (emp.id !== "layla" || !emp.secretary) return { ok: false, error: "admin_api للسكرتيرة فقط" };
+  if (!hasAct(emp, "admin_api")) return { ok: false, error: `admin_api مش من صلاحيات ${emp.name}` };
   const method = String(p.method || "").toUpperCase();
   const pth = String(p.path || "").trim();
   if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method)) return { ok: false, error: `طريقة غير مسموحة: ${p.method}` };
@@ -326,6 +333,11 @@ export function validateAction(emp, proposal) {
   if (!def) return { ok: false, error: `عملية غير معروفة: ${name}` };
   for (const k of def.required) if (p[k] == null || String(p[k]).trim() === "") return { ok: false, error: `ناقص: ${def.params[k] || k}` };
   if (name === "admin_api") return validateAdminApi(emp, p);
+  if (name === "note") {
+    const c = checkNote(p); if (!c.ok) return { ok: false, error: c.error };
+    const body = {}; for (const k of def.body) if (p[k] != null && p[k] !== "") body[k] = p[k];
+    return { ok: true, action: { name, title: def.title, method: def.method, path: def.path, body, actorField: null, sensitive: false, summary: c.summary } };
+  }
   for (const k of def.required) if (p[k] == null || String(p[k]).trim() === "") return { ok: false, error: `ناقص: ${def.params[k] || k}` };
   for (const [k, vals] of Object.entries(def.enums || {})) if (p[k] != null && p[k] !== "" && !vals.includes(String(p[k]))) return { ok: false, error: `قيمة غير مسموحة لـ ${k}: ${p[k]}` };
   if (p.id != null && !/^\d+$/.test(String(p.id))) return { ok: false, error: "رقم الطلب لازم يكون رقم" };
@@ -353,6 +365,7 @@ export function validateAction(emp, proposal) {
     proposal.summary = `تصفير ${pl.count} صنف (مجموع ${pl.units} وحدة) بحركات «تسوية جرد» — السجل القديم بيضل محفوظ: ` +
       pl.rows.slice(0, 8).map(r => `${r.name} (${r.qty})`).join("، ") + (pl.count > 8 ? "…" : "");
   }
+  const bl = botlab.actionSummary(name, p); if (bl && !bl.ok) return { ok: false, error: bl.error }; if (bl) proposal.summary = bl.summary;
   const path = def.path.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(String(p[k])));
   const body = {}; for (const k of def.body) if (p[k] != null && p[k] !== "") body[k] = p[k];
   return { ok: true, action: { name, title: def.title, method: def.method, path, body, actorField: def.actorField || null,
@@ -362,7 +375,7 @@ export function validateAction(emp, proposal) {
 export async function employeeAnswer(empId, question, history = [], mode = "text") {
   const emp = EMPLOYEES.find(e => e.id === empId);
   if (!emp) return { ok: false, error: "موظف غير معروف" };
-  if (emp.id === "fares" && !/^\s*(مين|شو بتعمل|عرّف|عرف)/.test(question)) {
+  if (emp.id === "fares" && !/^\s*(مين|شو بتعمل|عرّف|عرف)/.test(question) && !DIRECT_HINT.test(question) && !/pdf|بي دي اف|ملف|تقرير|كشف/i.test(question)) {
     const x = exportFromText(question);
     return { ok: true, employee: { id: emp.id, name: emp.name, role: emp.role }, answer: x.answer, ai_available: true,
       action: null, action_error: null, facts: x.answer, status_items: [],
@@ -376,9 +389,11 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
   const st = employeeStatus(emp);
   const facts = (research ? (research.ok ? `نتائج البحث الحقيقي بالنت الآن:\n${research.text.slice(0, 6000)}\nالمصادر: ${research.sources.map(x => x.url).join(" ")}\n\n` : `⚠️ البحث بالنت فشل: ${research.error}\n\n`) : "") + employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
-  const acts = (emp.actions || []).map(a => `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
-  const secRules = (emp.secretary && (emp.actions || []).includes("admin_api") ? SECRETARY_RULES(writableCatalogText()) : "") +
-    ((emp.actions || []).includes("stock_purchase") ? PURCHASE_RULES : "");
+  // note و admin_api موصوفين بقواعدهم ⇒ ما منكرّر حقولهم (توفير توكنات)
+  const acts = (emp.actions || []).map(a => ["note", "admin_api"].includes(a) ? `- ${a}: ${ACTIONS[a].title}` : `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
+  const withCat = wantsCatalog(emp, question);
+  const secRules = (hasAct(emp, "admin_api") ? ADMIN_RULES(withCat ? writableCatalogText() : "") : "") +
+    (hasAct(emp, "stock_purchase") ? PURCHASE_RULES : "") + (hasAct(emp, "note") ? NOTE_RULES() : "") + FILE_RULES(sourcesText());
   const hist = (Array.isArray(history) ? history : []).slice(-6)
     .map(h => `${h.role === "me" ? "المدير" : emp.name}: ${String(h.text || "").slice(0, 400)}`).join("\n");
   const prompt =
@@ -389,9 +404,16 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
     (hist ? `المحادثة السابقة:\n${hist}\n\n` : "") +
     `كلام المدير: «${question}»\nردّ ${emp.name}:`;
   let answer = await askAI(prompt);
-  let action = null, actionError = null, executed = null;
+  let action = null, actionError = null, executed = null, file = null, fileError = null;
+  // 📁 سطر FILE: ⇒ ملف حقيقي من القاعدة (الأرقام من النظام، مش من الذكاء)
+  const fl = answer ? parseFileLine(answer) : null;
+  if (fl) {
+    answer = answer.replace(fl.line, "").trim();
+    let r; try { r = fl.spec ? createFile(emp.id, fl.spec, emp.name) : { ok: false, error: "سطر الملف مش مفهوم" }; } catch (e) { r = { ok: false, error: (e && e.message) || "تعذّر تجهيز الملف" }; }
+    if (r.ok) { file = r; if (!answer) answer = `جهّزتلك «${r.title}» (${r.rows} سطر).`; } else fileError = r.error;
+  }
   // قراءة داخلية للسكرتيرة: READ: GET /admin/... ⇒ منجيب البيانات ومنعيد السؤال مرة وحدة
-  const rd = answer && emp.secretary ? answer.trim().split("\n")[0].match(/^READ:\s*GET\s+(\S+)\s*$/) : null;
+  const rd = answer && hasAct(emp, "admin_api") ? answer.trim().split("\n")[0].match(/^READ:\s*GET\s+(\S+)\s*$/) : null;
   if (rd) {
     const got = await internalGet(rd[1]);
     answer = await askAI(prompt + `\n(قرأتِ ${rd[1]} من النظام: ${got.ok ? got.text : "فشل: " + (got.error || got.status)})\nردّ ${emp.name} النهائي بدون READ:`);
@@ -402,17 +424,27 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
       answer = answer.replace(m[0], "").trim();
       let parsed = null; try { parsed = JSON.parse(m[1]); } catch {}
       const v = validateAction(emp, parsed);
-      if (v.ok && v.action.name === "stock_purchase" && PURCHASE_DIRECT.has(emp.id)) {
+      if (v.ok && v.action.name === "stock_purchase") {
         // المدير طلب التسجيل المباشر: بينسجّل فوراً وفي زر «تراجع»
         let r; try { r = recordPurchase(v.action.body, { source: mode === "voice" ? "voice" : "ask", employee: emp.id }); } catch (e) { r = { ok: false, error: e && e.message }; }
         if (r.ok) executed = { name: "stock_purchase", summary: v.action.summary, order_id: r.order_id, bill_id: r.bill_id, total: r.total, stock: r.stock };
         else actionError = r.error || "تعذّر تسجيل الشراء";
+      } else if (v.ok && v.action.name === "note") {
+        // 📒 الدفتر: تسجيل مباشر + تراجع
+        let r; try { r = applyNote(v.action.body, { employee: emp.id }); } catch (e) { r = { ok: false, error: e && e.message }; }
+        if (r.ok && r.op === "list") answer = (answer ? answer + "\n" : "") + r.summary;
+        else if (r.ok) executed = { name: "note", op: r.op, summary: r.summary, log_id: r.log_id || null, note_id: r.note ? r.note.id : null };
+        else actionError = r.error || "تعذّر التسجيل بالدفتر";
+      } else if (v.ok && botlab.BOTLAB_DIRECT.has(v.action.name)) {
+        // 🎓 تعليم البوت: المالك بدّه التطبيق فوراً (وفي تراجع)
+        const r = await botlab.runDirect(v.action.name, v.action.body, mode === "voice" ? "voice:" + emp.id : "ask:" + emp.id);
+        if (r.ok) executed = r.executed; else actionError = r.error;
       } else if (v.ok) action = v.action; else actionError = v.error;
     }
   }
   return {
     ok: true, employee: { id: emp.id, name: emp.name, role: emp.role },
-    answer: answer || null, ai_available: !!answer, action, action_error: actionError, executed,
+    answer: answer || null, ai_available: !!answer, action, action_error: actionError, executed, file, file_error: fileError,
     facts, status_items: st.items.map(i => ({ problem: "⚠️ ", complaint: "😟 ", request: "🙏 ", suggestion: "💡 ", idea: "✨ ", good: "✅ " }[i.type] || "") + i.text),
     note: answer ? null : `الذكاء الاصطناعي غير مربوط حالياً — هذا وضع شغلي من النظام:`
   };
@@ -460,6 +492,7 @@ export function deptOverview(deptId) {
 export const router = Router();
 router.use(express.json({ limit: "200kb" }));
 router.use("/engage", engageRouter);   // 🎯 مهام يومية، نقاط، أوسمة، فعاليات حيّة
+router.use(botlab.router);   // 🎓 /botlab/* و 📋 /followups/*
 // ═══ ⚡ صوت لحظي (Realtime): الموظف بيسمع وبيرد بنفس اللحظة زي الإنسان، وبتقدر تقاطعه ═══
 //   السيرفر بيجهّز جلسة قصيرة العمر (مفتاح مؤقت) فيها شخصية الموظف وبياناته الحقيقية،
 //   والمتصفح بيتصل مباشرة بالصوت (WebRTC). المفتاح الأصلي ما بيطلع من السيرفر أبداً.
@@ -472,13 +505,27 @@ export function realtimeInstructions(emp) {
     `زملاؤك: ${colleagues}.\n${RULES}` +
     `هاد حكي صوتي مباشر وجهاً لوجه مع المدير العام: احكي بلهجة أردنية طبيعية ودافية. ردّك جملة أو جملتين قصار بالكثير — المدير ما بحب الحكي الطويل نهائياً. ردّ فوراً وبلا مقدمات، وإذا قاطعك اسكت واسمعه. الأرقام بالكلام الطبيعي. ما تقرأ قوائم.\n` +
     `ممنوع تخترع أي رقم: الأرقام بس من البيانات تحت، وإذا مش موجودة قول ما عندي هالرقم هلأ.\n\n` +
-    (PURCHASE_VOICE.has(emp.id) ? PURCHASE_RULES.replace(/ACTION: \{[^\n]*\}/, "نادِ الأداة record_purchase") +
+    (hasAct(emp, "stock_purchase") ? PURCHASE_RULES.replace(/ACTION: \{[^\n]*\}/, "نادِ الأداة record_purchase") +
       "- بالمحادثة الصوتية: أول ما تكتمل المعلومات نادِ الأداة record_purchase فوراً بدون ما تطلب تأكيد، وبعد نتيجتها أكّد بجملة قصيرة وحدة (شو انسجّل والمجموع). إذا رجعت خطأ قوله باختصار واسأل عن الناقص.\n" : "") +
+    (hasAct(emp, "note") ? NOTE_RULES().replace(/ACTION: \{[^\n]*\}/, "نادِ الأداة save_note بنفس الحقول") +
+      "- بالصوت: نادِ save_note فوراً بدون تأكيد (حتى لو برّا اختصاصك)، وبعدها أكّد بجملة قصيرة.\n" : "") +
+    botlab.voiceRules(emp) +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts.slice(0, 12000)}`;
 }
+// 📁 أداة الملفات بالصوت المباشر (لكل الموظفين)
+export const MAKE_FILE_TOOL = { type: "function", name: "make_file",
+  description: "تجهيز ملف PDF أو Excel من بيانات النظام الحقيقية (أو مستند نصي مثل رسالة/خطة). نادِها لما المدير يطلب ملف/تقرير/كشف.",
+  parameters: { type: "object", additionalProperties: false, required: ["format", "title", "source"], properties: {
+    format: { type: "string", enum: ["pdf", "xlsx"], description: "pdf افتراضياً، xlsx إذا طلب إكسل" },
+    title: { type: "string", description: "عنوان الملف بالعربي" },
+    source: { type: "string", enum: Object.keys(FILE_SOURCES), description: "مصدر البيانات: " + Object.entries(FILE_SOURCES).map(([k, v]) => `${k}=${v.title}`).join("، ") },
+    filters: { type: "object", description: "period (today|yesterday|week|month|all) أو from/to (YYYY-MM-DD)، page، status، has_phone، low، supplier، item، category ..." },
+    text: { type: "string", description: "نص اختياري (رسالة، خطة، ملخص) — بدون أرقام مخترعة" } } } };
 // 🛠️ أدوات الصوت المباشر: تسجيل شراء (لليلى وخالد بس)
 export function realtimeTools(emp) {
-  if (!emp || !PURCHASE_VOICE.has(emp.id) || !(emp.actions || []).includes("stock_purchase")) return [];
+  // أدوات المتابعة/تعليم البوت (حسب الموظف) + تسجيل شراء + دفتر — لكل موظف عنده الصلاحية
+  const bt = botlab.voiceTools(emp).concat([MAKE_FILE_TOOL]);
+  if (!hasAct(emp, "stock_purchase")) return bt.concat(noteTool(emp));
   return [{ type: "function", name: "record_purchase",
     description: "تسجيل شراء بضاعة من مورد مباشرة بالنظام (مخزون + أمر شراء مستلم + فاتورة مورد). نادِها لما المدير يحكي إنه اشترى بضاعة وتكون كل الحقول معروفة.",
     parameters: { type: "object", additionalProperties: false, required: ["item", "qty", "unit_cost", "supplier"], properties: {
@@ -486,13 +533,38 @@ export function realtimeTools(emp) {
       qty: { type: "number", description: "العدد/الكمية (أكبر من صفر)" },
       unit_cost: { type: "number", description: "سعر الوحدة بالدينار (مش المجموع)" },
       supplier: { type: "string", description: "اسم المورد، مثلاً «هيثم» من «من هيثم»" },
-      unit: { type: "string", description: "الوحدة إذا انذكرت: نصية / تنكة / كرتونة / كيلو / علبة" } } } }];
+      unit: { type: "string", description: "الوحدة إذا انذكرت: نصية / تنكة / كرتونة / كيلو / علبة" } } } }, ...noteTool(emp), ...bt];
+}
+function noteTool(emp) {
+  if (!hasAct(emp, "note")) return [];
+  return [{ type: "function", name: "save_note",
+    description: "تسجيل/تعديل/إنجاز أي إشي بدفتر المدير (مهمة، تذكير، موعد، ملاحظة، فكرة، مصروف، جهة اتصال، دين) مباشرة. نادِها لأي إشي بيطلب المدير يتسجّل.",
+    parameters: { type: "object", additionalProperties: false, required: ["op"], properties: {
+      op: { type: "string", enum: ["create", "update", "complete", "cancel", "delete", "list"] },
+      kind: { type: "string", enum: NOTE_KINDS },
+      title: { type: "string", description: "العنوان المختصر" }, details: { type: "string" },
+      amount: { type: "number", description: "المبلغ بالدينار" }, person: { type: "string" }, phone: { type: "string", description: "07XXXXXXXX" },
+      due_at: { type: "string", description: "ISO بتوقيت عمّان بلا منطقة: YYYY-MM-DDTHH:MM" }, remind_at: { type: "string", description: "ISO بتوقيت عمّان (اختياري)" },
+      priority: { type: "string", enum: ["high", "normal", "low"] }, id: { type: "number", description: "رقم الملاحظة للتعديل" },
+      match: { type: "string", description: "كلمات من عنوان الملاحظة للتعديل/الإنجاز" }, when: { type: "string", enum: ["today", "overdue", "upcoming", "week"] } } } }];
+}
+/** 🎤 تنفيذ ملاحظة من أداة الصوت المباشر (save_note): نفس تحقّق validateAction(note) ثم تنفيذ فوري */
+export function voiceNote(empId, args) {
+  const emp = EMPLOYEES.find(e => e.id === String(empId || ""));
+  if (!emp) return { ok: false, status: 404, error: "موظف غير معروف" };
+  let a = args; if (typeof a === "string") { try { a = JSON.parse(a); } catch { a = null; } }
+  if (!a || typeof a !== "object" || Array.isArray(a)) return { ok: false, status: 400, error: "بيانات الملاحظة مش مفهومة" };
+  const v = validateAction(emp, { action: "note", params: a });
+  if (!v.ok) return { ok: false, status: /صلاحيات/.test(v.error || "") ? 403 : 400, error: v.error };
+  let r; try { r = applyNote(v.action.body, { employee: emp.id }); } catch (e) { r = { ok: false, error: (e && e.message) || "تعذّر التسجيل" }; }
+  if (!r.ok) return { ok: false, status: 400, error: r.error };
+  return { ok: true, op: r.op, summary: r.summary, log_id: r.log_id || null, note_id: r.note ? r.note.id : null, warn: r.warn || [] };
 }
 /** 🎤 تنفيذ شراء من أداة الصوت المباشر: نفس تحقّق validateAction(stock_purchase) ثم تسجيل فوري */
 export function voicePurchase(empId, args) {
   const emp = EMPLOYEES.find(e => e.id === String(empId || ""));
   if (!emp) return { ok: false, status: 404, error: "موظف غير معروف" };
-  if (!PURCHASE_VOICE.has(emp.id)) return { ok: false, status: 403, error: `${emp.name} ما إله صلاحية تسجيل المشتريات` };
+  if (!hasAct(emp, "stock_purchase")) return { ok: false, status: 403, error: `${emp.name} ما إله صلاحية تسجيل المشتريات` };
   let a = args; if (typeof a === "string") { try { a = JSON.parse(a); } catch { a = null; } }
   if (!a || typeof a !== "object" || Array.isArray(a)) return { ok: false, status: 400, error: "بيانات الشراء مش مفهومة" };
   const params = {}; for (const k of ["item", "qty", "unit_cost", "supplier", "unit"]) if (a[k] != null) params[k] = a[k];
@@ -608,9 +680,27 @@ router.post("/phone/send", async (req, res) => {
   const r = await employeeAnswer(id, text, history, "text");
   const reply = r.answer || ((r.status_items || []).length ? "هاد وضعي من النظام:\n" + r.status_items.join("\n") : "ما قدرت أرد هلأ.");
   chatAdd(id, id, reply); safe(() => db.prepare(`UPDATE hq_chat SET seen=1 WHERE thread=?`).run(id), null);
-  res.json({ ok: true, messages: chatOf(id), export: r.export || null, action: r.action || null });
 });
 
+// 📁 ملفات الموظفين: إنشاء (بيانات حقيقية) + إكسل من السيرفر + JSON للـ PDF (بينبني بالمتصفح)
+router.post("/files", (req, res) => {
+  const emp = EMPLOYEES.find(e => e.id === String(req.body?.employee || ""));
+  if (!emp) return res.status(404).json({ ok: false, error: "موظف غير معروف" });
+  try { const r = createFile(emp.id, req.body?.spec, emp.name); res.status(r.ok ? 200 : 400).json(r); }
+  catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر تجهيز الملف" }); }
+});
+router.get("/files", (req, res) => res.json({ ok: true, items: listFiles(req.query.limit).map(f => ({ ...f, employee_name: EMPLOYEES.find(e => e.id === f.employee)?.name || f.employee })) }));
+router.get("/files/:id.json", (req, res) => {
+  const d = fileDataset(req.params.id); if (!d) return res.status(404).json({ ok: false, error: "الملف مش موجود" });
+  res.json({ ok: true, ...d, employee_name: EMPLOYEES.find(e => e.id === d.employee)?.name || d.employee, filename: fileName(d.title, d.created_at) });
+});
+router.get("/files/:id.xlsx", async (req, res) => {
+  const d = fileDataset(req.params.id); if (!d) return res.status(404).json({ ok: false, error: "الملف مش موجود" });
+  const name = fileName(d.title, d.created_at) + (req.query.open === "1" ? ".open" : "");
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="file-${d.id}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}.xlsx`);
+  res.end(await datasetXlsx(d));
+});
 router.get("/export/pages", (req, res) => res.json({ ok: true, pages: exportPages() }));
 router.get("/export", (req, res) => {
   const x = req.query.q ? exportFromText(String(req.query.q)) : null;
@@ -667,6 +757,30 @@ router.post("/purchases", (req, res) => {
 });
 router.post("/purchases/:id/undo", (req, res) => { try { const r = undoPurchase(req.params.id); res.status(r.ok ? 200 : 400).json(r); } catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر التراجع" }); } });
 router.get("/purchases/today", (req, res) => res.json(purchasesToday()));
+// ═══ 📒 دفتر المدير ═══
+const noteRes = (res, r) => { const { status, ...out } = r; res.status(r.ok ? 200 : (status || 400)).json(out); };
+router.get("/notes", (req, res) => {
+  const q = req.query || {};
+  res.json({ ok: true, rows: listNotes({ kind: q.kind || null, status: NOTE_STATUSES.includes(q.status) || q.status === "all" ? q.status : "open", when: q.when || null, q: q.q || "" }), stats: notesStats() });
+});
+router.get("/notes/pulse", (req, res) => { const now = Date.now(); notesTick(now); res.json({ ok: true, stats: notesStats(now), fired: firedSince(req.query.since), now }); });
+router.post("/notes", (req, res) => noteRes(res, createNote(req.body || {}, { employee: "me" })));
+router.post("/notes/apply", (req, res) => noteRes(res, applyNote(req.body || {}, { employee: "me" })));
+router.post("/notes/quick", async (req, res) => {
+  // «اكتب أي إشي…» ⇒ ليلى بتفهمه وبتسجّله (وإذا الذكاء مش مربوط بينسجّل ملاحظة خام)
+  const text = String(req.body?.text || "").trim().slice(0, 1000);
+  if (!text) return res.status(400).json({ ok: false, error: "اكتب إشي" });
+  let r = null; try { r = await employeeAnswer("layla", "سجّلي بالدفتر: " + text, [], "text"); } catch {}
+  if (r && r.executed) return res.json({ ok: true, executed: r.executed, answer: r.answer || "" });
+  const c = createNote({ kind: "note", title: text.slice(0, 200), details: text.length > 200 ? text : "" }, { employee: "me" });
+  if (!c.ok) return noteRes(res, c);
+  res.json({ ok: true, fallback: true, answer: (r && r.answer) || "", executed: { name: "note", op: "create", summary: c.summary, log_id: c.log_id, note_id: c.note.id } });
+});
+router.patch("/notes/:id", (req, res) => noteRes(res, updateNote(req.params.id, req.body || {})));
+router.post("/notes/:id/status", (req, res) => noteRes(res, setNoteStatus(req.params.id, String(req.body?.status || ""))));
+router.delete("/notes/:id", (req, res) => noteRes(res, deleteNote(req.params.id)));
+router.post("/notes/undo/:log", (req, res) => noteRes(res, undoNoteLog(req.params.log)));
+router.post("/voice-note", (req, res) => noteRes(res, voiceNote(req.body?.employee, req.body?.args)));
 router.get("/purchases/names", (req, res) => res.json(purchaseNames()));
 // تحقّق من عملية مكتوبة يدوياً (من بطاقة العمليات) قبل تأكيد المدير
 router.post("/validate", (req, res) => {

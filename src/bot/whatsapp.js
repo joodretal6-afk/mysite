@@ -12,6 +12,8 @@ import { saveOrder, getRecentOpenOrderId, updateOrder } from "../db/database.js"
 import { notifyTelegram } from "./messenger.js";
 import { groundAddress, parseAddress } from "./address.js";
 import { handleInboundOptOut } from "../features/whatsapp.js";
+import { effectiveConfig, trainingAddendum } from "./botTraining.js";   // 🎓 أسعار/قواعد المالك الحية
+import { captureInbound as captureFollowupReply } from "./followups.js";   // 📋 ردود متابعة الطلبات الناقصة
 
 export function whatsappEnabled() {
   return Boolean(CONFIG.WHATSAPP_TOKEN && CONFIG.WHATSAPP_PHONE_ID);
@@ -51,10 +53,12 @@ export async function handleWhatsAppMessage(msg, contactName, kv) {
   if (CONFIG.GLOBAL_PAUSE) return;   // 🛑 إيقاف عام للبوت
   const p = waPage();
   if (!p) return;
-  const page = p.cfg;
+  let page = p.cfg;
+  try { page = effectiveConfig(p.id) || p.cfg; } catch {}
   const from = msg.from;                       // رقم المرسل (WhatsApp ID)
   const text = msg.text?.body || "";
   if (!from || !text) return;
+  try { captureFollowupReply({ page_id: p.id, sender_id: from, text }); } catch {}
 
   // ✋ إلغاء الاشتراك التسويقي: لو كتب الزبون "إيقاف/إلغاء" نوقف عنه
   // الحملات التسويقية فوراً (رسمياً)، ونكمّل الرد العادي.
@@ -69,7 +73,8 @@ export async function handleWhatsAppMessage(msg, contactName, kv) {
   // الرد الذكي بنفس دماغ الماسنجر
   let reply = "أهلاً وسهلاً 🌹";
   try {
-    reply = await askAI(mem.history, text, null, page, mem, { area: mem.area, phone: mem.phone }, "");
+    let extra = ""; try { extra = trainingAddendum(p.id); } catch {}
+    reply = await askAI(mem.history, text, null, page, mem, { area: mem.area, phone: mem.phone }, extra);
   } catch (e) { console.error("WA askAI:", e && e.message); }
   mem.history.push({ role: "model", text: reply });
   await sendWhatsApp(from, reply);

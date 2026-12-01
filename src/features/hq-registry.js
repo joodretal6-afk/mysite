@@ -49,11 +49,49 @@ export const ACTIONS = {
     required: ["subject"], body: ["subject", "priority", "order_id"], actorField: "actor"
   },
 
-  // 🗝️ للسكرتيرة فقط: أي تعديل على الموقع عبر API الإدارة الحقيقي (مع حظر المناطق الحساسة)
+  // 📒 دفتر المدير: أي إشي بيحكيه المدير بينسجّل مباشرة (لكل الموظفين) — مع تراجع
+  note: {
+    title: "تسجيل بدفتر المدير", method: "POST", path: "/admin/f-api/hq/notes/apply",
+    params: { op: "create | update | complete | cancel | delete | list", kind: "task | reminder | appointment | note | idea | expense | contact | debt | other",
+      title: "العنوان", details: "تفاصيل", amount: "مبلغ بالدينار", person: "الشخص", phone: "رقم الهاتف", due_at: "YYYY-MM-DDTHH:MM بتوقيت عمّان",
+      remind_at: "وقت التذكير (اختياري)", priority: "high | normal | low", tags: "وسوم", id: "رقم الملاحظة (للتعديل)", match: "كلمات من العنوان (للتعديل)" },
+    required: [], body: ["op", "kind", "title", "details", "amount", "person", "phone", "due_at", "remind_at", "priority", "tags", "id", "match", "when", "status", "q"]
+  },
+
+  // 🗝️ لكل الموظفين: أي تعديل على الموقع عبر API الإدارة الحقيقي (مع حظر المناطق الحساسة وبطاقة تأكيد)
   admin_api: {
     title: "تعديل على الموقع (API الإدارة)", method: "*", path: "{path}",
     params: { method: "POST | PUT | PATCH | DELETE", path: "/admin/api/... أو /admin/f-api/...", body: "كائن JSON (اختياري)", why: "سبب التعديل بجملة" },
-    required: ["method", "path", "why"], body: [], sensitive: true, secretaryOnly: true
+    required: ["method", "path", "why"], body: [], sensitive: true
+  },
+
+  // 📋 متابعة الطلبات الناقصة (بطاقة تأكيد فيها كم رح ينبعتلهم وكم برّا 24 ساعة)
+  followup_campaign: {
+    title: "متابعة الطلبات الناقصة", method: "POST", path: "/admin/f-api/hq/followups/campaign/send",
+    params: { date: "YYYY-MM-DD (اختياري — بدونه اليوم)" }, required: [], body: ["date"], sensitive: true
+  },
+  followup_reply: {
+    title: "رد على زبون طلب ناقص", method: "POST", path: "/admin/f-api/hq/followups/{followup_id}/reply",
+    params: { followup_id: "رقم المتابعة", text: "نص الرد الحرفي (أو)", instruction: "تعليمات للبوت يكتب الرد" },
+    required: ["followup_id"], body: ["text", "instruction"], sensitive: true
+  },
+  // 🎓 تعليم البوت (تنفيذ فوري مع تراجع — المالك طلب التطبيق المباشر)
+  bot_price: {
+    title: "تغيير سعر بالبوت", method: "POST", path: "/admin/f-api/hq/botlab/price",
+    params: { page: "اسم الصفحة", product: "الصنف", price: "السعر الجديد", from: "السعر القديم (اختياري)", until: "«اليوم» أو فاضي (دائم)" },
+    required: ["page", "price"], body: ["page", "product", "price", "from", "until"]
+  },
+  bot_knowledge: {
+    title: "تعليم البوت معلومة", method: "POST", path: "/admin/f-api/hq/botlab/knowledge",
+    params: { page: "اسم الصفحة", text: "المعلومة" }, required: ["page", "text"], body: ["page", "text"]
+  },
+  bot_rule: {
+    title: "قاعدة سلوك للبوت", method: "POST", path: "/admin/f-api/hq/botlab/rule",
+    params: { page: "اسم الصفحة أو all", rule: "القاعدة" }, required: ["rule"], body: ["page", "rule"]
+  },
+  bot_test: {
+    title: "تجربة رد البوت (بدون إرسال)", method: "POST", path: "/admin/f-api/hq/botlab/test",
+    params: { page: "اسم الصفحة", message: "رسالة زبون تجريبية" }, required: ["page", "message"], body: ["page", "message"]
   }
 };
 
@@ -95,11 +133,11 @@ export const DEPARTMENTS = [
       { id: "omar", name: "عمر", role: "مدير المبيعات", facts: ["sales"],
         persona: "بيعرف كل طلب انحفظ وقيمته وحالته، والصفحة الأقوى. عملي وبيحكي بالأرقام.",
         pages: [P("/admin", "الطلبات (لوحة القيادة)"), P("/admin/pages", "صفحات الأوردرات"), P("/admin/f/ordersops", "عمليات الطلبات")],
-        modules: ["ordersops"], tables: ["orders"], actions: ["order_status"] },
+        modules: ["ordersops"], tables: ["orders", "order_followups"], actions: ["order_status", "followup_campaign", "followup_reply"] },
       { id: "huda", name: "هدى", role: "موظفة متابعة الطلبات والفرص", female: true, facts: ["sales"],
         persona: "بتتابع الطلبات الناقصة، الفرص الضائعة، وأرقام الزباين اللي انذكرت بالمحادثات.",
         pages: [P("/admin/f/leads", "الفرص الضائعة"), P("/admin/phones", "البحث عن الأرقام"), P("/admin/f/phones", "أرقام من المحادثات")],
-        modules: ["leads", "phones"], tables: ["orders", "leads_prospects"], actions: ["order_status"] },
+        modules: ["leads", "phones"], tables: ["orders", "leads_prospects", "order_followups"], actions: ["order_status", "followup_campaign", "followup_reply"] },
       { id: "reem", name: "ريم", role: "مسؤولة التسعير والعروض", female: true, facts: ["sales"],
         persona: "بتعرف الأسعار والعروض والكوبونات والمنتجات الإضافية.",
         pages: [P("/admin/f/pricing", "التسعير والعروض"), P("/admin/prices", "تعديل الأسعار"), P("/admin/coupons", "الكوبونات"), P("/admin/products", "المنتجات الإضافية")],
@@ -222,6 +260,17 @@ export const DEPARTMENTS = [
         modules: ["botquality"], tables: ["page_knowledge"] }
     ] },
 
+  // 🎓 غرفة تعليم البوت: المالك بيعلّم البوت بالصوت والتغيير بيطبّق فوراً على ردود الزباين
+  { id: "botlab", name: "🎓 غرفة تعليم البوت", kind: "office",
+    employees: [
+      { id: "trainer", name: "معتز", role: "مدرّب البوت", facts: [],
+        persona: "بيعلّم بوت الصفحات وبيحدّثه فوراً: الأسعار (bot_price)، المعلومات (bot_knowledge)، وقواعد السلوك (bot_rule)، وبيجرّب الرد (bot_test) عشان المدير يسمع الأثر. " +
+          "مثال: «غيّر سعر الشخل بأجبان غزة اليوم من 16 لـ17» ⇒ ACTION: {\"action\":\"bot_price\",\"params\":{\"page\":\"أجبان غزة\",\"product\":\"شخل\",\"price\":17,\"from\":16,\"until\":\"اليوم\"}}. " +
+          "التغيير بيتنفّذ فوراً وفي زر تراجع. ممنوع يخترع صنف أو سعر؛ إذا الصنف مش واضح بيسأل.",
+        pages: [P("/admin/prices", "تعديل الأسعار"), P("/admin/knowledge", "تغذية البوت")],
+        modules: [], tables: ["bot_training_log", "bot_rules", "price_overrides", "page_knowledge"], actions: ["bot_price", "bot_knowledge", "bot_rule", "bot_test"] }
+    ] },
+
   { id: "development", name: "تطوير الأعمال والأرشيف", kind: "office",
     employees: [
       { id: "rami", name: "رامي", role: "مستشار المشاريع الغذائية", facts: [],
@@ -240,5 +289,10 @@ export const SPECIAL_PAGES = {
   "/admin/f/hq": "المقر نفسه",
   "/admin/f/features": "دليل الأقسام (الاستقبال)"
 };
+
+// 🌐 صلاحيات الإدارة الكاملة لكل موظف: الدفتر + المشتريات + API الإدارة
+// (كل واحد مسؤول عن قسمه، بس بيقدر يسجّل وينفّذ أي إشي بطلبه المدير)
+export const UNIVERSAL_ACTIONS = ["note", "stock_purchase", "admin_api"];
+for (const d of DEPARTMENTS) for (const e of d.employees) e.actions = [...new Set([...(e.actions || []), ...UNIVERSAL_ACTIONS])];
 
 export const allEmployees = () => DEPARTMENTS.flatMap(d => d.employees.map(e => ({ ...e, dept: d.id, deptName: d.name })));
