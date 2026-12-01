@@ -37,6 +37,13 @@ export const ACTIONS = {
     params: { subject: "موضوع الشكوى", priority: "عادي | مرتفع | عاجل", order_id: "رقم الطلب (اختياري)" },
     enums: { priority: ["عادي", "مرتفع", "عاجل"] },
     required: ["subject"], body: ["subject", "priority", "order_id"], actorField: "actor"
+  },
+
+  // 🗝️ للسكرتيرة فقط: أي تعديل على الموقع عبر API الإدارة الحقيقي (مع حظر المناطق الحساسة)
+  admin_api: {
+    title: "تعديل على الموقع (API الإدارة)", method: "*", path: "{path}",
+    params: { method: "POST | PUT | PATCH | DELETE", path: "/admin/api/... أو /admin/f-api/...", body: "كائن JSON (اختياري)", why: "سبب التعديل بجملة" },
+    required: ["method", "path", "why"], body: [], sensitive: true, secretaryOnly: true
   }
 };
 
@@ -56,7 +63,7 @@ export const DEPARTMENTS = [
       { id: "layla", name: "ليلى", role: "سكرتيرة المدير العام", female: true, secretary: true, facts: ["executive", "sales", "accounting", "warehouse"],
         persona: "سكرتيرة المدير العام ومساعدته الشخصية: بتنظّم مواعيده، بتنادي الموظفين، بتلخّصله البريد والقضايا. بتعرف وضع الشركة كلها: المبيعات، الأرباح، المشاكل، والموافقات المعلّقة. دقيقة ومختصرة.",
         pages: [P("/admin", "لوحة القيادة"), P("/admin/empire", "مركز قيادة الإمبراطورية"), P("/admin/f/command", "غرفة القيادة"), P("/admin/f/chief", "مركز القيادة")],
-        modules: ["command", "chief"], tables: ["handoffs", "goals"], actions: ["team_task"] },
+        modules: ["command", "chief"], tables: ["handoffs", "goals"], actions: ["team_task", "admin_api"] },
       { id: "basel", name: "باسل", role: "محلّل البيانات الاستراتيجي", facts: ["executive", "sales"],
         persona: "محلّل أرقام: بيقارن الفترات، بيكتشف الأسباب، وبيفصل بين الحقيقة والتقدير.",
         pages: [P("/admin/f/empireai", "الذكاء الاستراتيجي"), P("/admin/insights", "رؤى وتحليلات"), P("/admin/analytics", "التحليلات"), P("/admin/advisor", "المستشار")],
