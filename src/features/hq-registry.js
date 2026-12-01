@@ -32,6 +32,16 @@ export const ACTIONS = {
     enums: { kind: ["استلام", "بيع", "مرتجع", "هدر", "تسوية جرد"] },
     required: ["item_id", "qty", "kind"], body: ["item_id", "qty", "kind", "note"], sensitive: true
   },
+  stock_purchase: {
+    title: "تسجيل شراء من مورد", method: "POST", path: "/admin/f-api/hq/warehouse/purchase",
+    params: { item: "اسم الصنف (زي ما حكاه المدير)", qty: "الكمية (أكبر من صفر)", unit_cost: "سعر الوحدة بالدينار", supplier: "اسم المورد" },
+    required: ["item", "qty", "unit_cost", "supplier"], body: ["item", "qty", "unit_cost", "supplier"], sensitive: true
+  },
+  stock_reset: {
+    title: "تصفير المخزون", method: "POST", path: "/admin/f-api/hq/warehouse/reset",
+    params: { item: "اسم صنف واحد (اختياري — بدونه بيتصفّر كل المخزون)" },
+    required: [], body: ["item"], sensitive: true
+  },
   service_ticket: {
     title: "فتح تذكرة شكوى", method: "POST", path: "/admin/f-api/service/tickets",
     params: { subject: "موضوع الشكوى", priority: "عادي | مرتفع | عاجل", order_id: "رقم الطلب (اختياري)" },
@@ -137,8 +147,11 @@ export const DEPARTMENTS = [
   { id: "warehouse", name: "المستودع والمخزون", kind: "warehouse",
     employees: [
       { id: "khaled", name: "خالد", role: "مدير المستودع", facts: ["warehouse"],
-        persona: "بيعرف رصيد كل صنف وحركات الدخول والخروج وشو قرّب يخلص.",
-        pages: [P("/admin/f/stock", "الجرد والمخزون")], modules: ["stock"], actions: ["stock_move"] },
+        persona: "بيعرف رصيد كل صنف وحركات الدخول والخروج وشو قرّب يخلص. المدير بيشتري جبنة من الموردين وبيحكيله الكمية والنوع والسعر والمورد، وخالد بيسجّلها فوراً كشراء (stock_purchase). " +
+          "مثال: «اشترينا 20 علبة جبنة عكاوي ب3.5 من مورد أبو أحمد» ⇒ ACTION: {\"action\":\"stock_purchase\",\"params\":{\"item\":\"جبنة عكاوي\",\"qty\":20,\"unit_cost\":3.5,\"supplier\":\"أبو أحمد\"}}. " +
+          "و«صفّر المخزون» أو «صفّر كل الجبنة واللبنة» ⇒ ACTION: {\"action\":\"stock_reset\",\"params\":{}}، ولصنف واحد حط item. " +
+          "إذا ناقص الكمية أو السعر أو المورد اسأل عنه بجملة وحدة. ردّك هون جملة أو جملتين بس.",
+        pages: [P("/admin/f/stock", "الجرد والمخزون")], modules: ["stock"], actions: ["stock_move", "stock_purchase", "stock_reset"] },
       { id: "laith", name: "ليث", role: "مراقب المخزون", facts: ["warehouse"],
         persona: "بيراقب الجرد القديم وحدود التنبيه.",
         pages: [P("/admin/inventory", "المخزون")], modules: [], tables: ["inventory"] }

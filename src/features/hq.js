@@ -12,6 +12,7 @@
 import { Router } from "express";
 import express from "express";
 import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
+import { checkPurchase, purchaseSummary, recordPurchase, resetPlan, resetStock } from "./hq-warehouse.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
 
 export const slug = "hq";
@@ -279,6 +280,19 @@ export function validateAction(emp, proposal) {
     if (!(Number(p.qty) > 0)) return { ok: false, error: "الكمية لازم تكون رقم موجب" };
     proposal.summary = `${p.kind} ${p.qty} من «${it.name}»`;
   }
+  if (name === "stock_purchase") {
+    const c = checkPurchase(p);
+    if (!c.ok) return { ok: false, error: c.error };
+    p.qty = c.qty; p.unit_cost = c.unit_cost; p.item = c.item; p.supplier = c.supplier;
+    proposal.summary = purchaseSummary(c);
+  }
+  if (name === "stock_reset") {
+    const pl = resetPlan(p.item);
+    if (!pl.ok) return { ok: false, error: pl.error };
+    if (!pl.count) return { ok: false, error: "ما في ولا صنف رصيده مش صفر — المخزون أصلاً مصفّر" };
+    proposal.summary = `تصفير ${pl.count} صنف (مجموع ${pl.units} وحدة) بحركات «تسوية جرد» — السجل القديم بيضل محفوظ: ` +
+      pl.rows.slice(0, 8).map(r => `${r.name} (${r.qty})`).join("، ") + (pl.count > 8 ? "…" : "");
+  }
   const path = def.path.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(String(p[k])));
   const body = {}; for (const k of def.body) if (p[k] != null && p[k] !== "") body[k] = p[k];
   return { ok: true, action: { name, title: def.title, method: def.method, path, body, actorField: def.actorField || null,
@@ -514,6 +528,15 @@ router.post("/ask", async (req, res) => {
   if (!q) return res.status(400).json({ ok: false, error: "اكتب سؤالك" });
   try { res.json(await employeeAnswer(String(req.body?.employee || ""), q, req.body?.history, req.body?.mode === "voice" ? "voice" : "text")); }
   catch (e) { console.error("hq/ask:", e && e.message); res.status(500).json({ ok: false, error: "تعذّر الرد" }); }
+});
+// 📦 عمليات المستودع (خالد): كل وحدة بطلب واحد وبمعاملة وحدة
+router.post("/warehouse/purchase", (req, res) => {
+  try { const r = recordPurchase(req.body || {}); res.status(r.ok ? 200 : 400).json(r); }
+  catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر تسجيل الشراء" }); }
+});
+router.post("/warehouse/reset", (req, res) => {
+  try { const r = resetStock(req.body?.item); res.status(r.ok ? 200 : 400).json(r); }
+  catch (e) { res.status(400).json({ ok: false, error: (e && e.message) || "تعذّر التصفير" }); }
 });
 // تحقّق من عملية مكتوبة يدوياً (من بطاقة العمليات) قبل تأكيد المدير
 router.post("/validate", (req, res) => {
