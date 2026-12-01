@@ -88,11 +88,13 @@ export function requireAuth(req, res, next) {
 // ═══════════════════════════════════════════════════════════
 export function requireAdmin(req, res, next) {
   try {
+    // مالك الحساب (ADMIN_USER من البيئة) دايماً مالك، حتى لو انعدّل دوره بالغلط
+    if (process.env.ADMIN_USER && req.user === process.env.ADMIN_USER) return next();
     const u = getUser(req.user);
     // ما لقينا المستخدم = جلسة لحساب انحذف ⇒ نرفض
     if (!u) return res.status(401).json({ error: "الحساب مش موجود — سجّل دخول من جديد" });
     if ((u.role || "admin") !== "admin") {
-      return res.status(403).json({ error: "هاي العملية لمدير الحساب فقط" });
+      return res.status(403).json({ error: "هاي العملية لمالك الحساب فقط — ما عندك صلاحية" });
     }
     next();
   } catch (e) {
@@ -100,6 +102,32 @@ export function requireAdmin(req, res, next) {
     // عند فشل الفحص منمنع — الصلاحية ما بتنعطى بالشك
     res.status(500).json({ error: "تعذّر التحقق من الصلاحية" });
   }
+}
+
+// ═══════════════════════════════════════════════════════════
+// 💰 العمليات المالية/الهدّامة بوحدات الميزات — للمالك فقط
+// وحدات الميزات مركّبة على /admin/f-api/<slug>؛ هاي القائمة بتحدد
+// (طريقة + مسار داخلي) اللي لازم تمر على requireAdmin.
+// ═══════════════════════════════════════════════════════════
+const OWNER_ONLY_FEATURE_RULES = {
+  cash:       [["DELETE", /^\//]],                       // حسابات، حركات، تحويلات، ذمم، تسويات، ديون، شيكات، متكرر
+  procure:    [["DELETE", /^\//]],                       // موردين، أسعار، طلبيات شراء، فواتير، دفعات
+  finance:    [["DELETE", /^\/(expenses|goals)\//]],     // مصاريف وأهداف مالية
+  accounting: [["DELETE", /^\//]],                       // تسعير، شحنات، كشوفات
+  courier:    [["DELETE", /^\/accounts\//]],             // حسابات شركات التوصيل
+  delivery:   [["DELETE", /^\/(waybills|couriers|rates)\//]],
+  stock:      [["DELETE", /^\/(moves|items)\//]],        // سجلات المشتريات/حركات المخزون
+  whatsapp:   [["DELETE", /^\/accounts\//]],
+  system:     [["POST", /^\/(import|sessions\/clean)\/?$/]]
+};
+export function isOwnerOnlyFeatureOp(slug, method, subPath) {
+  const rules = OWNER_ONLY_FEATURE_RULES[slug];
+  if (!rules) return false;
+  const m = String(method || "").toUpperCase();
+  return rules.some(([rm, re]) => rm === m && re.test(String(subPath || "/")));
+}
+export function featureOwnerGuard(slug) {
+  return (req, res, next) => isOwnerOnlyFeatureOp(slug, req.method, req.path) ? requireAdmin(req, res, next) : next();
 }
 
 export { COOKIE_NAME };
