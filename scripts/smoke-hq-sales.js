@@ -1,0 +1,30 @@
+// 🧪 طابق المبيعات: المتاجر، الزباين النشطين، المحادثة، الرد (مع حارس الـ24 ساعة)، إيقاف البوت
+process.env.DB_PATH = "./data/smoke-hq-sales.db";
+if (/platform\.db/.test(process.env.DB_PATH)) { console.error("🔴 رفض: قاعدة الإنتاج"); process.exit(1); }
+import fs from "node:fs";
+const wipe = () => ["", "-wal", "-shm"].forEach(x => { try { fs.rmSync(process.env.DB_PATH + x); } catch {} });
+wipe();
+let fail = 0, pass = 0;
+const ok = (c, m) => { if (c) { pass++; console.log("✅ " + m); } else { fail++; console.log("❌ " + m); } };
+const { db, isBotPaused } = await import("../src/db/database.js");
+await new Promise(r => setTimeout(r, 500));
+const sl = await import("../src/features/hq-sales.js");
+const { PAGES } = await import("../src/bot/brain.js");
+const pid = Object.keys(PAGES)[0], now = Date.now();
+const ins = db.prepare("INSERT INTO messages (page_id,page_name,sender_id,direction,body,created_at) VALUES (?,?,?,?,?,?)");
+ins.run(pid, PAGES[pid].name, "c1", "in", "بدي نصية", now - 60000);
+ins.run(pid, PAGES[pid].name, "c2", "in", "قديم", now - 30 * 3600000);
+ok(sl.storeKind("أجبان غزة") === "cheese" && sl.storeKind("عسل الجبل") === "honey" && sl.storeKind("فاتي") === "general", "نوع المتجر من الاسم");
+const st = sl.stores(); ok(st.length > 0 && st.every(s => s.id && s.name && s.kind), `المتاجر (${st.length})`);
+const live = sl.liveCustomers(60); ok(live.length === 1 && live[0].sender_id === "c1" && live[0].last === "بدي نصية", "الزباين النشطين بس آخر ساعة");
+const h = sl.chatHistory(pid, "c1"); ok(h.messages.length === 1 && h.can_reply, "سجل المحادثة + مسموح الرد");
+const sent = []; const fake = async (tok, sid, text) => sent.push([sid, text]);
+const r1 = await sl.replyToCustomer({ page_id: pid, sender_id: "c1", text: "أهلين", pause: true }, fake);
+ok(r1.ok && sent.length === 1 && sent[0][1] === "أهلين", "الرد انبعت للزبون");
+ok(sl.chatHistory(pid, "c1").messages.some(m => m.dir === "out" && m.text === "👤 أهلين"), "الرد انسجّل بالمحادثة");
+ok(isBotPaused(pid, "c1"), "البوت وقف لهالزبون بعد رد المدير");
+const r2 = await sl.replyToCustomer({ page_id: pid, sender_id: "c2", text: "مرحبا" }, fake);
+ok(!r2.ok && r2.outsideWindow && sent.length === 1, "حارس الـ24 ساعة بيمنع الرد");
+const r3 = await sl.replyToCustomer({ page_id: pid, sender_id: "c1", text: "  " }, fake); ok(!r3.ok, "رسالة فاضية مرفوضة");
+sl.setBotForCustomer({ page_id: pid, sender_id: "c1", paused: false }); ok(!isBotPaused(pid, "c1"), "رجّعنا البوت");
+console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);
