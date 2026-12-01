@@ -279,7 +279,9 @@ const firstOpened = db.prepare("SELECT MIN(opened_at) t FROM service_tickets").g
 db.prepare("UPDATE service_comps SET at = ? + 60000").run(Number(firstOpened));
 const mstr = new Date(Number(firstOpened) + 10800000).toISOString().slice(0, 7);
 const rep = await call("GET", "/report/monthly?month=" + mstr);
-ok(rep.ok && rep.tickets === 2, "التقرير الشهري بيعدّ تذاكر الشهر");
+// العدد المتوقع = التذاكر اللي انفتحت فعلاً بهالشهر (بتوقيت الأردن) — الاختبار ممكن يقطع حدود الشهر
+const inMonth = db.prepare("SELECT opened_at FROM service_tickets").all().filter(r => new Date(Number(r.opened_at) + 10800000).toISOString().slice(0, 7) === mstr).length;
+ok(rep.ok && rep.tickets === inMonth && inMonth >= 1, "التقرير الشهري بيعدّ تذاكر الشهر");
 ok(rep.compensation.total === 4.25, "التقرير فيه كلفة التعويضات");
 ok(rep.change_pct === null && /ما في تذاكر بالشهر السابق/.test(rep.basis),
    "🔴 بلا شهر سابق ما في نسبة تغيّر — منقولها بصراحة بدل رقم مخترع");
