@@ -16,8 +16,9 @@ const dayStart = (ms = Date.now()) => Math.floor((ms + TZ) / DAY) * DAY - TZ;
 const disabled = () => new Set(CONFIG?.DISABLED_PAGES || []);
 
 // نوع المتجر من اسم الصفحة (بيحدد شكله من جوّا)
-export function storeKind(name) {
-  const n = String(name || "");
+export function storeKind(name, cfg = null) {
+  const n = String(name || "") + " " + Object.keys(cfg?.PRICES || {}).join(" ") + " " + String(cfg?.INFO || "").slice(0, 200);
+  if (/غسيل|كلور|فلاش|منظف|معطر/.test(n)) return "detergent";
   if (/جبن|اجبان|أجبان|البان|ألبان|لبن|لبنة|حليب/.test(n)) return "cheese";
   if (/زيت|زيتون/.test(n)) return "oil";
   if (/عسل/.test(n)) return "honey";
@@ -31,7 +32,7 @@ export function stores() {
   const stats = new Map(db.prepare(`SELECT page_id, COUNT(*) c, COALESCE(SUM(total),0) s FROM orders WHERE created_at >= ? GROUP BY page_id`).all(from).map(r => [String(r.page_id), r]));
   return pageList().filter(p => !off.has(p.id)).map(p => {
     const st = stats.get(p.id) || { c: 0, s: 0 };
-    return { id: p.id, name: p.name, kind: storeKind(p.name), prices: effectivePrices(p.id), today: { orders: st.c, sales: Math.round(st.s * 100) / 100 } };
+    return { id: p.id, name: p.name, kind: storeKind(p.name, PAGES[p.id]), prices: effectivePrices(p.id), today: { orders: st.c, sales: Math.round(st.s * 100) / 100 } };
   });
 }
 
