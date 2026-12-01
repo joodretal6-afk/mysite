@@ -75,7 +75,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS hq_purchase_log (
 export function recordPurchase(p = {}, meta = {}) {
   const c = checkPurchase(p);
   if (!c.ok) return c;
-  const now = Date.now();
+  // تاريخ الشراء: افتراضياً هلأ، وبنسمح بتاريخ قديم (لما المدير ينسى يسجّل) لحد سنة لورا — مش بالمستقبل
+  const at = Number(p.at), now = Number.isFinite(at) && at > Date.now() - 366 * 864e5 && at <= Date.now() + 60000 ? at : Date.now();
   const out = db.transaction(() => {
     let it = findItem(c.item);
     if (!it) {
