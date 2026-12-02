@@ -2,7 +2,7 @@
 // وقّف جنب أي زبون واكبس E ⇠ بتنفتح محادثته الحقيقية وبترد عليه مباشرة (نفس حارس الـ24 ساعة تبع ميتا).
 (function () {
   const API = "/admin/f-api/hq";
-  const SZ = 400, SW = 9, DEPTH = 10, CW = 3, LOBBY = 9;   // إزاحة الطابق، عرض المتجر، عمقه، نصف عرض الممر، عرض صالة المصعد
+  const SZ = 400, CW = 3, LOBBY = 9; let SW = 9, DEPTH = 10;   // SW/DEPTH بيتغيروا لمقاس موديل المتجر إذا موجود   // إزاحة الطابق، عرض المتجر، عمقه، نصف عرض الممر، عرض صالة المصعد
   const KIND = {
     cheese: { color: "#e9c46a", floor: "#f3ead8", accent: 0xe9c46a, icon: "🧀", title: "متجر أجبان" },
     oil: { color: "#9bbf4a", floor: "#efe9d6", accent: 0x8fae3e, icon: "🫒", title: "زيت وزيتون" },
@@ -24,6 +24,8 @@
     if (S.built) return; S.built = true;
     const C = window.__hqSalesCtx, { THREE, scene, M, box, label, canvasTex, interact, colliders, H } = C;
     let list = []; try { const j = await getJSON(`${API}/sales/stores`); list = j.stores || []; } catch {}
+    // 🏬 موديل المتجر الموحّد (fedö): نفس المتجر لكل الصفحات، بس الاسم والأرمة بيتغيروا
+    const SHOP = window.__kits && window.__kits.shop01; if (SHOP) { SW = 9.6; DEPTH = 5.95; }
     S.stores = list; const north = list.filter((_, i) => i % 2 === 0), south = list.filter((_, i) => i % 2 === 1);
     const LEN = Math.max(north.length, south.length, 2) * SW; S.LEN = LEN;
     const X0 = -LOBBY, X1 = LEN, Z0 = SZ - CW - DEPTH, Z1 = SZ + CW + DEPTH; S.b = [X0, X1, Z0, Z1];
@@ -72,6 +74,12 @@
     const place = (s, idx, side) => {
       const x0 = idx * SW, x1 = x0 + SW, cx = (x0 + x1) / 2, fz = side > 0 ? SZ + CW : SZ - CW, bz = side > 0 ? SZ + CW + DEPTH : SZ - CW - DEPTH, k = KIND[s.kind] || KIND.general;
       const inward = side > 0 ? 1 : -1, mid = (fz + bz) / 2;
+      const ML = (lx, lz) => [cx + (side > 0 ? lx : -lx), fz + inward * 2.975 + (side > 0 ? lz : -lz)];   // محلي (الموديل) ⇠ عالم
+      if (SHOP) {
+        s.group = C.kit("shop01", "*", cx, fz + inward * 2.975, side > 0 ? 0 : Math.PI, { collide: false });
+        const wall = (ax, az, bx, bz2) => { const [p, q] = ML(ax, az), [r2, t2] = ML(bx, bz2); colliders.push({ minX: Math.min(p, r2) - 0.08, maxX: Math.max(p, r2) + 0.08, minZ: Math.min(q, t2) - 0.08, maxZ: Math.max(q, t2) + 0.08 }); };
+        wall(-4.7, -2.97, -4.7, 2.97); wall(4.7, -2.97, 4.7, 2.97); wall(-4.7, 2.97, 4.7, 2.97); wall(-4.7, -2.97, -1.55, -2.97); wall(-0.05, -2.97, 4.7, -2.97);
+      } else {
       const flM = new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => { x.fillStyle = k.floor; x.fillRect(0, 0, w, h); x.strokeStyle = "rgba(0,0,0,.08)"; x.lineWidth = 3; for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i * w / 4, 0); x.lineTo(i * w / 4, h); x.stroke(); x.beginPath(); x.moveTo(0, i * h / 4); x.lineTo(w, i * h / 4); x.stroke(); } }, [SW / 2, DEPTH / 2]), roughness: 0.45 });
       C.floor(x0, x1, Math.min(fz, bz), Math.max(fz, bz), flM);
       // جدران جانبية + خلفية بلون المتجر
@@ -81,11 +89,15 @@
       // واجهة زجاج مع باب بالنص (3م)
       for (const [a, b] of [[x0, cx - 1.5], [cx + 1.5, x1]]) { box(b - a, 2.6, 0.06, M.glass, (a + b) / 2, 1.3, fz, { collide: true, cast: false }); box(b - a, 0.08, 0.1, M.black, (a + b) / 2, 0.04, fz); }
       box(SW, H - 2.6, 0.18, M.walnut, cx, 2.6 + (H - 2.6) / 2, fz);
+      }
       // 🪧 اللافتة: اسم المتجر كبير وواضح، مضيء، بلون المتجر
       const signT = canvasTex(1024, 192, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, "#0f1218"); g.addColorStop(0.5, "#1a1f29"); g.addColorStop(1, "#0f1218"); x.fillStyle = g; x.fillRect(0, 0, w, h);
         x.fillStyle = k.color; x.fillRect(0, h - 14, w, 14); x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl"; x.fillStyle = "#fff"; x.font = "800 96px Tahoma"; x.shadowColor = k.color; x.shadowBlur = 24; x.fillText(`${s.name} ${k.icon}`, w / 2, h / 2 - 6); });
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 4.8 * 192 / 1024), new THREE.MeshStandardMaterial({ map: signT, emissive: 0xffffff, emissiveMap: signT, emissiveIntensity: 1.1, roughness: 0.4 }));
-      sign.position.set(cx, 2.95, fz - inward * 0.11); sign.rotation.y = side > 0 ? Math.PI : 0; scene.add(sign);
+      if (SHOP) { const [sx, sz] = ML(2.78, -3.0); sign.scale.setScalar(0.5); sign.position.set(sx, 2.31, sz); sign.rotation.y = side > 0 ? Math.PI : 0; scene.add(sign);
+        // الأرمة جوّا على الحيط الأحمر (مكان شعار fedö)
+        const inner = sign.clone(); inner.scale.setScalar(0.42); const [ix, iz] = ML(-3.72, -0.6); inner.position.set(ix, 1.67, iz); inner.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(inner); }
+      else { sign.position.set(cx, 2.95, fz - inward * 0.11); sign.rotation.y = side > 0 ? Math.PI : 0; scene.add(sign); }
       // 🏷️ بوسترات على زجاج الواجهة: الأسعار يمين الباب، والعروض يسار الباب
       const offers = Object.entries(s.offers || {}).flatMap(([prod, o]) => Object.entries(o || {}).map(([q, v]) => `${q} ${prod} بـ ${v}د`));
       const poster = (title, lines, px, hot) => { const t = canvasTex(512, 720, (x, w, h) => { x.fillStyle = hot ? "#b3261e" : "#fffaf0"; x.fillRect(0, 0, w, h); x.fillStyle = hot ? "#ffd54a" : k.color; x.fillRect(0, 0, w, 130);
@@ -99,10 +111,13 @@
       s.offerLines = offers;
       // 👥 عدّاد الزباين اللي دخلوا اليوم (كل واحد بعت رسالة للصفحة اليوم = زبون دخل المتجر)
       const cntT = canvasTex(512, 160, () => {}); const cnt = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshStandardMaterial({ map: cntT, emissive: 0xffffff, emissiveMap: cntT, emissiveIntensity: 1.0, color: 0x000000 }));
-      cnt.position.set(cx, 2.22, fz - inward * 0.1); cnt.rotation.y = side > 0 ? Math.PI : 0; scene.add(cnt);
+      if (SHOP) { const [dx, dz] = ML(-0.8, -3.02); cnt.scale.setScalar(0.8); cnt.position.set(dx, 2.62, dz); } else cnt.position.set(cx, 2.22, fz - inward * 0.1); cnt.rotation.y = side > 0 ? Math.PI : 0; scene.add(cnt);
       s.drawCount = () => { const x = cntT.userData.ctx, w = 512, h = 160; x.fillStyle = "#0b0e13"; x.fillRect(0, 0, w, h); x.strokeStyle = k.color; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6);
         x.textAlign = "center"; x.fillStyle = "#9aa4b5"; x.font = "600 34px Tahoma"; x.fillText("👥 دخل اليوم", w / 2, 50); x.fillStyle = "#2ee05a"; x.font = "900 78px Tahoma"; x.fillText(`${s.today?.visitors || 0} زبون`, w / 2, 135); cntT.needsUpdate = true; };
       s.drawCount();
+      if (SHOP) { s.drawBoard = () => {}; s.cx = cx; s.fz = fz; s.bz = fz + inward * 5.95; s.inward = inward; s.x0 = x0; s.x1 = x1;
+        // باب الموديل عند x محلي ≈ -0.8؛ أماكن الوقوف بالممر الوسطاني بين الكنب
+        const [dx] = ML(-0.8, -2.9); s.door = dx; s.spots = [[-0.8, -1.9], [-1.6, -0.6], [0.4, -0.9], [0, 0.6], [-2.4, 0.2], [1.6, 0.2]].map(([a, b]) => ML(a, b)); S.byId[s.id] = s; return; }
       // إضاءة سقف المتجر (لوح مضيء، بلا أضواء حقيقية عشان الأداء)
       box(SW - 2, 0.03, DEPTH - 3, new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff3dc, emissiveIntensity: 1.4 }), cx, H - 0.02, mid, { cast: false });
       // الكاونتر + الكاشير
@@ -233,7 +248,7 @@
   const TINTS = [0x7a8899, 0x9a6b4f, 0x3f6e5a, 0x8a4f6b, 0x4f5f8a, 0x6b6b6b];
   function storeExit(c) {   // من وين ما كان ⇠ للممر
     const g = c.p.g.position, s = S.byId[c.d.page_id], z = Math.abs(g.z - SZ);
-    if (s && z > CW && g.x > -0.5) return [[g.x, s.fz + s.inward * 1.0], [s.cx, s.fz + s.inward * 1.0], [s.cx, SZ + (Math.random() - 0.5)]];
+    if (s && z > CW && g.x > -0.5) { const ex = s.door != null ? s.door : s.cx; return [[ex, s.fz + s.inward * 1.0], [ex, s.fz - s.inward * 0.8], [ex, SZ + (Math.random() - 0.5)]]; }
     if (g.x < 0) return [[g.x, SZ - CW + 0.6], [0.5, SZ]];
     return [[g.x, SZ]];
   }
@@ -250,7 +265,7 @@
     S.cust.set(d.key, c); setBubble(c);
     // 🧍 شكل بشري حقيقي (نفس شخصيات الموظفين، بس لبس عادي ومختلف لكل زبون)
     if (C.realPerson) C.realPerson(p, { id: "cust-" + d.key, female, dept: "customer" }).catch(() => {});
-    const enterX = s.cx + ((h % 5) - 2) * 0.35;
+    const enterX = s.door != null ? s.door : s.cx + ((h % 5) - 2) * 0.35;
     c.route = [S.INSIDE, [enterX, SZ + ((h % 3) - 1) * 0.8], [enterX, s.fz + s.inward * 1.2], s.spots[h % s.spots.length]];
     if (d.ordered) c.route.push(s.spots[0]);   // اللي طالب: بيمر على الكاونتر وبعدها بيروح لركن الطلبات
   }
@@ -278,6 +293,7 @@
   window.__hqSalesTick = (dt, pp) => {
     if (!S.built) return; const nowOn = pp.z > SZ - 60; if (nowOn !== S.onFloor) setFloor(nowOn);
     let nearDoor = false;
+    for (const st of S.stores) if (st.group) st.group.visible = S.onFloor && Math.abs(pp.x - st.cx) < 34;
     for (const c of S.cust.values()) {
       const p = c.p, g = p.g; c.it.pos.set(g.position.x, 1.4, g.position.z);
       if (Math.abs(g.position.x - S.INSIDE[0] - 1.5) < 3.2 && Math.abs(g.position.z - SZ) < 2.5) nearDoor = true;
