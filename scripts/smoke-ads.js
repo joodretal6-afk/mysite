@@ -143,4 +143,6 @@ ok(W2.every(w => !(w.method === "POST" && /ads$|campaigns$/.test(w.path) && w.bo
 // ── عمر محدد ⇒ Advantage+ مطفي (فيسبوك بيرفض حد أقصى < 65 معه)
 { const t1 = A.buildTargeting({ age_min: 25, age_max: 45 }), t2 = A.buildTargeting({});
   ok(t1.targeting_automation.advantage_audience === 0 && t2.targeting_automation.advantage_audience === 1, "عمر محدد ⇒ Advantage+ مطفي، بدون عمر ⇒ شغال"); }
+{ ok(Object.keys(A.ACCOUNT_EDGES).length >= 35 && A.ACCOUNT_EDGES.rules_history && A.ACCOUNT_EDGES.customconversions, "خصائص الحساب: كل الحواف القابلة للقراءة");
+  let bad = false; try { await A.objectRead("abc"); } catch { bad = true; } ok(bad, "قراءة عنصر برقم غلط ⇒ مرفوضة"); }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);

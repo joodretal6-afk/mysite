@@ -20,6 +20,15 @@
   button.b { border:0; border-radius:8px; padding:6px 10px; cursor:pointer; font:inherit; font-size:13px; } .pause { background:#fde8e6; color:var(--bad); } .play { background:#e3f4ea; color:var(--ok); } .gray { background:#eef0f3; color:var(--ink); }
   .sug { padding:8px 10px; border-radius:8px; background:#fff8e8; border:1px solid #f0dcae; margin:6px 0; }
   .warn { padding:14px; border-radius:10px; background:#fff3f2; border:1px solid #f3c6c1; } .mut { color:var(--mut); font-size:13px; }
+  .gal { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; max-height:460px; overflow:auto; padding:2px }
+  .mi { border:2px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; cursor:pointer; position:relative }
+  .mi.on { border-color:var(--gold); box-shadow:0 0 0 3px #b98b3e55 }
+  .mi .th { width:100%; aspect-ratio:1; object-fit:cover; display:block; background:#ddd }
+  .mi .cap { font-size:12px; padding:5px 6px; line-height:1.35; max-height:52px; overflow:hidden }
+  .mi .pl { position:absolute; top:6px; right:6px; background:#000a; color:#fff; border:0; border-radius:16px; padding:4px 9px; cursor:pointer; font-size:13px }
+  .mi .bd { position:absolute; top:6px; left:6px; background:#fffd; border-radius:6px; padding:1px 6px; font-size:11px }
+  .tab.act { background:var(--navy); color:#fff }
+  .kv { border-collapse:collapse; width:100% } .kv td { border-bottom:1px solid var(--line); padding:4px 6px; vertical-align:top; font-size:13px } .kv td:first-child { color:var(--mut); white-space:nowrap }
 </style>
 </head>
 <body>
@@ -39,11 +48,20 @@
     <div style="margin-top:10px">المحافظات (إذا ما اخترت ⇒ كل الأردن):<div id="nRegions" class="row" style="margin-top:6px"></div></div>
     <label style="display:block;margin-top:10px">نص الإعلان<br><textarea id="nText" rows="4" style="width:100%" placeholder="مثلاً: جبنة بلدية طازة 🧀 نصيتين بـ30 دينار شامل التوصيل — ابعتلنا رسالة وبنوصلك لباب البيت"></textarea></label>
     <label style="display:block;margin-top:6px">العنوان (اختياري)<br><input id="nHead" style="width:100%"></label>
-    <label style="display:block;margin-top:6px">🎬 من المكتبة (اختياري)<br><select id="nMedia" style="width:100%"><option value="">— تلقائي: فيديو/صورة آخر إعلان للصفحة —</option></select><span class="mut" id="nMediaNote"></span></label>
+    <div style="margin-top:8px">🎬 اختار الوسائط (اختياري — إذا ما اخترت: فيديو/صورة آخر إعلان للصفحة) <span class="mut" id="nMediaNote"></span>
+      <input type="hidden" id="nMedia" value="">
+      <div class="row" style="margin:6px 0"><button class="b gray tab" data-k="all">الكل</button><button class="b gray tab" data-k="v">🎬 فيديوهات</button><button class="b gray tab" data-k="i">🖼️ صور</button><button class="b gray tab" data-k="p">📝 بوستات الصفحة</button><span class="mut" id="nPicked">المختار: تلقائي</span></div>
+      <div id="gal" class="gal"><span class="mut">جاري تحميل المكتبة…</span></div></div>
     <label style="display:block;margin-top:6px">صورة الإعلان (اختياري — إذا ما رفعت، بستعمل فيديو/صورة آخر إعلان للصفحة)<br><input id="nImg" type="file" accept="image/*"></label>
     <div class="row" style="margin-top:10px"><button class="b gray" id="nPrev">👁️ معاينة</button><button class="b play" id="nGo">✅ أنشئ الحملة (موقوفة)</button></div>
     <pre id="nOut" style="white-space:pre-wrap;background:#f7f5f0;border-radius:8px;padding:10px;display:none"></pre>
   </details>
+  <details class="card" id="expBox"><summary style="cursor:pointer;font-weight:700">🔎 كل خصائص الحساب الإعلاني</summary>
+    <div class="row" style="margin-top:10px"><select id="xEdge"></select><button class="b" id="xGo">اعرض</button>
+      <input id="xId" placeholder="أو رقم حملة/مجموعة/إعلان" style="width:220px"><button class="b gray" id="xObj">كل خصائصه</button></div>
+    <div id="xOut" style="margin-top:10px;overflow:auto;max-height:70vh"></div>
+  </details>
+  <div id="vModal" style="display:none;position:fixed;inset:0;background:#000c;z-index:50;align-items:center;justify-content:center" onclick="if(event.target===this)closeV()"><div style="background:#000;border-radius:10px;max-width:92vw;max-height:90vh;position:relative"><button class="b" style="position:absolute;top:6px;left:6px;z-index:2" onclick="closeV()">✕</button><div id="vBody"></div></div></div>
   <div class="card"><table><thead><tr><th>الحملة</th><th>الصفحة</th><th>الحالة</th><th>الميزانية/يوم</th><th>الصرف</th><th>رسائل</th><th>تكلفة الرسالة</th><th>طلبات</th><th>تكلفة الطلب</th><th>CTR</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="11" class="mut">جاري التحميل…</td></tr></tbody></table></div>
   <p class="mut">💸 ولا قرش بينصرف بدونك: التشغيل وتغيير الميزانية بيسألوك أول، والنسخ الجديدة بتنعمل موقوفة. الطلبات مربوطة بطلبات البوت الحقيقية لنفس الصفحة (موزّعة حسب الصرف إذا الصفحة إلها أكثر من حملة).</p>
 </main>
@@ -79,9 +97,53 @@ $("nRegions").innerHTML = REG.map(r => `<label class="chip"><input type="checkbo
 j(API + "/pages").then(d => { $("nPage").innerHTML = (d.pages || []).map(p => `<option value="${esc(p.page_id)}">${esc(p.name)}</option>`).join(""); loadMedia(); });
 // الصورة بتتصغّر بالمتصفح (أقصى ضلع 1600 وJPEG) — أخف وأسرع، وفيسبوك بيقبلها
 let imgB64 = null; $("nImg").onchange = (e) => { const f = e.target.files[0]; if (!f) { imgB64 = null; return; } const img = new Image(); img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); imgB64 = c.toDataURL("image/jpeg", 0.88); URL.revokeObjectURL(img.src); }; img.src = URL.createObjectURL(f); };
-async function loadMedia() { const sel = $("nMedia"), pid = $("nPage").value; sel.length = 1; const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); };
-  const m = await j(API + "/media"); if (m.ok) { (m.videos || []).slice(0, 25).forEach(v => add("v:" + v.id, `🎬 فيديو: ${v.title || v.id} (${v.seconds}ث)`)); (m.images || []).slice(0, 25).forEach(i => add("i:" + i.hash, `🖼️ صورة: ${i.name || i.hash}`)); }
-  if (pid) { const p = await j(API + "/posts?page_id=" + pid); if (p.ok) p.rows.forEach(r => add("p:" + r.id, `📝 بوست: ${(r.text || "").slice(0, 50)} (❤️${r.reactions})`)); $("nMediaNote").textContent = p.ok ? "" : " (بوستات الصفحة: " + (p.error || "") + ")"; } }
+// 🎞️ معرض الوسائط: صور مصغّرة + تشغيل الفيديو داخل الصفحة
+let MEDIA = [], mTab = "all";
+async function loadMedia() {
+  const pid = $("nPage").value; $("gal").innerHTML = '<span class="mut">جاري تحميل المكتبة…</span>'; MEDIA = [];
+  const [m, pv, pp] = await Promise.all([j(API + "/media"), pid ? j(API + "/videos?page_id=" + pid) : { ok: false }, pid ? j(API + "/posts?page_id=" + pid) : { ok: false }]);
+  if (m.ok) { (m.videos || []).forEach(v => MEDIA.push({ k: "v", id: "v:" + v.id, thumb: v.thumb, src: v.src, link: v.link, cap: (v.title || "فيديو الحساب") + ` · ${v.seconds}ث`, badge: "🎬 حساب" }));
+    (m.images || []).forEach(i => MEDIA.push({ k: "i", id: "i:" + i.hash, thumb: i.url, cap: (i.name || "صورة") + " · " + i.size, badge: "🖼️" })); }
+  if (pv.ok) pv.rows.forEach(v => { if (!MEDIA.some(x => x.id === "v:" + v.id)) MEDIA.push({ k: "v", id: "v:" + v.id, thumb: v.thumb, src: v.src, link: v.link, cap: (v.title || v.text || "فيديو الصفحة") + ` · ${v.seconds}ث · 👁️${v.views}`, badge: "🎬 صفحة" }); });
+  if (pp.ok) pp.rows.forEach(r => MEDIA.push({ k: "p", id: "p:" + r.id, thumb: r.image, src: r.video, link: r.link, cap: (r.text || "بدون نص").slice(0, 80) + ` · ❤️${r.reactions} 💬${r.comments}`, badge: r.video ? "📝🎬 بوست" : "📝 بوست" }));
+  $("nMediaNote").textContent = pp.ok ? "" : pid ? " (بوستات الصفحة: " + (pp.error || "") + ")" : "";
+  drawGal();
+}
+function drawGal() {
+  const L = MEDIA.filter(x => mTab === "all" || x.k === mTab), cur = $("nMedia").value;
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("act", b.dataset.k === mTab));
+  $("gal").innerHTML = L.length ? L.map((x, n) => `<div class="mi${x.id === cur ? " on" : ""}" data-id="${esc(x.id)}">
+      ${x.thumb ? `<img class="th" loading="lazy" src="${esc(x.thumb)}" alt="">` : `<div class="th" style="display:flex;align-items:center;justify-content:center;font-size:34px">${x.k === "v" ? "🎬" : "📝"}</div>`}
+      <span class="bd">${esc(x.badge)}</span>${x.src || (x.k !== "i" && x.link) ? `<button class="pl" data-play="${esc(x.id)}">▶ شغّل</button>` : ""}
+      <div class="cap">${esc(x.cap)}</div></div>`).join("") : '<span class="mut">ما في عناصر هون</span>';
+}
+$("gal").onclick = (e) => {
+  const pb = e.target.closest("[data-play]"); if (pb) { const x = MEDIA.find(m => m.id === pb.dataset.play); openV(x); return; }
+  const c = e.target.closest(".mi"); if (!c) return;
+  const same = $("nMedia").value === c.dataset.id; $("nMedia").value = same ? "" : c.dataset.id;
+  const x = MEDIA.find(m => m.id === c.dataset.id); $("nPicked").textContent = "المختار: " + (same ? "تلقائي" : x.badge + " " + x.cap.slice(0, 40));
+  if (!same) { imgB64 = null; $("nImg").value = ""; } drawGal();
+};
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => { mTab = b.dataset.k; drawGal(); });
+function openV(x) {
+  $("vBody").innerHTML = x.src ? `<video src="${esc(x.src)}" controls autoplay playsinline style="max-width:92vw;max-height:86vh;display:block"></video>`
+    : x.thumb ? `<img src="${esc(x.thumb)}" style="max-width:92vw;max-height:80vh;display:block"><div style="padding:10px;text-align:center"><a class="b" target="_blank" href="${esc(x.link)}">افتحه على فيسبوك ↗</a></div>` : `<div style="padding:30px"><a class="b" target="_blank" href="${esc(x.link)}">افتحه على فيسبوك ↗</a></div>`;
+  $("vModal").style.display = "flex";
+}
+function closeV() { $("vBody").innerHTML = ""; $("vModal").style.display = "none"; }
+// 🔎 مستكشف خصائص الحساب
+const xLabel = { info: "معلومات الحساب كاملة", campaigns: "الحملات", adsets: "المجموعات الإعلانية", ads: "الإعلانات", adcreatives: "الكرييتيف", adimages: "الصور", advideos: "الفيديوهات", customaudiences: "الجماهير المخصصة", saved_audiences: "الجماهير المحفوظة", customconversions: "التحويلات المخصصة", adspixels: "البكسل", offline_events: "أحداث أوفلاين", rules: "القواعد التلقائية", rules_history: "سجل القواعد", activities: "سجل النشاطات", users: "المستخدمين", assigned_users: "المستخدمين المعيّنين", agencies: "الوكالات", insights: "الإحصائيات", ads_volume: "حجم الإعلانات", reach_estimate: "الوصول المتوقع", delivery_estimate: "تقدير التسليم", minimum_budgets: "أقل ميزانية", instagram_accounts: "حسابات إنستغرام", connected_instagram: "إنستغرام المربوط", promote_pages: "الصفحات القابلة للترويج", adlabels: "التسميات", ad_studies: "الدراسات", targeting_browse: "تصفح الاستهداف", targeting_suggestions: "اقتراحات استهداف", broad_categories: "فئات عامة", applications: "التطبيقات", playables: "إعلانات تفاعلية", deprecated_targeting: "استهداف قديم", account_controls: "ضوابط الحساب", tos: "شروط الجماهير", tracking: "التتبع", async_requests: "طلبات مجمّعة", generate_previews: "معاينات" };
+j(API + "/edges").then(d => { $("xEdge").innerHTML = (d.edges || []).map(e => `<option value="${e}">${esc(xLabel[e] || e)}</option>`).join(""); });
+const isImg = (k, v) => typeof v === "string" && /^https?:\/\//.test(v) && /(picture|thumb|image|url|full_picture)/i.test(k) && !/permalink|link/i.test(k);
+function kv(o, depth = 0) {
+  if (o == null) return '<span class="mut">—</span>';
+  if (Array.isArray(o)) return o.length ? o.map(x => typeof x === "object" ? `<div style="border:1px solid var(--line);border-radius:8px;margin:4px 0;padding:4px">${kv(x, depth + 1)}</div>` : esc(String(x))).join(depth ? "، " : "") : '<span class="mut">فاضي</span>';
+  if (typeof o !== "object") return esc(String(o));
+  return `<table class="kv">${Object.entries(o).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${isImg(k, v) ? `<img src="${esc(v)}" style="max-width:160px;border-radius:6px">` : /^source$/.test(k) && typeof v === "string" ? `<video src="${esc(v)}" controls style="max-width:260px"></video>` : kv(v, depth + 1)}</td></tr>`).join("")}</table>`;
+}
+async function xShow(url) { $("xOut").innerHTML = '<span class="mut">جاري…</span>'; const d = await j(url); if (!d.ok) { $("xOut").innerHTML = `<div class="err">${esc(d.error || "خطأ")}</div>`; return; } delete d.ok; $("xOut").innerHTML = (d.rows ? `<div class="mut">${d.rows.length} عنصر${d.more ? " (في أكثر)" : ""}</div>` + kv(d.rows) : kv(d)); }
+$("xGo").onclick = () => xShow(API + "/account/" + $("xEdge").value);
+$("xObj").onclick = () => { const id = $("xId").value.trim(); if (id) xShow(API + "/object/" + encodeURIComponent(id)); };
 $("nPage").onchange = loadMedia;
 const mediaSpec = () => { const v = $("nMedia").value; return v.startsWith("v:") ? { video_id: v.slice(2) } : v.startsWith("i:") ? { image_hash: v.slice(2) } : v.startsWith("p:") ? { post_id: v.slice(2) } : {}; };
 const nSpec = () => ({ page_id: $("nPage").value, daily_budget: Number($("nBudget").value), primary_text: $("nText").value.trim(), headline: $("nHead").value.trim(), ...(imgB64 ? { image_base64: imgB64 } : mediaSpec()),

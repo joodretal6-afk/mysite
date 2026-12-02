@@ -382,25 +382,46 @@ async function pageGraph(page_id, path, params) {
   const r = await _fetch(u.toString(), {}); const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw E(metaErrorAr(j.error, r.status), 502); return j;
 }
 export async function pagePosts(page_id, limit = 15) {
-  const j = await pageGraph(page_id, `${page_id}/posts`, { fields: "id,message,created_time,full_picture,permalink_url,attachments{media_type,type},shares,reactions.summary(true),comments.summary(true)", limit: Math.min(50, Number(limit) || 15) });
-  return (j.data || []).map(p => ({ id: p.id, at: p.created_time, text: String(p.message || "").slice(0, 300), image: p.full_picture || null, type: p.attachments?.data?.[0]?.media_type || p.attachments?.data?.[0]?.type || "status", link: p.permalink_url, reactions: p.reactions?.summary?.total_count || 0, comments: p.comments?.summary?.total_count || 0, shares: p.shares?.count || 0 }));
+  const j = await pageGraph(page_id, `${page_id}/posts`, { fields: "id,message,created_time,full_picture,permalink_url,attachments{media_type,type,media{source}},shares,reactions.summary(true),comments.summary(true)", limit: Math.min(50, Number(limit) || 15) });
+  return (j.data || []).map(p => ({ id: p.id, at: p.created_time, text: String(p.message || "").slice(0, 300), image: p.full_picture || null, type: p.attachments?.data?.[0]?.media_type || p.attachments?.data?.[0]?.type || "status", video: p.attachments?.data?.[0]?.media?.source || null, link: p.permalink_url, reactions: p.reactions?.summary?.total_count || 0, comments: p.comments?.summary?.total_count || 0, shares: p.shares?.count || 0 }));
 }
 export async function pageVideos(page_id, limit = 15) {
-  const j = await pageGraph(page_id, `${page_id}/videos`, { fields: "id,title,description,created_time,length,picture,permalink_url,views", limit: Math.min(50, Number(limit) || 15) });
-  return (j.data || []).map(v => ({ id: v.id, title: v.title || "", text: String(v.description || "").slice(0, 200), at: v.created_time, seconds: Math.round(v.length || 0), thumb: v.picture, link: v.permalink_url ? "https://facebook.com" + v.permalink_url : null, views: v.views || 0 }));
+  const j = await pageGraph(page_id, `${page_id}/videos`, { fields: "id,title,description,created_time,length,picture,permalink_url,views,source", limit: Math.min(50, Number(limit) || 15) });
+  return (j.data || []).map(v => ({ id: v.id, src: v.source || null, title: v.title || "", text: String(v.description || "").slice(0, 200), at: v.created_time, seconds: Math.round(v.length || 0), thumb: v.picture, link: v.permalink_url ? "https://facebook.com" + v.permalink_url : null, views: v.views || 0 }));
 }
 export async function accountMedia(kind = "all", limit = 20) {
   const out = {};
-  if (kind !== "images") out.videos = ((await graph(`${acct()}/advideos`, { fields: "id,title,created_time,length,picture", limit })).data || []).map(v => ({ id: v.id, title: v.title, at: v.created_time, seconds: Math.round(v.length || 0), thumb: v.picture }));
+  if (kind !== "images") out.videos = ((await graph(`${acct()}/advideos`, { fields: "id,title,created_time,length,picture,source,permalink_url", limit })).data || []).map(v => ({ id: v.id, title: v.title, at: v.created_time, seconds: Math.round(v.length || 0), thumb: v.picture, src: v.source || null, link: v.permalink_url ? "https://facebook.com" + v.permalink_url : null }));
   if (kind !== "videos") out.images = ((await graph(`${acct()}/adimages`, { fields: "hash,name,url,created_time,width,height", limit })).data || []).map(i => ({ hash: i.hash, name: i.name, url: i.url, at: i.created_time, size: `${i.width}x${i.height}` }));
   return out;
 }
 // ═══ 🔎 أي خاصية بالحساب الإعلاني (قائمة مسموحة — قراءة بس) ═══
-export const ACCOUNT_EDGES = { info: "", campaigns: "campaigns", adsets: "adsets", ads: "ads", adcreatives: "adcreatives", adimages: "adimages", advideos: "advideos", customaudiences: "customaudiences", saved_audiences: "saved_audiences", adspixels: "adspixels", rules: "adrules_library", activities: "activities", users: "users", insights: "insights", instagram_accounts: "instagram_accounts", promote_pages: "promote_pages", minimum_budgets: "minimum_budgets", delivery_estimate: "delivery_estimate" };
+// كل الحواف القابلة للقراءة بالحساب الإعلاني (قراءة فقط — ولا وحدة منها بتعدّل إشي)
+export const ACCOUNT_EDGES = { info: "", campaigns: "campaigns", adsets: "adsets", ads: "ads", adcreatives: "adcreatives", adimages: "adimages", advideos: "advideos",
+  customaudiences: "customaudiences", saved_audiences: "saved_audiences", customconversions: "customconversions", adspixels: "adspixels", offline_events: "offline_conversion_data_sets",
+  rules: "adrules_library", rules_history: "adrules_history", activities: "activities", users: "users", assigned_users: "assigned_users", agencies: "agencies",
+  insights: "insights", ads_volume: "ads_volume", reach_estimate: "reachestimate", delivery_estimate: "delivery_estimate", minimum_budgets: "minimum_budgets",
+  instagram_accounts: "instagram_accounts", connected_instagram: "connected_instagram_accounts", promote_pages: "promote_pages", adlabels: "adlabels",
+  ad_studies: "ad_studies", targeting_browse: "targetingbrowse", targeting_suggestions: "targetingsuggestions", broad_categories: "broadtargetingcategories",
+  applications: "advertisable_applications", playables: "adplayables", deprecated_targeting: "deprecatedtargetingadsets", account_controls: "account_controls",
+  tos: "customaudiencestos", tracking: "tracking", async_requests: "asyncadrequestsets", generate_previews: "generatepreviews" };
+const INFO_FIELDS = "id,account_id,name,account_status,disable_reason,currency,timezone_name,timezone_offset_hours_utc,amount_spent,spend_cap,balance,min_daily_budget,min_campaign_group_spend_cap,funding_source,funding_source_details,business{id,name},owner,capabilities,is_prepay_account,is_personal,age,user_tasks,created_time,business_city,business_country_code,end_advertiser_name,media_agency,partner,tax_id_status,is_attribution_spec_system_default,is_direct_deals_enabled,is_in_3ds_authorization_enabled_market,is_notifications_enabled,offsetted_tax_ids,can_create_brand_lift_study,has_migrated_permissions,io_number,is_tax_id_required,rf_spec,extended_credit_invoice_group,brand_safety_content_filter_levels,default_dsa_beneficiary,default_dsa_payor,all_capabilities";
+const OBJ_FIELDS = { campaign: "id,name,objective,status,effective_status,daily_budget,lifetime_budget,budget_remaining,bid_strategy,buying_type,special_ad_categories,start_time,stop_time,created_time,updated_time,issues_info,recommendations",
+  adset: "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,budget_remaining,billing_event,optimization_goal,bid_amount,bid_strategy,destination_type,promoted_object,targeting,start_time,end_time,learning_stage_info,issues_info,recommendations",
+  ad: "id,name,adset_id,campaign_id,status,effective_status,creative{id,name,body,title,thumbnail_url,image_url,video_id,object_story_spec,effective_object_story_id},issues_info,ad_review_feedback,recommendations,preview_shareable_link,created_time" };
+/** قراءة أي عنصر بالحساب بكل خصائصه (حملة/مجموعة/إعلان/كرييتيف/فيديو…) — قراءة فقط */
+export async function objectRead(id, fields) {
+  id = String(id || "").trim(); if (!/^\d{5,25}$/.test(id)) throw E("رقم العنصر مش صحيح");
+  if (fields) return graph(id, { fields: String(fields) });
+  const meta = await graph(id, { metadata: 1, fields: "id" }).catch(() => ({}));
+  const type = meta.metadata?.type || "";
+  return { type, ...(await graph(id, OBJ_FIELDS[type] ? { fields: OBJ_FIELDS[type] } : {})) };
+}
 export async function accountRead(edge = "info", params = {}) {
   if (!Object.prototype.hasOwnProperty.call(ACCOUNT_EDGES, edge)) throw E("خاصية غير معروفة. المتاح: " + Object.keys(ACCOUNT_EDGES).join("، "));
   const p = { ...(params || {}) }; delete p.access_token; if (edge !== "info" && !p.limit) p.limit = 50;
-  if (edge === "info" && !p.fields) p.fields = "name,account_status,disable_reason,currency,timezone_name,amount_spent,spend_cap,balance,min_daily_budget,funding_source_details,business{name},owner,capabilities,is_prepay_account,age,user_tasks";
+  if (edge === "info" && !p.fields) p.fields = INFO_FIELDS;
+  if (edge === "info") { try { return await graph(acct(), p); } catch { p.fields = "name,account_status,disable_reason,currency,timezone_name,amount_spent,spend_cap,balance,min_daily_budget,funding_source_details,business{name},owner,capabilities,is_prepay_account,age,user_tasks"; } }
   const j = await graph(ACCOUNT_EDGES[edge] ? `${acct()}/${ACCOUNT_EDGES[edge]}` : acct(), p);
   return j.data ? { rows: j.data, more: !!j.paging?.next } : j;
 }
@@ -607,6 +628,8 @@ const soft = (res, p) => Promise.resolve().then(() => p).then(r => res.json({ ok
 router.get("/media", (req, res) => soft(res, accountMedia(String(req.query.kind || "all"))));
 router.get("/posts", (req, res) => soft(res, pagePosts(String(req.query.page_id || ""), req.query.limit).then(rows => ({ rows }))));
 router.get("/videos", (req, res) => soft(res, pageVideos(String(req.query.page_id || ""), req.query.limit).then(rows => ({ rows }))));
+router.get("/edges", (req, res) => res.json({ ok: true, edges: Object.keys(ACCOUNT_EDGES) }));
+router.get("/object/:id", (req, res) => send(res, objectRead(req.params.id, req.query.fields)));
 router.get("/account/:edge", (req, res) => { const q = { ...req.query }; send(res, accountRead(req.params.edge, q)); });
 router.get("/pages", (req, res) => pagesCatalog().then(p => res.json({ ok: true, pages: p })));
 router.post("/create/campaign", express.json({ limit: "12mb" }), (req, res) => send(res, createCampaign(req.body?.spec, req.body?.confirm === true, req.body?.actor).then(r => { if (req.body?.draft_owner) clearDraft(req.body.draft_owner); return r; })));
