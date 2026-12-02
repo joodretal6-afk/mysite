@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>مقر الشركة 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
   :root { --bg:#0b0d12; --panel:rgba(14,17,24,.94); --line:rgba(255,255,255,.09); --text:#eef1f6; --mute:#98a2b3; --gold:#d8b46a; --ok:#3fb27f; --warn:#e0a63b; --bad:#e2574c; }
   * { box-sizing:border-box; }
@@ -196,6 +198,92 @@
   .filecard { display:flex; align-items:center; gap:10px; border:1px solid rgba(216,180,106,.45); background:rgba(216,180,106,.08); border-radius:12px; padding:9px 11px; margin-top:8px; font-size:13px; flex-wrap:wrap; }
   .filecard .fi { font-size:26px; } .filecard .fm { flex:1; min-width:120px; } .filecard .fm small { display:block; color:#8696a0; font-size:11px; margin-top:2px; }
   .filecard .fb { display:flex; gap:6px; } .phfiles { padding:8px 10px; } .phfiles .filecard { color:#e9edef; background:#202c33; border-color:#2a3942; }
+
+  /* ═══════ 🎮 طبقة الواجهة الفاخرة (AAA): كحلي غامق • عاجي دافي • ذهبي شمبانيا • زجاج ═══════ */
+  :root { --navy:#0c1322; --glass:rgba(12,19,34,.62); --glass2:rgba(16,24,42,.8); --ivory:#f4efe4; --text:#f1ece1; --mute:#a7a99f; --gold:#d4b57a; --gold2:#f0d9a4; --line:rgba(240,217,164,.14); --panel:rgba(11,17,30,.93);
+    --ring:0 0 0 1px rgba(240,217,164,.16) inset, 0 10px 30px rgba(0,0,0,.35); --blur:blur(14px) saturate(140%); --r:14px; }
+  html,body { font-family:"Tajawal","Segoe UI",Tahoma,Arial,sans-serif; }
+  button, input, select { font-family:inherit; }
+  #topbar, #engHud, #questBar, #roomLabel, #roomMic, .toast, #blFab, #hqFps, #prompt, .ecard, #subs .line { -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); }
+  /* الشريط العلوي: سكة زجاج وحدة، أزرار بلا حدود */
+  #topbar { top:14px; right:14px; gap:2px; padding:4px; background:var(--glass); border-radius:16px; box-shadow:var(--ring); align-items:center; max-width:calc(100vw - 250px); flex-wrap:wrap; justify-content:flex-start; }
+  #topbar a, #topbar button { background:transparent; border:0; color:var(--text); padding:7px 11px; border-radius:11px; font-size:13.5px; font-weight:500; line-height:1.2; transition:background .15s,color .15s; white-space:nowrap; }
+  #topbar a:hover, #topbar button:hover { background:rgba(240,217,164,.12); color:var(--gold2); }
+  #topbar a { color:var(--mute); }
+  #phoneBadge:not(:empty), #nbBadge:not(:empty) { display:inline-block; min-width:18px; padding:0 5px; margin-inline-start:3px; border-radius:9px; background:#c9463d; color:#fff; font-size:11px; font-weight:700; line-height:18px; text-align:center; }
+  /* اسم الغرفة: فوق الرادار (ستايل GTA) */
+  #roomLabel { top:auto; left:auto; right:18px; bottom:248px; transform:none; width:220px; text-align:center; font-size:13px; font-weight:700; color:var(--ivory); background:var(--glass); border:0; box-shadow:var(--ring); padding:5px 12px; border-radius:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #miniMap { right:18px; bottom:18px; filter:drop-shadow(0 10px 22px rgba(0,0,0,.6)); }
+  /* لوحة المستوى والمهام */
+  #engHud { top:74px; right:14px; width:300px; background:var(--glass); border:0; box-shadow:var(--ring); border-radius:var(--r); padding:11px 13px 12px; font-size:13px; }
+  #engHud .eh-top b { color:var(--gold2); font-size:14px; font-weight:800; }
+  #engHud button { border:0; background:rgba(255,255,255,.06); border-radius:8px; padding:3px 8px; transition:background .15s; }
+  #engHud button:hover { background:rgba(240,217,164,.16); }
+  #engHud button.on { background:rgba(212,181,122,.22); color:var(--gold2); }
+  #engHud .eh-bar { height:4px; background:rgba(255,255,255,.08); border-radius:4px; margin:9px 0 3px; }
+  #engHud .eh-bar i { background:linear-gradient(90deg,#a8823c,#f0d9a4); box-shadow:0 0 10px rgba(240,217,164,.5); }
+  #engHud small { color:var(--mute); font-size:11.5px; }
+  #engHud ul { gap:3px; margin-top:8px; border-top:1px solid var(--line); padding-top:8px; }
+  #engHud li { padding:4px 6px; border-radius:8px; }
+  #engHud li .ck { border-color:rgba(240,217,164,.35); border-radius:50%; }
+  #engHud li.done .ck { background:var(--gold); border-color:var(--gold); color:#14110a; }
+  #ehMissions li.trk { outline:0; background:linear-gradient(90deg,rgba(212,181,122,.04),rgba(212,181,122,.16)); box-shadow:inset -3px 0 0 var(--gold); }
+  #ehMissions button.go { border:0; background:rgba(212,181,122,.16); color:var(--gold2); }
+  /* شريط الوجهة */
+  #questBar { top:74px; background:var(--glass); border:0; box-shadow:var(--ring); border-radius:22px; padding:7px 16px; font-size:14px; gap:10px; }
+  #questBar .arr { color:var(--gold2); font-size:18px; }
+  #questBar b { color:var(--ivory); font-weight:700; }
+  #engCards { top:120px; }
+  #questGo { background:linear-gradient(180deg,#f0d9a4,#c9a45c); color:#14110a; border-radius:14px; font-weight:800; box-shadow:0 0 0 1px rgba(255,240,200,.5) inset, 0 0 0 6px rgba(212,181,122,.2); }
+  @keyframes qpulse { 50% { box-shadow:0 0 0 1px rgba(255,240,200,.5) inset, 0 0 0 12px rgba(212,181,122,.06); } }
+  #reward .box { background:radial-gradient(circle at 50% 0%,#24304d,#0c1322 70%); border:1px solid rgba(240,217,164,.55); box-shadow:0 0 0 6px rgba(212,181,122,.08), 0 30px 80px rgba(0,0,0,.6); }
+  #reward .t { color:var(--gold2); } #reward .xp { color:var(--gold2); text-shadow:0 0 24px rgba(240,217,164,.55); }
+  .ecard { background:var(--glass2); border:0; box-shadow:var(--ring); }
+  /* حبّة صوت الغرفة */
+  #roomMic { bottom:18px; background:var(--glass); border:0; box-shadow:var(--ring); padding:10px 20px; font-weight:500; }
+  #roomMic:hover { color:var(--gold2); }
+  #roomMic.listening { background:linear-gradient(180deg,#f0d9a4,#c9a45c); color:#14110a; }
+  #crosshair { width:5px; height:5px; margin:-2.5px 0 0 -2.5px; background:rgba(244,239,228,.9); box-shadow:0 0 0 1.5px rgba(12,19,34,.55); }
+  #prompt { background:var(--glass2); border:0; box-shadow:var(--ring); border-radius:12px; padding:9px 16px; }
+  #prompt kbd { background:linear-gradient(180deg,#f0d9a4,#c9a45c); border-radius:6px; font-family:inherit; }
+  #subs .line { background:var(--glass2); border:0; box-shadow:var(--ring); }
+  #subs .line b { color:var(--gold2); }
+  /* التنبيهات: أسفل اليسار، فوق زر المشاكل */
+  #toasts { left:18px; bottom:70px; width:320px; }
+  .toast { background:var(--glass2); border:0; border-right:3px solid var(--gold); box-shadow:var(--ring); border-radius:12px; line-height:1.6; }
+  /* زر مشاكل الطلبات الناقصة (hq-botlab.js) بنفس اللغة البصرية */
+  #blFab { left:18px !important; bottom:18px !important; z-index:6 !important; background:var(--glass) !important; color:var(--ivory) !important; font:500 13.5px "Tajawal","Segoe UI",Tahoma,sans-serif !important; box-shadow:var(--ring) !important; border-radius:22px !important; padding:9px 14px !important; }
+  #blFab b { background:#c9463d !important; font-weight:700; }
+  #blPanel { background:var(--panel) !important; font-family:"Tajawal","Segoe UI",Tahoma,sans-serif !important; box-shadow:var(--ring), 0 30px 80px rgba(0,0,0,.6) !important; }
+  #slHud { top:74px !important; background:var(--glass) !important; border:0 !important; box-shadow:var(--ring) !important; font-family:"Tajawal","Segoe UI",Tahoma,sans-serif !important; }
+  /* عدّاد الأداء: صغير وهادي فوق اليسار */
+  #hqFps { top:16px; left:16px; font:500 11px ui-monospace,Menlo,monospace; color:var(--mute); background:var(--glass); padding:5px 9px; border-radius:9px; box-shadow:var(--ring); max-width:210px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:rtl; }
+  /* شاشة البداية والتحميل */
+  #overlay { background:radial-gradient(ellipse at 50% 40%, rgba(16,26,48,.55), rgba(5,8,15,.94)); }
+  #overlay .card { background:linear-gradient(180deg,rgba(18,27,47,.9),rgba(10,15,27,.94)); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); border:0; box-shadow:var(--ring), 0 40px 100px rgba(0,0,0,.6); border-radius:22px; padding:30px 32px 26px; position:relative; overflow:hidden; }
+  #overlay .card::before { content:""; position:absolute; inset:0 0 auto 0; height:3px; background:linear-gradient(90deg,transparent,#d4b57a,transparent); }
+  #overlay h1 { font-size:30px; font-weight:800; color:var(--gold2); }
+  #overlay p { color:#c9c6bb; }
+  .keys { gap:6px 18px; font-size:13.5px; }
+  .keys b { color:var(--gold2); font-weight:700; }
+  .btn { background:linear-gradient(180deg,#f0d9a4,#c9a45c); border-radius:12px; font-weight:800; box-shadow:0 0 0 1px rgba(255,240,200,.45) inset, 0 8px 22px rgba(201,164,92,.25); transition:transform .12s, box-shadow .12s; }
+  .btn:hover { transform:translateY(-1px); box-shadow:0 0 0 1px rgba(255,240,200,.6) inset, 0 12px 28px rgba(201,164,92,.35); }
+  .btn.ghost { background:rgba(255,255,255,.04); box-shadow:0 0 0 1px var(--line) inset; }
+  #loading { background:radial-gradient(ellipse at 50% 45%,#121c33,#070a12 70%); color:var(--ivory); font-size:15px; font-weight:500; }
+  #loading #ldBar { background:linear-gradient(90deg,#a8823c,#f0d9a4) !important; box-shadow:0 0 12px rgba(240,217,164,.5); margin-inline-start:0; }
+  #loading > div::before { content:"مقر الشركة"; display:block; font-size:30px; font-weight:800; color:var(--gold2); margin-bottom:12px; }
+  /* اللوحات الجانبية والكمبيوتر */
+  #panel { background:var(--panel); border-right:0; box-shadow:1px 0 0 var(--line), 30px 0 80px rgba(0,0,0,.5); }
+  #panel header h2, #meet header h2 { font-weight:800; }
+  h3 { color:var(--gold2); font-weight:700; }
+  .kpi { background:rgba(255,255,255,.03); border-color:var(--line); border-radius:12px; }
+  .msg.me { background:rgba(212,181,122,.13); border-color:rgba(212,181,122,.28); }
+  #pc { background:#0c1322; border:0; box-shadow:0 0 0 1px var(--line), 0 30px 80px rgba(0,0,0,.6); }
+  #pc .bar { background:#111a2d; }
+  /* شاشات صغيرة / عريضة */
+  @media (max-width:1180px) { #topbar a, #topbar button { padding:6px 8px; font-size:12.5px; } }
+  @media (min-width:2200px) { #topbar, #engHud, #questBar, #roomMic, #toasts, #blFab, #hqFps, #prompt, #questGo, #roomLabel { zoom:1.4; }
+    #miniMap:not(.big) { width:300px; height:300px; } #roomLabel { bottom:234px; } }
 </style>
 </head>
 <body>
@@ -2091,7 +2179,15 @@ function buildWorld() {
     // ⭕ النص: حوض مزروعات دايري + أرضية رخام غامق + حلقة إضاءة بالسقف
     const inl = new THREE.Mesh(new THREE.CircleGeometry(3.1, 64), M.walnut); inl.rotation.x = -Math.PI / 2; inl.position.set(-19, 0.004, 0); inl.receiveShadow = true; scene.add(inl);
     const inl2 = new THREE.Mesh(new THREE.RingGeometry(3.1, 3.22, 64), GOLD); inl2.rotation.x = -Math.PI / 2; inl2.position.set(-19, 0.005, 0); scene.add(inl2);
-    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.55, 40), M.pot); pl.position.set(-19, 0.275, 0); pl.castShadow = true; scene.add(pl); colliders.push({ minX: -20, maxX: -18, minZ: -1, maxZ: 1 });
+    // 🎨 مواد خاصة بالاستقبال (هوية البراند: كحلي غامق + ذهبي شمبانيا)
+    const NAVY = new THREE.MeshStandardMaterial({ color: 0x131b2c, roughness: 0.32, metalness: 0.15, envMapIntensity: 1.1 });
+    const NAVY2 = new THREE.MeshStandardMaterial({ color: 0x1d2840, roughness: 0.4, metalness: 0.12 });
+    const STONE = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.28, metalness: 0.1, envMapIntensity: 1.2 });
+    inl.material = NAVY;
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.55, 40), STONE);
+    { const rim = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.025, 8, 48), GOLD); rim.rotation.x = Math.PI / 2; rim.position.set(-19, 0.55, 0); scene.add(rim);
+      const soil = new THREE.Mesh(new THREE.CircleGeometry(0.83, 40), M.black); soil.rotation.x = -Math.PI / 2; soil.position.set(-19, 0.53, 0); scene.add(soil);
+      const base = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.02, 8, 48), GOLD); base.rotation.x = Math.PI / 2; base.position.set(-19, 0.02, 0); scene.add(base); } pl.position.set(-19, 0.275, 0); pl.castShadow = true; scene.add(pl); colliders.push({ minX: -20, maxX: -18, minZ: -1, maxZ: 1 });
     kit("nature-grass-reed-kit", "GrassReedClump", -19, 0, 0, { collide: false, y: 0.5, s: 0.9 }); kit("nature-grass-reed-kit", "GrassMiscanthusPlume", -18.7, 0.3, 2, { collide: false, y: 0.5, s: 0.8 });
     const ringL = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.06, 10, 80), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff1d6, emissiveIntensity: 2.6 })); ringL.rotation.x = Math.PI / 2; ringL.position.set(-19, H - 0.12, 0); scene.add(ringL);
     box(5.6, 0.1, 5.6, M.ceiling, -19, H - 0.04, 0, { cast: false });
@@ -2107,6 +2203,10 @@ function buildWorld() {
     { const t = canvasTex(1024, 200, (x, w, h) => { x.fillStyle = "#1b130d"; x.fillRect(0, 0, w, h); x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl"; x.fillStyle = "#e3c17a"; x.font = '700 96px "Segoe UI",Tahoma,Arial'; x.shadowColor = "#ffcc80"; x.shadowBlur = 18; x.fillText("الاستقبال", w / 2, h / 2); });
       const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.43), new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.9, roughness: 0.4 })); sg.position.set(dcx - 0.365, 0.6, dcz); sg.rotation.y = -Math.PI / 2; scene.add(sg); }
     colliders.push({ minX: dcx - 0.4, maxX: dcx + 0.7, minZ: dcz - RL / 2, maxZ: dcz + RL / 2 });
+    // ✨ تفاصيل الكاونتر: تخديد جوز عمودي، أعمدة ذهبية على الأطراف، قاعدة غامقة غاطسة
+    for (let rz = -RL / 2 + 0.2; rz <= RL / 2 - 0.19; rz += 0.14) if (Math.abs(rz) > 1.2) box(0.025, 0.72, 0.05, NAVY, dcx - 0.375, 0.5, dcz + rz, { cast: false });
+    for (const ez of [-1, 1]) box(0.05, 1.1, 0.05, GOLD, dcx - 0.36, 0.57, dcz + ez * (RL / 2 - 0.02), { cast: false });
+    box(0.06, 0.09, RL - 0.06, M.black, dcx - 0.34, 0.045, dcz, { cast: false });
     monitor(dcx + 0.35, 0.78, dcz + 0.5, -Math.PI / 2);
     const rana = empObj("rana"); if (rana) { placeEmp(rana, { x: dcx + 1.15, z: dcz, rot: -Math.PI / 2, suit: 0x3a2f45, hair: 0x2a1a12 }); workstation(rana, new THREE.Vector3(dcx + 0.35, 1, dcz + 0.5)); }
     const dy = { collide: false, y: 0.78 };
@@ -2118,9 +2218,11 @@ function buildWorld() {
       x.shadowColor = "rgba(255,190,110,.85)"; x.shadowBlur = 28; x.fillStyle = "#f3d18a"; x.fillText("مقر الشركة", cw / 2, ch / 2 + 4); x.shadowBlur = 0;
       const g = x.createLinearGradient(0, ch * .2, 0, ch * .8); g.addColorStop(0, "#fff0c4"); g.addColorStop(.5, "#d9ab55"); g.addColorStop(1, "#a8782e"); x.fillStyle = g; x.fillText("مقر الشركة", cw / 2, ch / 2 + 4); });
     const lw = { x: -12.28, z0: 3.4, z1: 11.6 }, lz = (lw.z0 + lw.z1) / 2, lwid = lw.z1 - lw.z0;
-    box(0.25, 3.0, lwid, M.panel, lw.x, 1.5, lz);
+    box(0.25, 3.0, lwid, NAVY, lw.x, 1.5, lz);
+    for (let fz = lw.z0 + 0.22; fz < lw.z1 - 0.1; fz += 0.22) if (Math.abs(fz - lz) > 2.55) box(0.035, 2.86, 0.07, NAVY2, lw.x - 0.14, 1.5, fz, { cast: false });   // تخديد عمودي على الجانبين
+    box(0.02, 1.25, 5.1, NAVY2, lw.x - 0.135, 2.2, lz, { cast: false });                     // لوح خلف الشعار
     const logo = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6 * 220 / 1024), new THREE.MeshStandardMaterial({ map: logoTex, emissive: 0xffffff, emissiveMap: logoTex, emissiveIntensity: 1.25, transparent: true, roughness: 0.3, metalness: 0.6 }));
-    logo.position.set(lw.x - 0.135, 2.2, lz); logo.rotation.y = -Math.PI / 2; scene.add(logo);
+    logo.position.set(lw.x - 0.165, 2.2, lz); logo.rotation.y = -Math.PI / 2; scene.add(logo);
     box(0.05, 3.06, 0.05, GOLD, lw.x - 0.14, 1.53, lw.z0); box(0.05, 3.06, 0.05, GOLD, lw.x - 0.14, 1.53, lw.z1); box(0.05, 0.05, lwid, GOLD, lw.x - 0.14, 3.04, lz);
     const strip = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc98a, emissiveIntensity: 2.4 });
     box(0.04, 0.025, lwid - 0.3, strip, lw.x - 0.15, 0.06, lz, { cast: false }); box(0.04, 0.025, lwid - 0.3, strip, lw.x - 0.15, 2.96, lz, { cast: false });
@@ -2335,7 +2437,43 @@ function buildWorld() {
         kit("lionhead01", "*", r.x0 + 0.23, dz, Math.PI / 2, { collide: false, y: 2.25, s: 1.4 });   // فوق شاشة الموافقات (الحيط الخلفي عليه الشاشة الكبيرة)
         for (const sz of [-1.05, 1.05]) kit("sconce01", "*", r.x0 + 0.25, dz + sz, Math.PI / 2, { collide: false, y: 1.55 });
         kit("clipboard01", "*", cx + 0.42, dz + towardDoor * 0.38, fr + 0.15, { collide: false, y: 0.765 }); kit("notepads01", "*", cx - 0.05, dz + towardDoor * 0.4, fr - 0.1, { collide: false, y: 0.765, s: 0.65 }); kit("stapler01", "*", cx - 0.45, dz + towardDoor * 0.38, fr + 0.4, { collide: false, y: 0.765 });
-        if (kit("coffeetable01", "*", cx, dz + towardDoor * 2.9, Math.PI / 2)) kit("chessset01", "*", cx, dz + towardDoor * 2.9, 0.3, { collide: false, y: 0.39 }); }
+        // ♟️ طاولة الشطرنج قدّام جلسة الكنب (مش بطريق الباب ⇠ المكتب)
+        const lmx = r.x1 - 3.05, lmz = (r.z0 + r.z1) / 2;
+        if (kit("coffeetable01", "*", lmx, lmz, 0)) kit("chessset01", "*", lmx, lmz, 0.3, { collide: false, y: 0.39 }); }
+      // 🪵 مكتب تنفيذي: قاعدتين أدراج جوز، لوح أمامي بشريط ذهبي، سطح جلد للكتابة + سجادة تحت المكتب وكراسي الضيوف
+      { const EX = buildWorld.EX || (buildWorld.EX = {
+          pad: new THREE.MeshStandardMaterial({ color: 0x1d2a22, roughness: 0.55, metalness: 0.05 }),
+          bottle: new THREE.MeshStandardMaterial({ color: 0x8a4a12, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.82 }),
+          bottle2: new THREE.MeshStandardMaterial({ color: 0x2c4a2a, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.85 }),
+          crystal: new THREE.MeshStandardMaterial({ color: 0xe8eef2, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.45 }),
+          art: (() => { const t = canvasTex(768, 480, (x, w, h) => {
+              const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#0f1830"); g.addColorStop(1, "#1d2a48"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+              x.globalAlpha = 0.9; for (const [px, py, rr, c] of [[w * .3, h * .55, h * .42, "#c9a45c"], [w * .62, h * .42, h * .3, "#efe6d2"], [w * .78, h * .7, h * .18, "#8a6a35"]]) { x.beginPath(); x.arc(px, py, rr, 0, Math.PI * 2); x.fillStyle = c; x.fill(); }
+              x.globalAlpha = 1; x.strokeStyle = "#0f1830"; x.lineWidth = 14; x.beginPath(); x.moveTo(0, h * .62); x.bezierCurveTo(w * .3, h * .4, w * .6, h * .9, w, h * .5); x.stroke();
+              x.strokeStyle = "#e3c17a"; x.lineWidth = 3; x.beginPath(); x.moveTo(0, h * .66); x.bezierCurveTo(w * .3, h * .44, w * .6, h * .94, w, h * .54); x.stroke();
+              for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(255,255,255,${Math.random() * .035})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); } });
+            return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }); })() });
+        const fz = towardDoor;                                      // جهة الضيوف
+        for (const sx of [-1, 1]) box(0.56, 0.72, 1.0, M.walnut, cx + sx * 1.0, 0.36, dz);          // قاعدتين أدراج
+        for (const sx of [-1, 1]) for (const yy of [0.22, 0.5]) box(0.36, 0.012, 0.012, GOLD, cx + sx * 1.0, yy, dz - fz * 0.505, { cast: false });   // مقابض
+        box(2.5, 0.56, 0.04, M.walnut, cx, 0.44, dz + fz * 0.5);                                     // اللوح الأمامي
+        box(2.5, 0.018, 0.012, GOLD, cx, 0.66, dz + fz * 0.525, { cast: false });                   // شريط ذهبي
+        box(2.64, 0.018, 1.14, GOLD, cx, 0.733, dz, { cast: false });                               // حافة ذهبية تحت السطح
+        box(1.1, 0.004, 0.42, EX.pad, cx, 0.762, dz - fz * 0.1, { cast: false });                  // سطح كتابة جلد
+        rug(cx, dz + fz * 0.9, 5.6, 4.4);
+        // 🖼️ لوحة فنية كبيرة فوق الكنب (الحيط الشرقي) بإطار ذهبي
+        const ax = r.x1 - 0.24, az = (r.z0 + r.z1) / 2;
+        box(0.04, 1.36, 2.26, GOLD, ax + 0.02, 1.95, az, { cast: false });
+        const art = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.2), EX.art); art.position.set(ax - 0.005, 1.95, az); art.rotation.y = -Math.PI / 2; scene.add(art);
+        // 🥃 عربة مشروبات: إطار ذهبي، رفّين جوز، زجاجات وكاسات كريستال
+        const bx = r.x1 - 0.55, bz = az - fz * 2.85;
+        for (const [ox, oz] of [[-0.25, -0.4], [0.25, -0.4], [-0.25, 0.4], [0.25, 0.4]]) box(0.025, 0.82, 0.025, GOLD, bx + ox, 0.41, bz + oz);
+        for (const yy of [0.22, 0.78]) { box(0.52, 0.03, 0.82, M.walnut, bx, yy, bz); box(0.54, 0.012, 0.84, GOLD, bx, yy - 0.02, bz, { cast: false }); }
+        colliders.push({ minX: bx - 0.3, maxX: bx + 0.3, minZ: bz - 0.45, maxZ: bz + 0.45 });
+        const cyl = (rt, rb, hh, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, hh, 14), mat); m.position.set(x, y, z); scene.add(m); };
+        [[EX.bottle, -0.25], [EX.bottle2, -0.1], [EX.bottle, 0.05]].forEach(([m, oz]) => { cyl(0.04, 0.04, 0.26, m, bx - 0.08, 0.925, bz + oz); cyl(0.013, 0.02, 0.07, m, bx - 0.08, 1.09, bz + oz); });
+        cyl(0.07, 0.06, 0.18, EX.crystal, bx + 0.08, 0.885, bz + 0.25); for (const oz of [0.12, 0.32]) cyl(0.03, 0.026, 0.07, EX.crystal, bx + 0.12, 0.83, bz + oz + 0.1);
+        cyl(0.03, 0.03, 0.2, EX.bottle, bx, 0.33, bz - 0.2); cyl(0.12, 0.12, 0.03, GOLD, bx, 0.25, bz + 0.2); }
       for (const [dx, a] of [[-0.75, 0.35], [0, 0], [0.75, -0.35]]) monitor(cx + dx, 0.76, dz + towardDoor * 0.15, (side > 0 ? 0 : Math.PI) + a);
       const apprMat = liveScreen(1.4, 0.8, async (x, cw, ch) => { const j = await getJSON(`${API}/approvals`); scr(x, cw, ch, "معلّق لقرارك"); kv(x, cw, ch, (j.items || []).slice(0, 5).map(a => [a.label, a.count, "#e0a63b"]).concat((j.items || []).length ? [] : [["لا شيء معلّق", "✓", "#3fb27f"]])); });
       const ap = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), apprMat); ap.position.set(r.x0 + 0.14, 1.7, dz); ap.rotation.y = Math.PI / 2; scene.add(ap);
@@ -2458,6 +2596,45 @@ function buildWorld() {
       const bz = mz + (north ? 2.2 : -2.2), bx = LG.x0 + 0.55;
       box(0.6, 1.0, 2.2, M.walnut, bx, 0.5, bz, { collide: true }); box(0.7, 0.05, 2.3, M.marble, bx, 1.02, bz);
       for (const k of [-0.7, 0, 0.7]) { kit("barchair01", "*", bx + 0.75, bz + k, -Math.PI / 2, { collide: false }); kit("ceilinglamp01", "*", bx, bz + k, 0, { collide: false, y: H - 0.95 }); }
+    }
+  }
+
+  // ═════════ 🖼️ ديكور الممر الرئيسي: إطارات أبواب جوز وذهب، لوحات تعريف الأقسام، لوحات فنية بين الأبواب، خط إضاءة مخفي ═════════
+  {
+    const CA = [0, 1, 2, 3].map(k => new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTex(384, 256, (x, w, h) => {
+      const pal = [["#141c2e", "#c9a45c", "#efe6d2"], ["#efe6d2", "#141c2e", "#b8923f"], ["#1d2a48", "#e3c17a", "#8a6a35"], ["#2a2420", "#d8b46a", "#efe6d2"]][k];
+      x.fillStyle = pal[0]; x.fillRect(0, 0, w, h);
+      if (k % 2) { for (let i = 0; i < 5; i++) { x.fillStyle = i % 2 ? pal[1] : pal[2]; x.fillRect(w * (0.12 + i * 0.16), h * (0.2 + (i % 3) * 0.08), w * 0.1, h * (0.45 - (i % 2) * 0.12)); } }
+      else { x.strokeStyle = pal[1]; x.lineWidth = 6; for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(w * 0.5, h * 0.55, 30 + i * 26, Math.PI * (1 + i * .1), Math.PI * (2 - i * .05)); x.stroke(); } x.fillStyle = pal[2]; x.beginPath(); x.arc(w * 0.5, h * 0.55, 18, 0, Math.PI * 2); x.fill(); }
+      for (let i = 0; i < 4000; i++) { x.fillStyle = `rgba(255,255,255,${Math.random() * .03})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); } }) }));
+    const COVE = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffd9a8, emissiveIntensity: 1.6 });
+    const cl = XEND - X0, cmx = (X0 + XEND) / 2;
+    for (const sd of [-1, 1]) {
+      const wz = sd * (CZ - T / 2 - 0.02);
+      box(cl, 0.025, 0.03, COVE, cmx, H - 0.05, wz - sd * 0.02, { cast: false });          // خط إضاءة مخفي فوق
+      box(cl, 0.09, 0.02, M.walnut, cmx, 0.045, wz, { cast: false });                       // وزرة خشب
+    }
+    let ai = 0;
+    for (const r of rooms) {
+      const cx = (r.x0 + r.x1) / 2, sd = r.side, wz = sd * (CZ - T / 2), f = -sd;      // f: اتجاه وجه الحيط (للممر)
+      const dw = r.d.kind === "warehouse" ? 3.4 : r.d.id === "executive" ? 2.2 : 1.8, trim = (r.d.id === "executive" || r.d.id === "meeting") ? GOLD : M.walnut;
+      // إطار الباب (portal): عمودين + عتبة فوق
+      for (const ex of [-1, 1]) box(0.14, 2.56, 0.08, trim, cx + ex * (dw / 2 + 0.07), 1.28, wz + f * 0.04);
+      box(dw + 0.42, 0.14, 0.08, trim, cx, 2.5, wz + f * 0.04);
+      // لوحة تعريف القسم (blade) جنب الباب: رقم + لون القسم
+      const no = String(rooms.indexOf(r) + 1).padStart(2, "0"), col = r.d.color || "#d8b46a";
+      const pt = canvasTex(256, 320, (x, w, h) => { x.fillStyle = "#121a2b"; x.fillRect(0, 0, w, h); x.fillStyle = col; x.fillRect(0, 0, w, 10);
+        x.textAlign = "center"; x.direction = "rtl"; x.fillStyle = "#e3c17a"; x.font = '700 110px "Segoe UI",Tahoma,Arial'; x.fillText(no, w / 2, 150);
+        x.fillStyle = "#f4efe4"; x.font = '600 30px "Segoe UI",Tahoma,Arial'; const nm = r.d.name.length > 14 ? r.d.name.slice(0, 13) + "…" : r.d.name; x.fillText(nm, w / 2, 230);
+        x.strokeStyle = "#c9a45c"; x.lineWidth = 3; x.strokeRect(8, 18, w - 16, h - 26); });
+      const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.425), new THREE.MeshStandardMaterial({ map: pt, emissive: 0xffffff, emissiveMap: pt, emissiveIntensity: 0.35, roughness: 0.5 }));
+      pm.position.set(cx - sd * (dw / 2 + 0.5), 1.55, wz + f * 0.012); pm.rotation.y = sd > 0 ? Math.PI : 0; scene.add(pm);
+      // لوحة فنية بين الأبواب (منتصف المسافة بين الباب وطرف الغرفة)
+      if (r.x1 - r.x0 >= 10) {
+        const axx = cx + sd * ((r.x1 - r.x0) / 4 + dw / 4), m = CA[ai++ % CA.length];
+        box(1.5, 1.0, 0.03, GOLD, axx, 1.6, wz + f * 0.015, { cast: false });
+        const a = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), m); a.position.set(axx, 1.6, wz + f * 0.032); a.rotation.y = sd > 0 ? Math.PI : 0; scene.add(a);
+      }
     }
   }
 
@@ -2971,7 +3148,7 @@ function buildWorld() {
   let MAX_DPR = PRESET[QUALITY].dpr; const MIN_DPR = 0.5;
   let dpr = renderer.getPixelRatio();
   (function measureRefresh() { let n = 0, t0 = 0; const f = (t) => { if (!t0) t0 = t; n++; if (t - t0 < 1000) requestAnimationFrame(f); else { refresh = n >= 100 ? 120 : 60; measuredRefresh = true; } }; requestAnimationFrame(f); })();
-  const fpsEl = document.createElement("div"); fpsEl.className = "hud"; fpsEl.style.cssText = "top:16px;left:16px;font:12px monospace;color:#98a2b3;background:rgba(10,12,16,.6);padding:4px 8px;border-radius:8px"; document.body.appendChild(fpsEl);
+  const fpsEl = document.createElement("div"); fpsEl.className = "hud"; fpsEl.id = "hqFps"; document.body.appendChild(fpsEl);
   const QNAME = { low: "منخفضة", medium: "متوسطة", high: "عالية", ultra: "فائقة" };
   function setShadows(size) {
     renderer.shadowMap.enabled = size > 0;
