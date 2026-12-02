@@ -108,4 +108,36 @@ const vt = await HA.voiceTool(mz, "ads_draft", { patch: { headline: "عنوان 
 const vs = await HA.voiceTool(mz, "ads_submit", { action: "ads_campaign", params: { from_draft: true } }); ok(vs.ok && vs.card && vs.card.ads, "الصوت: ads_submit بيرجّع بطاقة (بدون تنفيذ)");
 ok(HA.voiceTools(mz).map(t => t.name).join() === "ads_read,ads_draft,ads_submit", "أدوات الصوت لمازن");
 ok(W.every(w => !JSON.stringify(w).includes("EAAR")), "ولا مفتاح حقيقي بالطلبات");
+
+// ═══ 🧩 الإنشاء بدون صورة/أكواد: أسماء المحافظات + وسائط آخر إعلان + الفيديو من المكتبة + الوصول للبوستات ═══
+const W2 = [];
+A._setFetch(async (url, o = {}) => { const u = new URL(url), path = u.pathname.replace("/v21.0/", ""), method = o.method || "GET", body = o.body ? Object.fromEntries(new URLSearchParams(o.body)) : Object.fromEntries(u.searchParams); W2.push({ path, method, body });
+  let j = { id: "X" + W2.length };
+  if (path === "search") j = { data: [{ key: { Amman: "1882", Zarqa: "1880" }[u.searchParams.get("q")] || "9999", name: u.searchParams.get("q"), country_code: "JO" }] };
+  else if (path === "act_123/ads") j = { data: [{ created_time: "2026-11-01", creative: { actor_id: "9", object_story_spec: { page_id: "9", video_data: { video_id: "V77", image_url: "https://x/t.jpg" } } } }, { created_time: "2026-10-01", creative: { actor_id: "8", effective_object_story_id: "8_55" } }] };
+  else if (path === "me/accounts") j = { data: [] };
+  else if (path === "act_123/advideos") j = { data: [{ id: "V1", title: "فيديو", length: 12.3, picture: "https://x/p.jpg" }] };
+  else if (path === "act_123/adimages") j = { data: [{ hash: "H1", name: "صورة", width: 1080, height: 1080 }] };
+  else if (path === "act_123" && method === "GET") j = { name: "حساب", currency: "USD" };
+  else if (path === "V5") j = { picture: "https://x/v5.jpg" };
+  return { ok: true, status: 200, json: async () => j }; });
+const geo = await A.resolveGeo({ geo_locations: { regions: [{ name: "عمان" }, { name: "الزرقاء" }, { key: "1881" }] } });
+ok(JSON.stringify(geo.geo_locations.regions) === '[{"key":"1882"},{"key":"1880"},{"key":"1881"}]', "أسماء المحافظات بالعربي ⇒ مفاتيح فيسبوك الحقيقية");
+ok(/محافظة عمان/.test(A.planCampaign({ page_id: "1", daily_budget: 5, primary_text: "x", targeting: { regions: ["عمان"] } }).details), "المحافظة بالاسم بتظهر بالبطاقة (ما بتنحذف)");
+ok(/تلقائياً/.test(A.planCampaign({ page_id: "1", daily_budget: 5, primary_text: "x" }).details), "بدون صورة ⇒ مقبولة (وسائط تلقائية)");
+const mv = await A.autoMedia("9"); ok(mv.video_id === "V77", "وسائط تلقائية: فيديو آخر إعلان للصفحة");
+const mp = await A.autoMedia("8"); ok(mp.post_id === "8_55", "وسائط تلقائية: بوست سابق إذا ما في فيديو/صورة");
+W2.length = 0; const cv = await A.createCampaign({ page_id: "9", daily_budget: 5, primary_text: "نص جديد", targeting: { regions: ["عمان"] } }, true, "test");
+const crA = W2.find(w => w.path === "act_123/adcreatives" && w.method === "POST"); const ad0 = W2.find(w => w.path === "act_123/adsets" && w.method === "POST");
+ok(cv.ok && ad0 && JSON.parse(ad0.body.targeting).geo_locations.regions[0].key === "1882", "الإنشاء بيحوّل المحافظة لمفتاحها قبل الإرسال");
+ok(crA && JSON.parse(crA.body.object_story_spec).video_data.video_id === "V77" && JSON.parse(crA.body.object_story_spec).video_data.message === "نص جديد", "الإعلان بيستعمل فيديو آخر إعلان للصفحة مع النص الجديد");
+W2.length = 0; await A.createCampaign({ page_id: "9", daily_budget: 5, primary_text: "فيديو مختار", video_id: "V5" }, true, "test");
+const crV = W2.find(w => w.path === "act_123/adcreatives" && w.method === "POST"); const oss = JSON.parse(crV.body.object_story_spec);
+ok(oss.video_data && oss.video_data.video_id === "V5" && oss.video_data.message === "فيديو مختار" && oss.video_data.image_url === "https://x/v5.jpg", "فيديو من المكتبة + نص جديد + صورة مصغّرة");
+const med = await A.accountMedia(); ok(med.videos[0].id === "V1" && med.images[0].hash === "H1", "مكتبة الحساب: فيديوهات وصور");
+const info = await A.accountRead("info"); ok(info.name === "حساب", "قراءة خصائص الحساب");
+let er = null; try { await A.accountRead("delete_everything"); } catch (x) { er = x; } ok(er && /غير معروفة/.test(er.message), "خاصية مش بالقائمة ⇒ مرفوضة (قراءة بس)");
+er = null; try { await A.pagePosts("9"); } catch (x) { er = x; } ok(er && /pages_read_engagement/.test(er.message), "بوستات الصفحة بدون صلاحية ⇒ رسالة واضحة شو الناقص");
+ok(W2.every(w => !(w.method === "POST" && /ads$|campaigns$/.test(w.path) && w.body.status === "ACTIVE")), "كل إشي بينعمل موقوف");
+
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);

@@ -29,6 +29,21 @@
   <div class="row" id="ranges"></div>
   <div class="stats" id="stats"></div>
   <div class="card" id="sugBox" style="display:none"><b>💡 اقتراحات من الأرقام</b><div id="sugs"></div></div>
+  <details class="card" id="newBox"><summary style="cursor:pointer;font-weight:700">➕ حملة جديدة (رسائل ماسنجر)</summary>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">
+      <label>الصفحة<br><select id="nPage" style="width:100%"></select></label>
+      <label>الميزانية اليومية ($)<br><input id="nBudget" type="number" min="1" value="10" style="width:100%"></label>
+      <label>العمر<br><input id="nAge1" type="number" value="25" style="width:45%"> – <input id="nAge2" type="number" value="55" style="width:45%"></label>
+      <label>الجنس<br><select id="nGender" style="width:100%"><option value="">الجنسين</option><option value="إناث">إناث</option><option value="ذكور">ذكور</option></select></label>
+    </div>
+    <div style="margin-top:10px">المحافظات (إذا ما اخترت ⇒ كل الأردن):<div id="nRegions" class="row" style="margin-top:6px"></div></div>
+    <label style="display:block;margin-top:10px">نص الإعلان<br><textarea id="nText" rows="4" style="width:100%" placeholder="مثلاً: جبنة بلدية طازة 🧀 نصيتين بـ30 دينار شامل التوصيل — ابعتلنا رسالة وبنوصلك لباب البيت"></textarea></label>
+    <label style="display:block;margin-top:6px">العنوان (اختياري)<br><input id="nHead" style="width:100%"></label>
+    <label style="display:block;margin-top:6px">🎬 من المكتبة (اختياري)<br><select id="nMedia" style="width:100%"><option value="">— تلقائي: فيديو/صورة آخر إعلان للصفحة —</option></select><span class="mut" id="nMediaNote"></span></label>
+    <label style="display:block;margin-top:6px">صورة الإعلان (اختياري — إذا ما رفعت، بستعمل فيديو/صورة آخر إعلان للصفحة)<br><input id="nImg" type="file" accept="image/*"></label>
+    <div class="row" style="margin-top:10px"><button class="b gray" id="nPrev">👁️ معاينة</button><button class="b play" id="nGo">✅ أنشئ الحملة (موقوفة)</button></div>
+    <pre id="nOut" style="white-space:pre-wrap;background:#f7f5f0;border-radius:8px;padding:10px;display:none"></pre>
+  </details>
   <div class="card"><table><thead><tr><th>الحملة</th><th>الصفحة</th><th>الحالة</th><th>الميزانية/يوم</th><th>الصرف</th><th>رسائل</th><th>تكلفة الرسالة</th><th>طلبات</th><th>تكلفة الطلب</th><th>CTR</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="11" class="mut">جاري التحميل…</td></tr></tbody></table></div>
   <p class="mut">💸 ولا قرش بينصرف بدونك: التشغيل وتغيير الميزانية بيسألوك أول، والنسخ الجديدة بتنعمل موقوفة. الطلبات مربوطة بطلبات البوت الحقيقية لنفس الصفحة (موزّعة حسب الصرف إذا الصفحة إلها أكثر من حملة).</p>
 </main>
@@ -59,6 +74,24 @@ $("rows").onclick = async (e) => {
   if (a === "dup") { if (!confirm("أعمل نسخة جديدة من الحملة؟ (بتنعمل موقوفة)")) return; r = await post(`${API}/campaigns/${id}/duplicate`); }
   alert(r && r.ok ? "✅ تم" : "❌ " + (r && r.error || "ما زبطت")); load();
 };
+const REG = ["عمان", "الزرقاء", "إربد", "البلقاء", "مادبا", "الكرك", "الطفيلة", "معان", "العقبة", "جرش", "عجلون", "المفرق"];
+$("nRegions").innerHTML = REG.map(r => `<label class="chip"><input type="checkbox" value="${r}"> ${r}</label>`).join("");
+j(API + "/pages").then(d => { $("nPage").innerHTML = (d.pages || []).map(p => `<option value="${esc(p.page_id)}">${esc(p.name)}</option>`).join(""); loadMedia(); });
+// الصورة بتتصغّر بالمتصفح (أقصى ضلع 1600 وJPEG) — أخف وأسرع، وفيسبوك بيقبلها
+let imgB64 = null; $("nImg").onchange = (e) => { const f = e.target.files[0]; if (!f) { imgB64 = null; return; } const img = new Image(); img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); imgB64 = c.toDataURL("image/jpeg", 0.88); URL.revokeObjectURL(img.src); }; img.src = URL.createObjectURL(f); };
+async function loadMedia() { const sel = $("nMedia"), pid = $("nPage").value; sel.length = 1; const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); };
+  const m = await j(API + "/media"); if (m.ok) { (m.videos || []).slice(0, 25).forEach(v => add("v:" + v.id, `🎬 فيديو: ${v.title || v.id} (${v.seconds}ث)`)); (m.images || []).slice(0, 25).forEach(i => add("i:" + i.hash, `🖼️ صورة: ${i.name || i.hash}`)); }
+  if (pid) { const p = await j(API + "/posts?page_id=" + pid); if (p.ok) p.rows.forEach(r => add("p:" + r.id, `📝 بوست: ${(r.text || "").slice(0, 50)} (❤️${r.reactions})`)); $("nMediaNote").textContent = p.ok ? "" : " (بوستات الصفحة: " + (p.error || "") + ")"; } }
+$("nPage").onchange = loadMedia;
+const mediaSpec = () => { const v = $("nMedia").value; return v.startsWith("v:") ? { video_id: v.slice(2) } : v.startsWith("i:") ? { image_hash: v.slice(2) } : v.startsWith("p:") ? { post_id: v.slice(2) } : {}; };
+const nSpec = () => ({ page_id: $("nPage").value, daily_budget: Number($("nBudget").value), primary_text: $("nText").value.trim(), headline: $("nHead").value.trim(), ...(imgB64 ? { image_base64: imgB64 } : mediaSpec()),
+  name: `${$("nPage").selectedOptions[0]?.textContent || "حملة"} — ${new Date().toISOString().slice(0, 10)}`,
+  targeting: { regions: [...document.querySelectorAll("#nRegions input:checked")].map(i => i.value), age_min: Number($("nAge1").value), age_max: Number($("nAge2").value), ...($("nGender").value ? { gender: $("nGender").value } : {}) } });
+$("nPrev").onclick = async () => { const r = await post(API + "/plan/campaign", { spec: nSpec() }); $("nOut").style.display = "block"; $("nOut").textContent = r.ok ? r.details : "❌ " + r.error; };
+$("nGo").onclick = async () => { const spec = nSpec(); const pr = await post(API + "/plan/campaign", { spec }); if (!pr.ok) { alert("❌ " + pr.error); return; }
+  if (!confirm(pr.details + "\n\nأنشئ الحملة؟ (بتنعمل موقوفة — ما بتصرف لحد ما تشغّلها)")) return; $("nGo").disabled = true; $("nOut").style.display = "block"; $("nOut").textContent = "⏳ جاري الإنشاء على فيسبوك…";
+  const r = await post(API + "/create/campaign", { spec, confirm: true, actor: "owner:page" }); $("nGo").disabled = false;
+  $("nOut").textContent = r.ok ? `✅ انعملت الحملة (موقوفة) — رقمها ${r.id}. شغّلها من الجدول تحت لما تكون جاهز.` : "❌ " + r.error; load(); };
 init();
 </script>
 </body>

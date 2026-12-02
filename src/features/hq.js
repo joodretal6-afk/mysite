@@ -457,6 +457,11 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
       } else if (v.ok) action = v.action; else actionError = v.error;
     }
   }
+  // 🎯 مازن: المدير قال «توكل/اتفقنا/ابعت…» والمسودة جاهزة بس الذكاء ما طلّع بطاقة ⇒ نطلّعها نحن (بدون الاعتماد على صيغة الرد)
+  if (hqAds.isAds(emp) && !action && !executed && /^\s*(توكل|توكّل|توكلنا|موافق|اتفقنا|ابعت|ابعتها|انشئ|أنشئ|نفذ|نفّذ|اعملها|يلا|تمام اعملها|اعتمد)/.test(String(question || ""))) {
+    const v = hqAds.validateAds(emp, "ads_campaign", { from_draft: true });
+    if (v.ok) action = v.action; else actionError = actionError || ("المسودة لسا ناقصة: " + v.error);
+  }
   return {
     ok: true, employee: { id: emp.id, name: emp.name, role: emp.role },
     answer: answer || null, ai_available: !!answer, action, action_error: actionError, executed, file, file_error: fileError,

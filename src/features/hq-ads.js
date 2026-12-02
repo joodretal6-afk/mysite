@@ -26,6 +26,10 @@ export const READ_TOOLS = {
   library: { d: "{q} مكتبة إعلانات Meta لمنافس/كلمة (أو رابط عام)", run: (a) => A.adLibrary(a.q) },
   competitor_plan: { d: "{page_id|page, competitors[], keywords[], custom_locations[], daily_budget, image_url} خطة غزو قانونية + مسودات حملات", run: (a) => A.competitorPlan(a) },
   draft: { d: "المسودة الحالية", run: (a, emp) => ({ draft: A.getDraft(emp.id), text: A.draftText(A.getDraft(emp.id)) }) },
+  posts: { d: "{page_id, limit} بوستات الصفحة (نص، صورة، تفاعل) — لتختار بوست للترويج (post_id)", run: (a) => A.pagePosts(a.page_id, a.limit) },
+  videos: { d: "{page_id, limit} فيديوهات الصفحة (عنوان، مدة، مشاهدات) — لتختار فيديو للإعلان (video_id)", run: (a) => A.pageVideos(a.page_id, a.limit) },
+  media: { d: "{kind: all|videos|images} مكتبة الحساب الإعلاني: فيديوهات (video_id) وصور (image_hash) جاهزة للاستعمال", run: (a) => A.accountMedia(a.kind || "all") },
+  account: { d: "{edge, params} أي خاصية بالحساب (قراءة): " + Object.keys(A.ACCOUNT_EDGES).join("/"), run: (a) => A.accountRead(a.edge || "info", a.params || {}) },
   log: { d: "آخر عمليات الإعلانات المسجّلة", run: () => A.actionsLog(15) }
 };
 export async function adsRead(emp, tool, args = {}) {
@@ -46,6 +50,7 @@ export function adsRules(emp, mode = "text") {
     `3) لما المدير يقول «موافق/توكل/ابعت»: ${mode === "voice" ? "نادِ ads_submit بـ action=ads_campaign و params {from_draft:true}" : "ACTION: {\"action\":\"ads_campaign\",\"params\":{\"from_draft\":true}}"} ⇒ بتطلع بطاقة فيها كل التفاصيل، وما بينبعت إشي لفيسبوك إلا لما يضغط «تأكيد». الحملة بتنعمل موقوفة، والتشغيل بطلب ثاني (ads_status ACTIVE) وتأكيد.\n` +
     `4) الجماهير: ads_audience {spec:{kind:"engagement",page_id,event:"messaged",days:180}} أو {kind:"buyers"} (أرقام المشترين بتتوحّد وتتشفّر SHA-256 — ولا رقم خام بيطلع؛ اشرح هالشي للمدير) ، والشبيه ads_lookalike {spec:{origin_audience_id, percent:1}}.\n` +
     `5) قوانين Meta: ${A.POLICY_NOTES.join(" ")}\n` +
+    `5.5) الوسائط: اسأل المدير أي فيديو/بوست/صورة بدّه، أو اقترح من posts/videos/media (الأقوى تفاعلاً). بالمسودة حط video_id (فيديو + نصك الجديد) أو post_id (ترويج بوست كما هو) أو image_hash؛ وإذا ما في إشي بنستعمل تلقائياً فيديو/صورة آخر إعلان للصفحة. المناطق بالاسم عادي (عمان، الزرقاء، إربد…) وبتتحول لحالها.\n` +
     `6) النص الإعلاني بلهجة أردنية: هوك بأول سطر، العرض والسعر الحقيقي من pages، دعوة «ابعتلنا رسالة». ما تذكر منافس بالاسم.\n`;
 }
 
