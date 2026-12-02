@@ -296,7 +296,9 @@ export function buildTargeting(t = {}) {
   const ids = (v) => list_(v).map(x => String(typeof x === "object" ? x.id : x)).filter(x => /^\d+$/.test(x)).map(id => ({ id }));
   if (ids(t.include_audiences).length) out.custom_audiences = ids(t.include_audiences);
   if (ids(t.exclude_audiences).length) out.excluded_custom_audiences = ids(t.exclude_audiences);
-  out.targeting_automation = { advantage_audience: t.advantage === false || t.advantage === 0 || t.advantage === "0" ? 0 : 1 };
+  // Advantage+ بيرفض حد أقصى للعمر < 65 أو حد أدنى > 25 كقيد ثابت ⇒ لما يتحدد عمر صريح بنطفيه
+  const ageLocked = out.age_max < 65 || out.age_min > 25;
+  out.targeting_automation = { advantage_audience: ageLocked || t.advantage === false || t.advantage === 0 || t.advantage === "0" ? 0 : 1 };
   if (t.placements === "facebook") { out.publisher_platforms = ["facebook", "messenger"]; out.facebook_positions = ["feed", "story", "marketplace"]; out.messenger_positions = ["messenger_home", "story"]; }
   else if (t.placements === "fb_ig") out.publisher_platforms = ["facebook", "instagram", "messenger"];
   return out;
@@ -446,8 +448,11 @@ export async function createCampaign(spec, confirm, actor = "owner") {
       const out = { ok: true, id: done.campaign_id, ...done, status: "PAUSED", summary: plan.summary };
       logAction(actor, "create_campaign", plan.summary, { spec, payload: P }, out, true); return out;
     } catch (e) {
-      logAction(actor, "create_campaign", plan.summary, { spec }, { error: e.message, partial: done }, false);
-      throw E(e.message + (done.campaign_id ? ` — انعمل جزء (موقوف): ${JSON.stringify(done)}` : ""), e.code || 502);
+      // تنظيف: الحملة الناقصة بتنحذف حتى ما يضل بقايا بالحساب
+      let cleaned = false;
+      if (done.campaign_id) { try { await graph(done.campaign_id, {}, "DELETE"); cleaned = true; } catch {} }
+      logAction(actor, "create_campaign", plan.summary, { spec }, { error: e.message, partial: done, cleaned }, false);
+      throw E(e.message + (done.campaign_id ? (cleaned ? " — الجزء اللي انعمل انحذف تلقائياً" : ` — انعمل جزء (موقوف): ${JSON.stringify(done)}`) : ""), e.code || 502);
     }
   });
 }

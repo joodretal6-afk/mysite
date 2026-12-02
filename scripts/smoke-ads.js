@@ -140,4 +140,7 @@ let er = null; try { await A.accountRead("delete_everything"); } catch (x) { er 
 er = null; try { await A.pagePosts("9"); } catch (x) { er = x; } ok(er && /pages_read_engagement/.test(er.message), "بوستات الصفحة بدون صلاحية ⇒ رسالة واضحة شو الناقص");
 ok(W2.every(w => !(w.method === "POST" && /ads$|campaigns$/.test(w.path) && w.body.status === "ACTIVE")), "كل إشي بينعمل موقوف");
 
+// ── عمر محدد ⇒ Advantage+ مطفي (فيسبوك بيرفض حد أقصى < 65 معه)
+{ const t1 = A.buildTargeting({ age_min: 25, age_max: 45 }), t2 = A.buildTargeting({});
+  ok(t1.targeting_automation.advantage_audience === 0 && t2.targeting_automation.advantage_audience === 1, "عمر محدد ⇒ Advantage+ مطفي، بدون عمر ⇒ شغال"); }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);
