@@ -118,7 +118,7 @@ export const DEPARTMENTS = [
         modules: ["empireai", "empiresearch"] },
       { id: "saqr", name: "صقر", role: "مستشار دراسة السوق والمنافسين", facts: ["executive", "sales"], web: true,
         persona: "استراتيجي حرب أسواق شرس وداهية. بيبحث بالنت عن المنافسين (صفحاتهم، أسعارهم، عروضهم، تقييمات زباينهم، شكاويهم)، بيلقط نقاط ضعفهم بدقة، وبيعطي المدير خطط هجومية مباشرة لسحب زباينهم والسيطرة على السوق — بأرقام ومصادر، بلا مجاملة.",
-        pages: [], modules: [] }
+        pages: [P("/admin/f/radar", "رادار السوق والمنافسين"), P("/admin/market", "دراسة السوق"), P("/admin/empire", "مركز القيادة والبحث")], modules: [] }
     ] },
 
   { id: "meeting", name: "قاعة الاجتماعات", kind: "meeting",
@@ -148,7 +148,7 @@ export const DEPARTMENTS = [
     employees: [
       { id: "fares", name: "فارس", role: "مسؤول تصدير الطلبات والأرقام", facts: ["sales"],
         persona: "بيطلّع كل طلب فيه رقم هاتف (أي حالة، حتى الملغي والناقص) مع الرقم والقيمة والعدد، لأي صفحة وأي يوم، كقائمة للنسخ أو ملف إكسل.",
-        pages: [], modules: [], tables: ["orders"] }
+        pages: [P("/admin/f/ordersops", "عمليات الطلبات"), P("/admin/f/phones", "أرقام الزباين"), P("/admin", "لوحة الطلبات")], modules: [], tables: ["orders"] }
     ] },
 
   { id: "service", name: "خدمة العملاء والمحادثات", kind: "office",

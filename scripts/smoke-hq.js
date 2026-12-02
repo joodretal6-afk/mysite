@@ -73,6 +73,8 @@ ok(slugs.length >= 30 && missingMods.length === 0, `كل وحدات الميزا
 ok(reg.DEPARTMENTS.filter(d => d.id !== "executive").every(d => d.employees.length >= 1), "كل قسم فيه موظف واحد على الأقل");
 ok(reg.DEPARTMENTS.find(d => d.id === "executive").employees.length === 0, "مكتب المدير العام إله لحاله — ما في موظفين فيه");
 for (const e of reg.allEmployees()) for (const a of e.actions || []) ok(!!reg.ACTIONS[a], `صلاحية ${e.name} «${a}» معرّفة`);
+// 🖥️ كل موظف كمبيوتره بيفتح صفحة حقيقية (كان صقر وفارس بلا صفحات ⇒ شاشة بيضا)
+for (const e of reg.allEmployees()) ok(Array.isArray(e.pages) && e.pages.length > 0 && e.pages.every(p => p && /^\//.test(p.path)), `كمبيوتر ${e.name} إله صفحات صحيحة`);
 
 // ═══ العمليات: تحقّق صارم قبل التنفيذ ═══
 const omar = hq.EMPLOYEES.find(e => e.id === "omar"), nour = hq.EMPLOYEES.find(e => e.id === "nour"), khaled = hq.EMPLOYEES.find(e => e.id === "khaled");
