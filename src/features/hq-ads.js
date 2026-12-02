@@ -29,6 +29,7 @@ export const READ_TOOLS = {
   posts: { d: "{page_id, limit} بوستات الصفحة (نص، صورة، تفاعل) — لتختار بوست للترويج (post_id)", run: (a) => A.pagePosts(a.page_id, a.limit) },
   videos: { d: "{page_id, limit} فيديوهات الصفحة (عنوان، مدة، مشاهدات) — لتختار فيديو للإعلان (video_id)", run: (a) => A.pageVideos(a.page_id, a.limit) },
   media: { d: "{kind: all|videos|images} مكتبة الحساب الإعلاني: فيديوهات (video_id) وصور (image_hash) جاهزة للاستعمال", run: (a) => A.accountMedia(a.kind || "all") },
+  object: { d: "{id, fields?} كل خصائص أي حملة/مجموعة/إعلان/كرييتيف/فيديو برقمه (حالة، مشاكل، مراجعة، توصيات، استهداف…)", run: (a) => A.objectRead(a.id, a.fields) },
   account: { d: "{edge, params} أي خاصية بالحساب (قراءة): " + Object.keys(A.ACCOUNT_EDGES).join("/"), run: (a) => A.accountRead(a.edge || "info", a.params || {}) },
   log: { d: "آخر عمليات الإعلانات المسجّلة", run: () => A.actionsLog(15) }
 };
