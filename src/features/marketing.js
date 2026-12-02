@@ -88,7 +88,7 @@ router.post("/ideas", async (req, res) => {
       "الشروط: باللهجة الأردنية البيضاء المحبّبة، كل فكرة مرقّمة (1-5) وفيها: عنوان جذاب + وصف سطرين لفكرة المنشور + نوعه (صورة/فيديو/سؤال تفاعلي...).\n" +
       "بدون مقدمات ولا خاتمة — الأفكار الخمسة مباشرة.";
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ topic, text });
   } catch (e) {
     console.error("marketing/ideas:", e.message);
@@ -112,7 +112,7 @@ router.post("/captions", async (req, res) => {
       "1) زاوية السعر والتوفير.\n2) زاوية الجودة والطعم البلدي.\n3) زاوية القصة والعاطفة (بيت، عيلة، ذكريات).\n" +
       "الأسلوب: لهجة أردنية بيضاء، 3-5 أسطر لكل كابشن، مع دعوة واضحة للطلب عبر الرسائل، وإيموجي خفيف بدون مبالغة. بدون أي مقدمات.";
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ product, text });
   } catch (e) {
     console.error("marketing/captions:", e.message);
@@ -135,7 +135,7 @@ router.post("/video-script", async (req, res) => {
       "\nالشكل المطلوب بالضبط: مشاهد مرقّمة، كل مشهد بسطر يبدأ بتوقيته مثل: (0-4 ثواني) وصف اللقطة | النص المسموع أو المكتوب على الشاشة.\n" +
       "خاتمة الفيديو: دعوة للطلب عبر رسائل الصفحة. اللهجة أردنية بسيطة، قابل للتصوير بموبايل داخل المحل. بدون مقدمات.";
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ product, text });
   } catch (e) {
     console.error("marketing/video-script:", e.message);
@@ -557,7 +557,7 @@ router.post("/hashtags", async (req, res) => {
       "3) 10 كلمات/عبارات إعلانية قصيرة بالعربي تصلح كعناوين إعلانات أو اهتمامات استهداف.\n" +
       "بدون أي مقدمات أو شرح إضافي.";
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ product, text });
   } catch (e) {
     console.error("marketing/hashtags:", e.message);

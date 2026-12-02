@@ -1105,8 +1105,11 @@ import { loadFeatures } from "../features/index.js";
 const FEATURE_MODULES = await loadFeatures();
 for (const f of FEATURE_MODULES) {
   adminRouter.use("/f-api/" + f.slug, requireAuth, f.router);
+  // بعض الوحدات واجهتها بصفحة ثانية (مش features-<slug>.html) — منحوّل بدل 404
+  const ALT_UI = { whatsapp: "/admin/whatsapp", search: "/admin/empire" };
+  const page = path.join(publicDir, "features-" + f.slug + ".html");
   adminRouter.get("/f/" + f.slug, requireAuth, (req, res) =>
-    res.sendFile(path.join(publicDir, "features-" + f.slug + ".html")));
+    fs.existsSync(page) ? res.sendFile(page) : res.redirect(ALT_UI[f.slug] || "/admin/features"));
 }
 // 🗺️ خريطة API الإدارة للسكرتيرة (تنبني من الراوترات نفسها)
 import { setRouteSources } from "../features/hq-routes.js";
