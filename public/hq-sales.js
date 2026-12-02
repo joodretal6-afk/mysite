@@ -257,20 +257,24 @@
   function setBubble(c) {
     const C = window.__hqSalesCtx, s = S.byId[c.d.page_id], st = c.d.angry ? "angry" : c.d.ordered ? "ordered" : "normal";
     // 😠 غاضب = أحمر · ✅ طالب = أزرق/أخضر بركن الطلبات · عادي = أخضر
-    if (c.tagState !== st || !c.tag) { if (c.tag) c.p.g.remove(c.tag); c.tagState = st; c.bubbleText = null;
+    if (c.tagState !== st || !c.tag) { if (c.tag) { c.p.g.remove(c.tag); freeLabel(c.tag); } c.tagState = st; c.bubbleText = null;
       const txt = st === "angry" ? `😠 غاضب · ${c.d.name} · ${s ? s.name : ""}` : st === "ordered" ? `✅ طلب #${c.d.ordered.id} · ${c.d.ordered.total}د · ${s ? s.name : ""}` : `${c.d.name} · ${s ? s.name : ""}`;
       c.tag = C.label(txt, 2.1, 0.24, st === "angry" ? { bg: "#5a0f12", color: "#ffb3b3" } : st === "ordered" ? { bg: "#0f3a22", color: "#b9f5c9" } : { bg: "#0e1118", color: "#2ee05a" }); c.tag.position.y = 2.1; c.p.g.add(c.tag); }
     c.it.label = `${c.d.angry ? "😠 زبون غاضب — " : ""}💬 احكي مع ${c.d.name} (${s ? s.name : ""})${c.d.ordered ? ` · ✅ طلب #${c.d.ordered.id}` : ""}`;
     const txt = c.d.last ? `«${c.d.last.slice(0, 38)}»` : "";
-    if (c.bubbleText !== txt) { c.bubbleText = txt; if (c.bubble) { c.p.g.remove(c.bubble); c.bubble = null; }
+    if (c.bubbleText !== txt) { c.bubbleText = txt; if (c.bubble) { c.p.g.remove(c.bubble); freeLabel(c.bubble); c.bubble = null; }
       if (txt) { c.bubble = C.label(txt, 2.4, 0.22, c.d.angry ? { bg: "#ffdddd", color: "#8a0f14" } : { bg: "#ffffff", color: "#111" }); c.bubble.position.y = 2.38; c.p.g.add(c.bubble); } }
     if (c.d.ordered && !c.leaving && c.zone == null && c.arrived) toZone(c);
   }
   function leave(c) { if (c.leaving) return; c.leaving = true; c.zone = null; c.route = [...storeExit(c), S.INSIDE, S.ENTRY]; }
+  // كل لافتة إلها خامة 1024px خاصة فيها ⇒ لازم تتحرر لما تتبدل/يطلع الزبون (كانت تتراكم بذاكرة كرت الشاشة)
+  function freeLabel(l) { if (!l) return; l.geometry.dispose(); if (l.material.map) l.material.map.dispose(); l.material.dispose(); }
   function remove(c) {
-    const C = window.__hqSalesCtx; C.scene.remove(c.p.g); const i = C.people.indexOf(c.p); if (i >= 0) C.people.splice(i, 1);
+    const C = window.__hqSalesCtx; C.scene.remove(c.p.g); c.p.gone = true; freeLabel(c.tag); freeLabel(c.bubble); c.tag = c.bubble = null;
+    if (c.p.ownAvatar && C.disposeTree) { C.disposeTree(c.p.ownAvatar); c.p.ownAvatar = null; } const i = C.people.indexOf(c.p); if (i >= 0) C.people.splice(i, 1);
     const j = C.interact.indexOf(c.it); if (j >= 0) C.interact.splice(j, 1); S.cust.delete(c.d.key); S.drawDir && S.drawDir(); hud();
   }
+  const faceLabel = (l, dist, g, pp) => { if (!l) return; l.visible = dist < 14; if (l.visible) l.lookAt(pp.x, l.position.y + g.position.y, pp.z); };
   window.__hqSalesTick = (dt, pp) => {
     if (!S.built) return; const nowOn = pp.z > SZ - 60; if (nowOn !== S.onFloor) setFloor(nowOn);
     let nearDoor = false;
@@ -278,7 +282,7 @@
       const p = c.p, g = p.g; c.it.pos.set(g.position.x, 1.4, g.position.z);
       if (Math.abs(g.position.x - S.INSIDE[0] - 1.5) < 3.2 && Math.abs(g.position.z - SZ) < 2.5) nearDoor = true;
       const dist = Math.hypot(pp.x - g.position.x, pp.z - g.position.z);
-      for (const l of [c.tag, c.bubble]) if (l) { l.visible = dist < 14; if (l.visible) l.lookAt(pp.x, l.position.y + g.position.y, pp.z); }
+      faceLabel(c.tag, dist, g, pp); faceLabel(c.bubble, dist, g, pp);
       const talking = S.chat && S.chat.key === c.d.key;
       if (c.route.length && !talking) {
         const [tx, tz] = c.route[0], dx = tx - g.position.x, dz = tz - g.position.z, d = Math.hypot(dx, dz);

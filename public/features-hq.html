@@ -2906,8 +2906,13 @@ function buildWorld() {
     if (e.code === "Escape") { if ($("meet").classList.contains("open")) closeMeeting(); else if ($("pc").classList.contains("open")) closePC(); else if (panel.mode) closePanel(); }
   });
   addEventListener("keyup", (e) => { keys[e.code] = false; });
+  // مفاتيح عالقة: لو راح التركيز (Alt+Tab / فتح نافذة) ما بيوصل keyup ⇒ كان اللاعب يضل يمشي لحاله
+  const clearKeys = () => { for (const k in keys) keys[k] = false; };
+  addEventListener("blur", clearKeys); document.addEventListener("visibilitychange", clearKeys);
+  // لو المتصفح رفض قفل الماوس (مثلاً بعد Esc مباشرة) كانت الشاشة تعلق بلا زر «ادخل»
+  document.addEventListener("pointerlockerror", () => { if (!controls.isLocked && !top.on && !panel.mode && !mapOpen) { lockedForUI = false; $("overlay").style.display = "flex"; } });
   controls.addEventListener("lock", () => { $("overlay").style.display = "none"; lockedForUI = false; });
-  controls.addEventListener("unlock", () => { if (!lockedForUI && !panel.mode && !mapOpen) $("overlay").style.display = "flex"; });
+  controls.addEventListener("unlock", () => { clearKeys(); if (!lockedForUI && !panel.mode && !mapOpen) $("overlay").style.display = "flex"; });
   $("enterBtn").onclick = () => controls.lock();
   sit = (x, z, lookZ) => { sitting = true; seatInfo = { x, z, yaw: lookZ > z ? 0 : Math.PI }; try { SND.seat(); } catch {} controls.getObject().position.set(x, 1.18, z); camera.lookAt(x, 1.0, lookZ); toast("جالس على مكتبك — E على الشاشات، أو E للوقوف"); stand = () => { sitting = false; controls.getObject().position.set(x, EYE, z + (z - lookZ) * 1.2); }; };
 
@@ -3267,7 +3272,7 @@ function buildWorld() {
     else { mx2.fillStyle = "rgba(255,255,255,.85)"; mx2.font = "700 15px Tahoma"; mx2.textAlign = "right"; mx2.fillText("خريطة المقر — N أو Esc للإغلاق", W - 16, 24); }
   }
   function toggleBigMap(v) { bigMap.on = v ?? !bigMap.on; mm.classList.toggle("big", bigMap.on); mm.width = bigMap.on ? 1400 : 440; mm.height = bigMap.on ? 900 : 440; drawMiniMap(); }
-  addEventListener("keydown", (e) => { if (e.code === "KeyN" && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) toggleBigMap(); else if (e.key === "Escape" && bigMap.on) toggleBigMap(false); });
+  addEventListener("keydown", (e) => { if (e.code === "KeyN" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) toggleBigMap(); else if (e.key === "Escape" && bigMap.on) toggleBigMap(false); });
   mm && mm.addEventListener("click", () => toggleBigMap());
   setInterval(() => { if (!document.hidden) drawMiniMap(); }, 100);
 
@@ -3312,6 +3317,8 @@ function buildWorld() {
   renderer.domElement.addEventListener("contextmenu", (e) => { if (top.on) e.preventDefault(); });
   addEventListener("wheel", (e) => { if (!top.on) return; top.h = Math.max(12, Math.min(220, top.h * (e.deltaY > 0 ? 1.12 : 0.89))); placeTop(); }, { passive: true });
 
+  let promptHTML;
+  function setPrompt(h) { if (h === promptHTML) return; promptHTML = h; const el = $("prompt"); if (h == null) el.style.display = "none"; else { el.innerHTML = h; el.style.display = "block"; } }
   function frame() {
     requestAnimationFrame(frame);
     // ⏸️ ما في داعي نرسم لما الشاشة مغطّاة (كمبيوتر/اجتماع) أو التبويب مخفي
@@ -3374,10 +3381,10 @@ function buildWorld() {
     }
     if (controls.isLocked) {
       if (now - (frame.lastFocus || 0) > 100) { frame.lastFocus = now; focus = findFocus(); }
-      if (voice.emp) { $("prompt").innerHTML = `🔴 بتحكي مع ${esc(voice.emp.name)} — احكي عادي · <kbd>E</kbd>إنهاء`; $("prompt").style.display = "block"; }
-      else if (focus) { $("prompt").innerHTML = `<kbd>E</kbd>${esc(focus.label)}`; $("prompt").style.display = "block"; } else $("prompt").style.display = "none";
+      // ما منلمس الـDOM إلا لما يتغير النص (كان innerHTML كل إطار ⇒ إعادة تخطيط مستمرة)
+      setPrompt(voice.emp ? `🔴 بتحكي مع ${esc(voice.emp.name)} — احكي عادي · <kbd>E</kbd>إنهاء` : focus ? `<kbd>E</kbd>${esc(focus.label)}` : null);
       const r = roomAt(obj.position.x, obj.position.z); if (r.id !== curRoom) { curRoom = r.id; $("roomLabel").textContent = r.name; }
-    } else $("prompt").style.display = "none";
+    } else setPrompt(null);
     updateWalkers(dt); updatePlayerBody(dt); updateBilliards(dt); updateQuest(dt); if (window.__hqSalesTick) try { window.__hqSalesTick(dt, pp); } catch (e) { console.warn("sales", e && e.message); }
     if (now - (frame.lastSnd || 0) > 100) { frame.lastSnd = now; let ne = 99; for (const p of Object.values(empPeople)) ne = Math.min(ne, Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z)); SND.tick(curRoom, ne); }
     if (post.active && post.composer) {
@@ -3385,10 +3392,12 @@ function buildWorld() {
       catch (e) { console.warn("post:", e && e.message); CINE = false; disposePost(); renderer.render(scene, camera); }
     } else renderer.render(scene, camera);
   }
+  // تحرير موارد كرت الشاشة لشجرة مش مشتركة (شخصيات ara3d، لافتات) — من غير هيك كانت تتراكم مع كل زبون
+  function disposeTree(o) { o.traverse(n => { if (n.geometry) n.geometry.dispose(); for (const m of [n.material].flat()) if (m) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); } }); }
   addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (post.composer) try { post.composer.setPixelRatio(renderer.getPixelRatio()); post.composer.setSize(innerWidth, innerHeight); } catch { disposePost(); } });
   frame(); refreshScreens(); setInterval(refreshScreens, 45000);
   // 🛍️ أدوات بناء طابق المبيعات (public/hq-sales.js)
-  window.__hqSalesCtx = { realPerson: async (p, spec) => { const g = await buildAvatar(spec); attachAvatar(p, g); return p; }, THREE, scene, camera, controls, M, box, kit, label, canvasTex, floor, wallX, wallZ, human, people, interact, colliders, H, EYE, GOLD, plant, toast, esc,
+  window.__hqSalesCtx = { realPerson: async (p, spec) => { const g = await buildAvatar(spec); if (p.gone) { if (!g.fbx) disposeTree(g.scene); return p; } attachAvatar(p, g); p.ownAvatar = g.fbx ? null : g.scene; return p; }, disposeTree, THREE, scene, camera, controls, M, box, kit, label, canvasTex, floor, wallX, wallZ, human, people, interact, colliders, H, EYE, GOLD, plant, toast, esc,
     teleport: (x, z, ry) => { sitting = false; controls.getObject().position.set(x, EYE, z); camera.rotation.set(0, ry || 0, 0); }, reception: { x0: -26, x1: X0, z0: ZS, z1: ZN } };
   return {
     unlock() { lockedForUI = true; if (controls.isLocked) controls.unlock(); $("overlay").style.display = "none"; },
