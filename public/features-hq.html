@@ -1538,7 +1538,7 @@ function buildWorld() {
   renderer.setPixelRatio(PRESET[QUALITY].dpr); renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = PRESET[QUALITY].shadows > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;   // الظلال ثابتة: بتنحسب مرة وحدة مش كل إطار
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9; renderer.outputColorSpace = THREE.SRGBColorSpace;
   $("scene").appendChild(renderer.domElement);
   // 🎬 تأثيرات سينمائية (توهّج ناعم، تنعيم حواف، تدريج ألوان، ظلال محيطية بالفائقة) — بس على «عالية» و«فائقة»
   let CINE = true; try { CINE = localStorage.getItem("hq-cine") !== "0"; } catch {}
@@ -1572,7 +1572,7 @@ function buildWorld() {
     scene.environment = env; scene.background = hdr; scene.backgroundIntensity = 1.0;
     // ضباب غروب دافي فوق المدينة بنفس لون الأفق (المكتب نفسه ما بيتأثر: أقرب جسم للضباب على بعد مئات الأمتار)
     if (scene.fog) { scene.fog.color.set(0xd2b896); scene.fog.near = 380; scene.fog.far = 4200; }
-    renderer.toneMappingExposure = 1.0; renderer.shadowMap.needsUpdate = true;
+    renderer.toneMappingExposure = 0.9; renderer.shadowMap.needsUpdate = true;
   }).catch((e) => console.warn("sky:", e && e.message));
   scene.background = canvasTex(16, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#5d8fc9"); g.addColorStop(.55, "#b9d3ea"); g.addColorStop(1, "#e9efe9"); x.fillStyle = g; x.fillRect(0, 0, w, h); });
   scene.fog = new THREE.Fog(0xcfdde8, 600, 5200);
@@ -1580,8 +1580,9 @@ function buildWorld() {
   const EYE = 1.65;
 
   // إضاءة: سماء دافية من فوق + ارتداد خشبي دافي من الأرض (بيعطي السقف لون طبيعي بدل الرمادي)
-  scene.add(new THREE.HemisphereLight(0xeef3ff, 0x8e877e, 1.1)); scene.add(new THREE.AmbientLight(0xfff1e0, 0.32));
-  const sun = new THREE.DirectionalLight(0xffe4c4, 2.5); sun.position.set(10, 45, 30); sun.castShadow = true;
+  // 🎨 هوية: إضاءة دافية 3000K تقريباً — سماء أخف + ارتداد جوزي من الأرض، والشمس هي اللي بتعطي العمق والظلال
+  scene.add(new THREE.HemisphereLight(0xfff1de, 0xa89580, 0.8)); scene.add(new THREE.AmbientLight(0xffe6cc, 0.16));
+  const sun = new THREE.DirectionalLight(0xffd9b0, 2.3); sun.position.set(10, 45, 30); sun.castShadow = true;
   sun.shadow.mapSize.set(PRESET[QUALITY].shadows || 1024, PRESET[QUALITY].shadows || 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 30, bottom: -30, near: 1, far: 140 }); sun.target.position.set(30, 0, 0); scene.add(sun, sun.target);
 
@@ -1638,11 +1639,19 @@ function buildWorld() {
     mat.map = ld("diff", true); mat.normalMap = ld("nor"); mat.roughnessMap = ld("rough"); mat.roughness = 1; mat.bumpMap = null; Object.assign(mat, extra);
     mat.userData.uvm = meters; mat.userData.tex = name; mat.needsUpdate = true;
   }
-  skin(M.carpet, "carpet016", 2.0); skin(M.carpet2, "carpet016", 2.0);
-  skin(M.wall, "beigewall001", 2.5, { color: new THREE.Color(0xffffff) });
-  skin(M.walnut, "blackwalnut01", 1.5, { color: new THREE.Color(0xffffff), envMapIntensity: 0.9 });
-  skin(M.marble, "marble01", 1.2, { color: new THREE.Color(0xffffff), envMapIntensity: 1.2 });
-  skin(M.ceiling, "officeceiling003", 1.2, { color: new THREE.Color(0xffffff), emissive: new THREE.Color(0x1a1917) });
+  // 🎨 لوحة الهوية: كحلي غامق · عاجي دافي · جوز · ذهبي شامبانيا · حجر طبيعي · زجاج
+  skin(M.carpet, "navycarpet", 2.0, { color: new THREE.Color(0xffffff), envMapIntensity: 0.4 });            // موكيت بلاطات كحلي (50×50سم)
+  skin(M.carpet2, "navycarpet", 2.0, { color: new THREE.Color(0xa49a90), envMapIntensity: 0.4 });           // نفس البلاطات بفحمي دافي
+  skin(M.wall, "ivoryplaster", 3.0, { color: new THREE.Color(0xffffff), envMapIntensity: 0.55 });          // جبس عاجي دافي (بدل البيج الوردي)
+  skin(M.walnut, "walnut066", 1.4, { color: new THREE.Color(0xffffff), envMapIntensity: 0.9 });            // جوز غامق حقيقي
+  skin(M.marble, "marble01", 1.2, { color: new THREE.Color(0xfaf6ee), envMapIntensity: 1.2 });
+  skin(M.ceiling, "ivoryplaster", 4.0, { color: new THREE.Color(0xfffcf6), emissive: new THREE.Color(0x77706a), normalScale: new THREE.Vector2(0.5, 0.5) }); M.ceiling.emissiveMap = M.ceiling.map;   // سقف جبس أبيض دافي ناعم
+  skin(M.desk, "travertine009", 1.4, { color: new THREE.Color(0xffffff), envMapIntensity: 1.0 }); M.desk.roughnessMap = null; M.desk.roughness = 0.38;   // أسطح مكاتب حجر فاتح
+  // ألواح جدران الغرف الفاخرة: شرائح جوز عمودية مع فواصل ذهب شامبانيا (معدن حقيقي بالـ metalnessMap)
+  M.panel = tex("walnutslat", 1.2, { color: new THREE.Color(0xd8ccc4), envMapIntensity: 1.0 }, { metal: true });
+  M.pot = tex("darkstone", 0.8, { envMapIntensity: 1.1 });   // أحواض حجر غامق بدل الفخار الوردي
+  M.rack.color.setHex(0x3e4c6c); M.walnutSolid = new THREE.MeshStandardMaterial({ color: 0x3a2619, roughness: 0.42, envMapIntensity: 0.9 });   // جوز سادة لموديلات UV-ها ممطوطة M.rackBeam.color.setHex(0xb48c52); M.rackBeam.metalness = 0.75; M.rackBeam.roughness = 0.35;
+  M.fabric.color.setHex(0xffffff); M.wallDark.color.setHex(0x1d2636); M.skirt.color.setHex(0x1f1a17); M.cove.color.setHex(0xf7f2e9);
   { const ir = texLoader.load(`${API}/asset/t-imperfection-rough.jpg`); ir.wrapS = ir.wrapT = THREE.RepeatWrapping; M.glass.roughnessMap = ir; M.glass.roughness = 0.35; M.glass.needsUpdate = true; }
   // تكرار الخامة حسب المقاس الحقيقي للجسم (بدل ما تنمط على كل وجه)
   function worldUV(geo, w, h, d, meters) {
@@ -1753,9 +1762,9 @@ function buildWorld() {
 
   const doors = [], interact = [], people = [], screens = [];
   const meetSeats = [], empPeople = {}; let meetSpot = null;
-  const panelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1de, emissiveIntensity: 2.2, roughness: 0.6 });
-  const panelFrame = new THREE.MeshStandardMaterial({ color: 0xd9dadb, roughness: 0.35, metalness: 0.7 });
-  const ceilingLights = (r) => { for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 4.5) for (let z = r.z0 + 2.5; z < r.z1 - 1; z += 4.5) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), panelMat); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, z); scene.add(p); box(1.3, 0.012, 1.3, panelFrame, x, H - 0.006, z, { cast: false }); } };
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe2bd, emissiveIntensity: 1.6, roughness: 0.6 });   // LED دافي 3000K
+  const panelFrame = new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.32, metalness: 0.85 });   // إطار شامبانيا
+  const ceilingLights = (r) => { for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 4.5) for (let z = r.z0 + 2.5; z < r.z1 - 1; z += 4.5) { const p = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.09), panelMat); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, z); scene.add(p); box(2.48, 0.012, 0.15, panelFrame, x, H - 0.006, z, { cast: false }); } };
 
 
   // ═════════ 🛋️ الديكور المرفوع (كنب تشسترفيلد، أبواب خشب ومزخرفة، أنتيكات، ركن ألعاب) ═════════
@@ -1871,7 +1880,7 @@ function buildWorld() {
   const ST = { k: 0.0254, chair: [4.75, -10.7], desk: [-1.1, 28.2], deskHalf: [44, 18], chairHalf: [16.2, 16.4], screen: { c: [32.9, 41.2, 39.6], n: [-0.563, 0.184, -0.806], yaw: -145 * Math.PI / 180, tilt: 10.6 * Math.PI / 180, w: 0.64, h: 0.33 } };   // مقاسة من نقاط الشاشة بالموديل (PCA)
   if (window.__stationGLB) {
     const STMAT = {
-      "Material__25": M.leather, "wire_127127127-2": M.walnut, "wire_127127127": M.steel,
+      "Material__25": M.leather, "wire_127127127-2": M.walnutSolid, "wire_127127127": M.steel,
       "01___Default": new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.25, metalness: 0.4 }),
       "01___Default-2": new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.4, metalness: 0.6 }),
       "Material__2": new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.6 }), "Material__2-2": new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.5 }),
@@ -3280,9 +3289,9 @@ function buildWorld() {
 
   // 🌈 ثيمات الألوان (بتتغير فوراً لأن الأجسام المدموجة بتشارك نفس المواد)
   const THEMES = {
-    lux: { wall: 0xe8e5df, carpet: 0xffffff, carpet2: 0xffffff, fabric: 0x5b6470, desk: 0xf2f0ec, hemi: 0xeef3ff, amb: 0xfff4e6 },
-    fresh: { wall: 0xf3fbf6, carpet: 0x9fe3cf, carpet2: 0xffd9a8, fabric: 0x2fb39a, desk: 0xffffff, hemi: 0xf4fff9, amb: 0xfffaf0 },
-    ocean: { wall: 0xeef6fb, carpet: 0x8fc3e8, carpet2: 0xb9d8ee, fabric: 0x2e6f9e, desk: 0xf7fbff, hemi: 0xe9f6ff, amb: 0xf2f8ff }
+    lux: { wall: 0xffffff, carpet: 0xffffff, carpet2: 0xa49a90, fabric: 0xffffff, desk: 0xffffff, hemi: 0xfff1de, amb: 0xffe6cc },
+    fresh: { wall: 0xeef8f0, carpet: 0xb8f0dc, carpet2: 0xf0dcc0, fabric: 0x8fd6c4, desk: 0xffffff, hemi: 0xf6fff8, amb: 0xfff6ea },
+    ocean: { wall: 0xecf3f8, carpet: 0xd6e8ff, carpet2: 0xc4d4e4, fabric: 0x9cc4e4, desk: 0xf6f9fc, hemi: 0xeef6ff, amb: 0xf4f8ff }
   };
   let THEME = "lux"; try { THEME = localStorage.getItem("hq-theme") || "lux"; } catch {}
   const hemiL = scene.children.find(o => o.isHemisphereLight), ambL = scene.children.find(o => o.isAmbientLight);
