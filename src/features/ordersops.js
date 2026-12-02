@@ -4,6 +4,7 @@
 // جولة توصيل، سائقين، كشف تكرار، خط زمني، ملاحظات، متأخرة، طلب يدوي
 // ═══════════════════════════════════════════════════════════
 import { Router } from "express";
+import { jordanNow, jordanDayStart } from "../bot/utils.js";
 import { db, retryDb, listOrders, saveOrder, getOrder } from "../db/database.js";
 
 export const slug = "ordersops";
@@ -113,7 +114,7 @@ router.post("/bulk-status", (req, res) => {
 router.get("/prep-sheet", (req, res) => {
   try {
     const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || "")) ? String(req.query.date) : null;
-    const start = dateStr ? new Date(dateStr + "T00:00:00").getTime() : new Date(new Date().toDateString()).getTime();
+    const start = jordanDayStart(dateStr || jordanNow().day);   // حدود اليوم بتوقيت الأردن
     if (!Number.isFinite(start)) return res.status(400).json({ error: "تاريخ غير صالح" });
     const end = start + 24 * 3600 * 1000;
     const rows = retryDb(() => db.prepare(
@@ -131,7 +132,7 @@ router.get("/prep-sheet", (req, res) => {
       }
     }
     const items = [...agg.values()].sort((a, b) => b.qty - a.qty);
-    res.json({ date: dateStr || new Date(start).toISOString().slice(0, 10), ordersCount: rows.length, items });
+    res.json({ date: dateStr || jordanNow(start).day, ordersCount: rows.length, items });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "فشل توليد ورقة التحضير" });

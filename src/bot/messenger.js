@@ -10,7 +10,7 @@ export async function graphSend(pageToken, payload) {
     try {
       const res = await fetch(
         `https://graph.facebook.com/${CONFIG.GRAPH_VERSION}/me/messages?access_token=${pageToken}`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15000) }
       );
       if (res.ok) return true;
       const err = await res.text();
@@ -96,7 +96,8 @@ export async function notifyTelegram(message) {
     await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: CONFIG.TELEGRAM_CHAT_ID, text: message })
+      body: JSON.stringify({ chat_id: CONFIG.TELEGRAM_CHAT_ID, text: message }),
+      signal: AbortSignal.timeout(15000)
     });
   } catch (e) {
     console.error("Telegram failed:", e && e.message);
@@ -106,7 +107,7 @@ export async function notifyTelegram(message) {
 // تحميل وتحويل الصوت
 export async function fetchAudioAsBase64(audioUrl) {
   try {
-    const response = await fetch(audioUrl);
+    const response = await fetch(audioUrl, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) return null;
     const arrayBuffer = await response.arrayBuffer();
     if (arrayBuffer.byteLength > 15 * 1024 * 1024) return null;

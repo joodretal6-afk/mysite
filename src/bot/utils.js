@@ -22,3 +22,15 @@ export function bufferToBase64(buffer) {
   }
   return Buffer.from(binary, "binary").toString("base64");
 }
+
+// 🕐 توقيت الأردن (UTC+3 ثابت) — مستقل عن منطقة توقيت الخادم.
+// الخادم غالباً على UTC، فـ new Date().getHours() بيعطي ساعة غلط بـ3 ساعات.
+export const JORDAN_OFFSET_MS = 3 * 3600 * 1000;
+export function jordanNow(ts = Date.now()) {
+  const d = new Date(Number(ts) + JORDAN_OFFSET_MS);
+  return { hour: d.getUTCHours(), day: d.toISOString().slice(0, 10) };
+}
+/** بداية يوم "YYYY-MM-DD" بتوقيت الأردن كـ ms */
+export function jordanDayStart(dayStr) {
+  return Date.parse(dayStr + "T00:00:00+03:00");
+}

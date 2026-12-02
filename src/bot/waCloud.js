@@ -69,7 +69,8 @@ const cloudProvider = {
     if (!token || !phoneId) return { ok: false, error: "ناقص TOKEN أو PHONE_ID (اضبطهم كمتغيّرات بيئة)" };
     try {
       const r = await fetch(`${GRAPH}/${phoneId}?fields=verified_name,display_phone_number,quality_rating`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(15000)
       });
       const d = await r.json();
       if (!r.ok) return { ok: false, error: d?.error?.message || `HTTP ${r.status}` };
@@ -107,7 +108,8 @@ const cloudProvider = {
       const r = await fetch(`${GRAPH}/${phoneId}/messages`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15000)
       });
       const d = await r.json();
       if (!r.ok) return { ok: false, error: d?.error?.message || `HTTP ${r.status}`, raw: d };
