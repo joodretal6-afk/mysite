@@ -635,7 +635,7 @@ router.post("/standup/ai-summary", async (req, res) => {
       "أنت مساعد فريق مبيعات أجبان أردني. لخّص وقائع الاجتماع الصباحي التالية بنقاط عربية قصيرة وواضحة، " +
       "ثم اقترح 3 أولويات عملية لليوم. لا تستخدم Markdown معقداً — نقاط بسيطة فقط.\n\nالوقائع:\n" + facts;
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ summary: text });
   } catch (e) {
     console.error(e);
