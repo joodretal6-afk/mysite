@@ -12,7 +12,7 @@ export const slug = "ads";
 export const title = "إعلانات فيسبوك";
 export const icon = "📣";
 export const router = Router();
-router.use(express.json());
+router.use(express.json({ limit: "12mb" }));   // صور الإعلانات المرفوعة
 
 const GV = "v21.0";
 const TZ = 3 * 3600000, DAY = 864e5;
@@ -283,7 +283,7 @@ const GENDER = { "ذكور": [1], "رجال": [1], male: [1], m: [1], 1: [1], "�
 const list_ = (v) => v == null || v === "" ? [] : Array.isArray(v) ? v : String(v).split(/[،,]/).map(x => x.trim()).filter(Boolean);
 export function buildTargeting(t = {}) {
   const geo = {};
-  const regions = list_(t.regions).map(r => typeof r === "object" ? { key: String(r.key || r.id) } : /^\d+$/.test(r) ? { key: r } : null).filter(Boolean);
+  const regions = list_(t.regions).map(r => typeof r === "object" ? (r.key || r.id ? { key: String(r.key || r.id) } : r.name ? { name: String(r.name) } : null) : /^\d+$/.test(r) ? { key: r } : { name: String(r) }).filter(Boolean);
   const cities = list_(t.cities).map(c => typeof c === "object" ? { key: String(c.key || c.id), radius: Number(c.radius) || 15, distance_unit: "kilometer" } : /^\d+$/.test(c) ? { key: c, radius: 15, distance_unit: "kilometer" } : null).filter(Boolean);
   const pins = list_(t.custom_locations).filter(p => typeof p === "object" && +p.latitude && +p.longitude).map(p => ({ latitude: +p.latitude, longitude: +p.longitude, radius: Math.min(80, Math.max(1, +p.radius || 3)), distance_unit: "kilometer" }));
   if (regions.length) geo.regions = regions; if (cities.length) geo.cities = cities; if (pins.length) geo.custom_locations = pins;
@@ -302,7 +302,7 @@ export function buildTargeting(t = {}) {
   return out;
 }
 export function targetingAr(t) {
-  const g = t.geo_locations, where = g.countries ? "كل الأردن" : [...(g.regions || []).map(r => "محافظة#" + r.key), ...(g.cities || []).map(c => `مدينة#${c.key} (${c.radius}كم)`), ...(g.custom_locations || []).map(p => `دبوس ${p.latitude},${p.longitude} (${p.radius}كم)`)].join("، ");
+  const g = t.geo_locations, where = g.countries ? "كل الأردن" : [...(g.regions || []).map(r => r.name ? "محافظة " + r.name : "محافظة#" + r.key), ...(g.cities || []).map(c => `مدينة#${c.key} (${c.radius}كم)`), ...(g.custom_locations || []).map(p => `دبوس ${p.latitude},${p.longitude} (${p.radius}كم)`)].join("، ");
   return `${where} · عمر ${t.age_min}–${t.age_max} · ${t.genders ? (t.genders[0] === 1 ? "ذكور" : "إناث") : "الجنسين"}` +
     (t.flexible_spec ? ` · اهتمامات: ${t.flexible_spec[0].interests.map(i => i.name || i.id).join("، ")}` : "") +
     (t.custom_audiences ? ` · يشمل جماهير: ${t.custom_audiences.map(x => x.id).join("، ")}` : "") +
@@ -320,7 +320,7 @@ export function planCampaign(spec = {}) {
   if (objective === "OUTCOME_SALES" && !(/^\d+$/.test(String(s.pixel_id || "")) && /^https?:\/\//.test(String(s.link || "")))) throw E("حملة المبيعات (موقع) بدها pixel_id ورابط link — للطلب عالماسنجر استعمل objective=messages");
   const primary = String(s.primary_text || "").trim(), headline = String(s.headline || "").trim();
   if (!s.post_id && !primary) throw E("ناقص نص الإعلان (primary_text)");
-  if (!s.post_id && !(s.image_url || s.image_hash)) throw E("ناقص صورة الإعلان (image_url) أو رقم بوست موجود (post_id)");
+  // الصورة: رابط، أو صورة مرفوعة من الصفحة (base64)، أو تلقائياً صورة آخر إعلان لنفس الصفحة بالحساب
   if (s.image_url && !/^https:\/\//.test(String(s.image_url))) throw E("رابط الصورة لازم يبدأ بـ https://");
   const cbo = s.budget_level === "campaign", name = String(s.name || `مازن — ${new Date().toISOString().slice(0, 10)}`).slice(0, 120), cents = Math.round(budget * 100);
   const campaign = { name, objective, status: "PAUSED", special_ad_categories: [], buying_type: "AUCTION",
@@ -332,7 +332,7 @@ export function planCampaign(spec = {}) {
     ...(msgr ? { optimization_goal: "CONVERSATIONS", destination_type: "MESSENGER", promoted_object: { page_id } }
              : { optimization_goal: "OFFSITE_CONVERSIONS", destination_type: "WEBSITE", promoted_object: { pixel_id: String(s.pixel_id), custom_event_type: "PURCHASE" } }) };
   const cta = msgr ? { type: "MESSAGE_PAGE", value: { app_destination: "MESSENGER" } } : { type: "SHOP_NOW", value: { link: s.link } };
-  const ld = { message: primary, link: msgr ? MSGR_LINK : s.link, call_to_action: cta, image_hash: s.image_hash || "{{image_hash}}" };
+  const ld = { message: primary, link: msgr ? MSGR_LINK : s.link, call_to_action: cta, image_hash: s.image_hash || (s.image_url || s.image_base64 ? "{{image_hash}}" : s.video_id ? "{{video}}" : "{{auto_image}}") };
   if (headline) ld.name = headline; if (s.description) ld.description = String(s.description);
   const creative = s.post_id ? { name: name + " — بوست", object_story_id: /_/.test(String(s.post_id)) ? String(s.post_id) : `${page_id}_${s.post_id}` }
     : { name: name + " — تصميم", object_story_spec: { page_id, link_data: ld } };
@@ -342,9 +342,77 @@ export function planCampaign(spec = {}) {
     `🎯 الهدف: ${msgr ? "رسائل ماسنجر (طلبات دفع عند الاستلام) — تحسين على المحادثات" : "مبيعات موقع (Pixel " + s.pixel_id + ")"} · الصفحة ${page_id}`,
     `💰 الميزانية: ${budget}/يوم ${cbo ? "(مستوى الحملة CBO)" : "(مستوى المجموعة ABO)"} — السقف ${maxDaily}`,
     `👥 الجمهور: ${targetingAr(targeting)}`,
-    s.post_id ? `🖼️ الإعلان: بوست موجود ${creative.object_story_id}` : `✍️ النص: «${primary}»${headline ? `\n🔤 العنوان: «${headline}»` : ""}\n🖼️ الصورة: ${s.image_url || "hash " + s.image_hash}\n🔘 الزر: ${msgr ? "أرسل رسالة" : "تسوّق الآن"}`
+    s.post_id ? `🖼️ الإعلان: بوست موجود ${creative.object_story_id}` : `✍️ النص: «${primary}»${headline ? `\n🔤 العنوان: «${headline}»` : ""}\n🖼️ الصورة: ${s.video_id ? "فيديو " + s.video_id : s.image_url ? s.image_url : s.image_base64 ? "صورة مرفوعة" : s.image_hash ? "hash " + s.image_hash : "تلقائياً: صورة آخر إعلان لنفس الصفحة"}\n🔘 الزر: ${msgr ? "أرسل رسالة" : "تسوّق الآن"}`
   ];
-  return { summary: `إنشاء حملة «${name}» موقوفة بميزانية ${budget}/يوم`, details: lines.join("\n"), payload: { campaign, adset, creative, ad, image_url: s.image_url || null } };
+  return { summary: `إنشاء حملة «${name}» موقوفة بميزانية ${budget}/يوم`, details: lines.join("\n"), payload: { campaign, adset, creative, ad, image_url: s.image_url || null, image_base64: s.image_base64 || null, page_id, video_id: s.video_id ? String(s.video_id) : null, video_thumb: s.video_thumb || null } };
+}
+async function uploadBytes(b64) {
+  const raw = String(b64).replace(/^data:image\/\w+;base64,/, ""); if (raw.length > 11e6) throw E("الصورة أكبر من 8MB");
+  const j = await graph(`${acct()}/adimages`, { bytes: raw }, "POST"); const img = Object.values(j.images || {})[0]; if (!img?.hash) throw E("فيسبوك ما رجّع hash للصورة", 502); return img.hash;
+}
+/** وسائط آخر إعلان لنفس الصفحة (فيديو/صورة/بوست) — عشان المدير ما يضطر يرفع إشي كل مرة */
+export async function autoMedia(page_id) {
+  // من إعلانات الصفحة نفسها (الأحدث أول) — أدق من تصفّح كل تصاميم الحساب
+  const ads = await graph(`${acct()}/ads`, { fields: "created_time,creative{actor_id,image_hash,thumbnail_url,effective_object_story_id,object_story_spec{page_id,video_data{video_id,image_url,image_hash},link_data{image_hash},photo_data{image_hash}}}", limit: 300 });
+  const items = (ads.data || []).sort((x, y) => String(y.created_time).localeCompare(String(x.created_time))).map(a => a.creative).filter(Boolean);
+  let post = null;
+  for (const c of items) {
+    const pid = String(c.object_story_spec?.page_id || c.actor_id || ""); if (pid !== String(page_id)) continue;
+    const v = c.object_story_spec?.video_data; if (v?.video_id) return { video_id: v.video_id, image_url: v.image_url || c.thumbnail_url || null, image_hash: v.image_hash || null };
+    const h = c.object_story_spec?.link_data?.image_hash || c.object_story_spec?.photo_data?.image_hash || c.image_hash; if (h) return { image_hash: h };
+    if (!post && c.effective_object_story_id) post = c.effective_object_story_id;
+  }
+  if (post) return { post_id: post };
+  throw E("ما لقيت فيديو أو صورة من إعلان سابق لهالصفحة — ارفع صورة من صفحة الإعلانات أو ابعت رابطها");
+}
+export async function autoImage(page_id) { const m = await autoMedia(page_id); if (m.image_hash && !m.video_id) return m.image_hash; throw E("آخر إعلان للصفحة فيديو/بوست مش صورة"); }
+// ═══ 🎬 مكتبة الوسائط: بوستات وفيديوهات الصفحات + صور وفيديوهات الحساب الإعلاني ═══
+// البوستات/الفيديوهات بدها توكن صفحة من /me/accounts (لازم الصفحات مضافة لمستخدم النظام + pages_read_engagement)
+let _pageTok = { at: 0, map: {} };
+async function pageToken(page_id) {
+  if (Date.now() - _pageTok.at > 30 * 60000) { _pageTok = { at: Date.now(), map: {} }; try { const j = await graph("me/accounts", { fields: "id,name,access_token", limit: 100 }); for (const p of j.data || []) _pageTok.map[p.id] = p.access_token; } catch {} }
+  return _pageTok.map[String(page_id)] || null;
+}
+export const PAGE_ACCESS_HELP = "ما عندي وصول لبوستات/فيديوهات هالصفحة — لازم تضيف الصفحات لمستخدم النظام (تحكم كامل) وتطلّع مفتاح جديد فيه pages_read_engagement و pages_show_list";
+async function pageGraph(page_id, path, params) {
+  const tok = await pageToken(page_id); if (!tok) throw E(PAGE_ACCESS_HELP, 403);
+  const u = new URL(`https://graph.facebook.com/${GV}/${path}`); for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, String(v)); u.searchParams.set("access_token", tok);
+  const r = await _fetch(u.toString(), {}); const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw E(metaErrorAr(j.error, r.status), 502); return j;
+}
+export async function pagePosts(page_id, limit = 15) {
+  const j = await pageGraph(page_id, `${page_id}/posts`, { fields: "id,message,created_time,full_picture,permalink_url,attachments{media_type,type},shares,reactions.summary(true),comments.summary(true)", limit: Math.min(50, Number(limit) || 15) });
+  return (j.data || []).map(p => ({ id: p.id, at: p.created_time, text: String(p.message || "").slice(0, 300), image: p.full_picture || null, type: p.attachments?.data?.[0]?.media_type || p.attachments?.data?.[0]?.type || "status", link: p.permalink_url, reactions: p.reactions?.summary?.total_count || 0, comments: p.comments?.summary?.total_count || 0, shares: p.shares?.count || 0 }));
+}
+export async function pageVideos(page_id, limit = 15) {
+  const j = await pageGraph(page_id, `${page_id}/videos`, { fields: "id,title,description,created_time,length,picture,permalink_url,views", limit: Math.min(50, Number(limit) || 15) });
+  return (j.data || []).map(v => ({ id: v.id, title: v.title || "", text: String(v.description || "").slice(0, 200), at: v.created_time, seconds: Math.round(v.length || 0), thumb: v.picture, link: v.permalink_url ? "https://facebook.com" + v.permalink_url : null, views: v.views || 0 }));
+}
+export async function accountMedia(kind = "all", limit = 20) {
+  const out = {};
+  if (kind !== "images") out.videos = ((await graph(`${acct()}/advideos`, { fields: "id,title,created_time,length,picture", limit })).data || []).map(v => ({ id: v.id, title: v.title, at: v.created_time, seconds: Math.round(v.length || 0), thumb: v.picture }));
+  if (kind !== "videos") out.images = ((await graph(`${acct()}/adimages`, { fields: "hash,name,url,created_time,width,height", limit })).data || []).map(i => ({ hash: i.hash, name: i.name, url: i.url, at: i.created_time, size: `${i.width}x${i.height}` }));
+  return out;
+}
+// ═══ 🔎 أي خاصية بالحساب الإعلاني (قائمة مسموحة — قراءة بس) ═══
+export const ACCOUNT_EDGES = { info: "", campaigns: "campaigns", adsets: "adsets", ads: "ads", adcreatives: "adcreatives", adimages: "adimages", advideos: "advideos", customaudiences: "customaudiences", saved_audiences: "saved_audiences", adspixels: "adspixels", rules: "adrules_library", activities: "activities", users: "users", insights: "insights", instagram_accounts: "instagram_accounts", promote_pages: "promote_pages", minimum_budgets: "minimum_budgets", delivery_estimate: "delivery_estimate" };
+export async function accountRead(edge = "info", params = {}) {
+  if (!Object.prototype.hasOwnProperty.call(ACCOUNT_EDGES, edge)) throw E("خاصية غير معروفة. المتاح: " + Object.keys(ACCOUNT_EDGES).join("، "));
+  const p = { ...(params || {}) }; delete p.access_token; if (edge !== "info" && !p.limit) p.limit = 50;
+  if (edge === "info" && !p.fields) p.fields = "name,account_status,disable_reason,currency,timezone_name,amount_spent,spend_cap,balance,min_daily_budget,funding_source_details,business{name},owner,capabilities,is_prepay_account,age,user_tasks";
+  const j = await graph(ACCOUNT_EDGES[edge] ? `${acct()}/${ACCOUNT_EDGES[edge]}` : acct(), p);
+  return j.data ? { rows: j.data, more: !!j.paging?.next } : j;
+}
+const JO_REG = { "عمان": "Amman", "عمّان": "Amman", "الزرقاء": "Zarqa", "الزرقا": "Zarqa", "اربد": "Irbid", "إربد": "Irbid", "البلقاء": "Balqa", "السلط": "Balqa", "مادبا": "Madaba", "الكرك": "Karak", "الطفيلة": "Tafilah", "معان": "Ma'an", "العقبة": "Aqaba", "جرش": "Jerash", "عجلون": "Ajloun", "المفرق": "Mafraq" };
+/** أسماء المحافظات ⇒ مفاتيح Meta الحقيقية (بحث adgeolocation) */
+export async function resolveGeo(t) {
+  const g = t && t.geo_locations; if (!g || !g.regions) return t;
+  const out = [];
+  for (const r of g.regions) { if (r.key) { out.push({ key: r.key }); continue; }
+    const q = JO_REG[String(r.name).trim()] || String(r.name).trim();
+    const j = await graph("search", { type: "adgeolocation", location_types: ["region"], country_code: "JO", q, limit: 5 });
+    const hit = (j.data || []).find(x => x.country_code === "JO") || (j.data || [])[0];
+    if (!hit) throw E(`ما لقيت المحافظة «${r.name}» عند فيسبوك`); out.push({ key: String(hit.key) }); }
+  return { ...t, geo_locations: { ...g, regions: out } };
 }
 async function uploadImage(url) {
   const r = await _fetch(url, {}); if (!r.ok) throw E("ما قدرت أنزّل الصورة من الرابط");
@@ -358,7 +426,19 @@ export async function createCampaign(spec, confirm, actor = "owner") {
   return serial(async () => {
     const A = acct(), P = plan.payload, done = {};
     try {
-      if (P.creative.object_story_spec && P.creative.object_story_spec.link_data.image_hash === "{{image_hash}}") P.creative.object_story_spec.link_data.image_hash = await uploadImage(P.image_url);
+      const LD = P.creative.object_story_spec && P.creative.object_story_spec.link_data;
+      if (LD && LD.image_hash === "{{image_hash}}") LD.image_hash = P.image_base64 ? await uploadBytes(P.image_base64) : await uploadImage(P.image_url);
+      if (LD && P.video_id) {   // فيديو مختار من المكتبة + نص جديد
+        let thumb = P.video_thumb || null; if (!thumb) { try { thumb = (await graph(String(P.video_id), { fields: "picture" })).picture || null; } catch {} }
+        P.creative = { name: P.creative.name, object_story_spec: { page_id: P.page_id, video_data: { video_id: String(P.video_id), message: LD.message, ...(LD.name ? { title: LD.name } : {}), call_to_action: LD.call_to_action, ...(thumb ? { image_url: thumb } : {}) } } };
+      } else
+      if (LD && LD.image_hash === "{{auto_image}}") {
+        const md = await autoMedia(P.page_id);
+        if (md.video_id) P.creative = { name: P.creative.name, object_story_spec: { page_id: P.page_id, video_data: { video_id: md.video_id, message: LD.message, ...(LD.name ? { title: LD.name } : {}), call_to_action: LD.call_to_action, ...(md.image_hash ? { image_hash: md.image_hash } : { image_url: md.image_url }) } } };
+        else if (md.image_hash) LD.image_hash = md.image_hash;
+        else P.creative = { name: P.creative.name, object_story_id: md.post_id };   // بوست سابق (نصه الأصلي)
+      }
+      P.adset.targeting = await resolveGeo(P.adset.targeting);
       done.campaign_id = (await graph(`${A}/campaigns`, P.campaign, "POST")).id;
       done.adset_id = (await graph(`${A}/adsets`, { ...P.adset, campaign_id: done.campaign_id }, "POST")).id;
       done.creative_id = (await graph(`${A}/adcreatives`, P.creative, "POST")).id;
@@ -516,6 +596,14 @@ router.get("/orders", (req, res) => res.json({ ok: true, ...pageOrders(String(re
 router.get("/audit", (req, res) => send(res, audit(String(req.query.range || "30d"))));
 router.get("/library", (req, res) => send(res, adLibrary(req.query.q)));
 router.get("/log", (req, res) => res.json({ ok: true, rows: actionsLog(req.query.limit) }));
-router.post("/create/campaign", (req, res) => send(res, createCampaign(req.body?.spec, req.body?.confirm === true, req.body?.actor).then(r => { if (req.body?.draft_owner) clearDraft(req.body.draft_owner); return r; })));
+router.post("/plan/campaign", express.json({ limit: "12mb" }), (req, res) => { try { const p = planCampaign(req.body?.spec || {}); res.json({ ok: true, summary: p.summary, details: p.details }); } catch (e) { res.status(e.code || 400).json({ ok: false, error: e.message }); } });
+// مكتبة الوسائط اختيارية بالصفحة: الفشل (بلا ربط/صلاحية) بيرجع ok:false بدون خطأ HTTP
+const soft = (res, p) => Promise.resolve().then(() => p).then(r => res.json({ ok: true, ...r }), e => res.json({ ok: false, error: e.message, rows: [] }));
+router.get("/media", (req, res) => soft(res, accountMedia(String(req.query.kind || "all"))));
+router.get("/posts", (req, res) => soft(res, pagePosts(String(req.query.page_id || ""), req.query.limit).then(rows => ({ rows }))));
+router.get("/videos", (req, res) => soft(res, pageVideos(String(req.query.page_id || ""), req.query.limit).then(rows => ({ rows }))));
+router.get("/account/:edge", (req, res) => { const q = { ...req.query }; send(res, accountRead(req.params.edge, q)); });
+router.get("/pages", (req, res) => pagesCatalog().then(p => res.json({ ok: true, pages: p })));
+router.post("/create/campaign", express.json({ limit: "12mb" }), (req, res) => send(res, createCampaign(req.body?.spec, req.body?.confirm === true, req.body?.actor).then(r => { if (req.body?.draft_owner) clearDraft(req.body.draft_owner); return r; })));
 router.post("/create/audience", (req, res) => send(res, createAudience(req.body?.spec, req.body?.confirm === true, req.body?.actor)));
 router.post("/create/lookalike", (req, res) => send(res, createLookalike(req.body?.spec, req.body?.confirm === true, req.body?.actor)));
