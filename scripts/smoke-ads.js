@@ -1,0 +1,34 @@
+// 🧪 إعلانات فيسبوك (بدون نت): قراءة الحملات، ربط الطلبات، حراس الصرف (تأكيد + سقف)، والنسخ موقوفة
+process.env.DB_PATH = "./data/smoke-ads.db";
+if (/platform\.db/.test(process.env.DB_PATH)) { console.error("🔴 رفض: قاعدة الإنتاج"); process.exit(1); }
+import fs from "node:fs";
+const wipe = () => ["", "-wal", "-shm"].forEach(x => { try { fs.rmSync(process.env.DB_PATH + x); } catch {} }); wipe();
+let fail = 0, pass = 0; const ok = (c, m) => { if (c) { pass++; console.log("✅ " + m); } else { fail++; console.log("❌ " + m); } };
+process.env.META_ADS_TOKEN = "TEST"; process.env.META_AD_ACCOUNT_ID = "123"; process.env.META_ADS_MAX_DAILY = "20";
+const { db } = await import("../src/db/database.js"); await new Promise(r => setTimeout(r, 300));
+const A = await import("../src/features/ads.js");
+const calls = [];
+A._setFetch(async (url, o = {}) => { const u = new URL(url); calls.push({ path: u.pathname, method: o.method || "GET", body: o.body ? Object.fromEntries(new URLSearchParams(o.body)) : null });
+  const p = u.pathname.replace("/v21.0/", ""); let j = {};
+  if (p === "act_123/campaigns") j = { data: [{ id: "11", name: "غزة", effective_status: "ACTIVE", daily_budget: "1000" }, { id: "22", name: "خسرانة", effective_status: "ACTIVE" }] };
+  else if (p === "act_123/insights") j = { data: [{ campaign_id: "11", spend: "10", ctr: "2", cpm: "1", actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "20" }, { action_type: "onsite_conversion.messaging_first_reply", value: "15" }] }, { campaign_id: "22", spend: "8", actions: [] }] };
+  else if (p === "act_123/adsets") j = { data: [{ campaign_id: "11", promoted_object: { page_id: "P1" }, status: "ACTIVE" }, { campaign_id: "22", daily_budget: "500", promoted_object: { page_id: "P2" }, status: "ACTIVE" }] };
+  else if (p === "11" && (o.method || "GET") === "GET") j = { daily_budget: "1000" };
+  else if (p === "11/copies") j = { copied_campaign_id: "33" };
+  else j = { success: true };
+  return { ok: true, status: 200, json: async () => j }; });
+const now = Date.now(); db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,status,created_at) VALUES (?,?,?,?,?,?,?)").run("P1", "أجبان غزة", "s1", "شخل (2)", 30, "جديد", now);
+db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,status,created_at) VALUES (?,?,?,?,?,?,?)").run("P1", "أجبان غزة", "s2", "سوبر (1)", 18, "ملغي", now);
+const d = await A.campaigns("today"); const g = d.campaigns.find(c => c.id === "11"), l = d.campaigns.find(c => c.id === "22");
+ok(g.messages === 20, "الرسائل بتنعد مرة وحدة (مش مضاعفة)");
+ok(g.page_id === "P1" && g.orders === 1 && g.revenue === 30 && g.cost_per_order === 10, "الطلبات من البوت مربوطة بالحملة (والملغي مش محسوب)");
+ok(g.daily_budget === 10 && l.daily_budget === 5, "الميزانية اليومية (مستوى الحملة أو المجموعات)");
+ok(A.suggest(d).some(s => s.id === "22" && s.kind === "pause"), "اقتراح وقف الحملة اللي بتصرف بلا نتيجة");
+let e = null; try { await A.setStatus("11", "ACTIVE", false); } catch (x) { e = x; } ok(e && e.needConfirm && !calls.some(c => c.method === "POST"), "التشغيل بدون تأكيد مرفوض وما انبعت إشي لفيسبوك");
+await A.setStatus("11", "PAUSED"); ok(calls.some(c => c.method === "POST" && c.path.endsWith("/11") && c.body.status === "PAUSED"), "الإيقاف بيشتغل بدون تأكيد");
+e = null; try { await A.setBudget("11", 50, true); } catch (x) { e = x; } ok(e && /السقف/.test(e.message), "ميزانية فوق السقف مرفوضة");
+e = null; try { await A.setBudget("11", 15, false); } catch (x) { e = x; } ok(e && e.needConfirm, "تغيير الميزانية بدون تأكيد مرفوض");
+await A.setBudget("11", 15, true); ok(calls.some(c => c.method === "POST" && c.path.endsWith("/11") && c.body.daily_budget === "1500"), "الميزانية بتتغير بالسنت");
+const dup = await A.duplicate("11"); ok(dup.new_id === "33" && calls.some(c => c.path.endsWith("/11/copies") && c.body.status_option === "PAUSED"), "النسخة الجديدة بتنعمل موقوفة");
+ok(calls.every(c => !JSON.stringify(c).includes("EAAR")), "ما في مفتاح حقيقي بالاختبار");
+console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);

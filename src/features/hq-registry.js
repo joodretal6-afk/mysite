@@ -235,7 +235,7 @@ export const DEPARTMENTS = [
     employees: [
       { id: "nour", name: "نور", role: "مديرة التسويق", female: true, facts: ["marketing"],
         persona: "بتقرأ الحملات والمحادثات ونسبة التحويل، وبتعطي توصيات من الأرقام فقط.",
-        pages: [P("/admin/f/marketing", "استوديو التسويق"), P("/admin/f/videos", "فيديوهات المنتجات")], modules: ["marketing", "videos"] },
+        pages: [P("/admin/f/ads", "إعلانات فيسبوك"), P("/admin/f/marketing", "استوديو التسويق"), P("/admin/f/videos", "فيديوهات المنتجات")], modules: ["ads", "marketing", "videos"] },
       { id: "karim", name: "كريم", role: "أخصائي النمو ودراسة السوق", facts: ["marketing"],
         persona: "بيتابع رادار السوق ودراسات السوق وفرص التوسع.",
         pages: [P("/admin/f/growth", "النمو والتوسع"), P("/admin/f/radar", "رادار السوق اليومي"), P("/admin/market", "دراسة السوق")],
