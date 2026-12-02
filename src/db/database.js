@@ -798,7 +798,8 @@ export function salesReport() {
     "SELECT COUNT(*) c, COALESCE(SUM(total),0) s FROM orders WHERE status != 'ملغي' AND created_at >= ?"
   ).get(fromTs));
   return {
-    today: q(new Date().setHours(0, 0, 0, 0)),
+    // بداية اليوم بتوقيت الأردن (UTC+3) — مش منتصف ليل الخادم
+    today: q(Date.parse(new Date(now + 3 * 3600000).toISOString().slice(0, 10) + "T00:00:00+03:00")),
     week:  q(now - 7 * day),
     month: q(now - 30 * day),
     all:   retryDb(() => db.prepare("SELECT COUNT(*) c, COALESCE(SUM(total),0) s FROM orders WHERE status != 'ملغي'").get())

@@ -208,7 +208,7 @@ router.get("/integrity/ai", async (req, res) => {
       `- مبالغ شاذة (أكبر من ${g.outlier_threshold} دينار أي 5× المتوسط ${g.avg_order}): ${g.outliers.length}\n` +
       "اكتب تقييماً موجزاً بالعربية (4-6 أسطر): خطورة كل نوع، أيها يُعالج أولاً، وخطوات عملية للتصحيح والوقاية. بدون مقدمات وبدون تنسيق Markdown.";
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ text });
   } catch (e) { console.error(e); res.status(500).json({ error: "فشل التحليل الذكي" }); }
 });

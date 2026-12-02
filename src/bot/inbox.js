@@ -16,7 +16,7 @@ export async function fetchConversations(pageId, { limit = 30 } = {}) {
   const fields = "unread_count,updated_time,message_count,participants,messages.limit(1){message,from,created_time}";
   const url = `${GRAPH}/${pageId}/conversations?platform=messenger&fields=${encodeURIComponent(fields)}&limit=${limit}&access_token=${token}`;
 
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
   const data = await res.json();
   if (data.error) throw new Error(data.error.message || "خطأ في جلب المحادثات");
 
@@ -50,7 +50,7 @@ export async function collectConversationsInRange(pageId, fromTs, toTs, cap = 30
   let guard = 0;   // حماية من الحلقات اللانهائية
   while (url && out.length < cap && guard < 40) {
     guard++;
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
     const data = await res.json();
     if (data.error) throw new Error(data.error.message || "خطأ في جلب المحادثات");
 
@@ -83,7 +83,7 @@ export async function fetchMessages(pageId, conversationId, { limit = 50 } = {})
   const fields = `participants,messages.limit(${limit}){message,from,created_time}`;
   const url = `${GRAPH}/${conversationId}?fields=${encodeURIComponent(fields)}&access_token=${token}`;
 
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
   const data = await res.json();
   if (data.error) throw new Error(data.error.message || "خطأ في جلب الرسائل");
 

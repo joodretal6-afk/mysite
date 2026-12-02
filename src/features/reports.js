@@ -165,7 +165,7 @@ router.get("/weekly/ai", async (req, res) => {
       `- أفضل صفحة: ${w.current.best_page ? w.current.best_page.name + " (" + w.current.best_page.sales + " دينار)" : "لا يوجد"}\n` +
       "اكتب تحليلاً تنفيذياً موجزاً بالعربية (5-7 أسطر): تقييم الأداء، أهم ملاحظة، وثلاث توصيات عملية قصيرة. بدون مقدمات وبدون تنسيق Markdown.";
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ text });
   } catch (e) { console.error(e); res.status(500).json({ error: "فشل التحليل الذكي" }); }
 });

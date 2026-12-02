@@ -101,7 +101,7 @@ router.post("/review", async (req, res) => {
     });
 
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({
       review: text,
       threads: threads.map(t => ({ page_name: t.page_name, sender_id: t.sender_id, cnt: t.cnt, last_at: t.last_at }))
@@ -128,7 +128,7 @@ router.post("/faq", async (req, res) => {
       "نسّق الناتج كقائمة مرقّمة: السؤال ثم الإجابة المقترحة تحته. أجب بالعربية فقط.\n\nالرسائل:\n" + sample;
 
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ faq: text, analyzed: rows.length });
   } catch (e) {
     console.error("botquality/faq:", e.message);
@@ -167,7 +167,7 @@ router.post("/summary", async (req, res) => {
       "ماذا طلب الزبون، ماذا رد البوت، هل اكتمل الطلب أم لا، وأي نقطة مهمة تحتاج متابعة بشرية.\n\n" + transcriptOf(msgs);
 
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ summary: text, count: msgs.length });
   } catch (e) {
     console.error("botquality/summary:", e.message);
@@ -301,7 +301,7 @@ router.post("/simulate", async (req, res) => {
       "الزبون: " + message + "\nالبوت:";
 
     const text = await askAI(prompt);
-    if (!text) return res.status(500).json({ error: "تعذّر الاتصال بالذكاء" });
+    if (!text) return res.status(503).json({ error: "تعذّر الاتصال بالذكاء" });
     res.json({ reply: text });
   } catch (e) {
     console.error("botquality/simulate:", e.message);

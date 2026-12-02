@@ -145,10 +145,14 @@
         </tr>`).join('');
     }
 
-    function copyOne(p, btn){ navigator.clipboard.writeText(p).then(()=>{ btn.textContent='✓'; setTimeout(()=>btn.textContent='نسخ',1200); }); }
+    function copyText(t){ // نسخ آمن: الحافظة تتطلب https — منرجع لـ execCommand لو مش متاحة
+      if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t).catch(()=>legacyCopy(t));
+      return Promise.resolve().then(()=>legacyCopy(t)); }
+    function legacyCopy(t){ const a=document.createElement('textarea'); a.value=t; a.style.position='fixed'; a.style.opacity='0'; document.body.appendChild(a); a.select(); try{document.execCommand('copy');}catch(e){} a.remove(); }
+    function copyOne(p, btn){ copyText(p).then(()=>{ btn.textContent='✓'; setTimeout(()=>btn.textContent='نسخ',1200); }); }
     document.getElementById('copyAll').addEventListener('click',()=>{
       const txt = DATA.map(x=>x.phone).join('\n');
-      navigator.clipboard.writeText(txt).then(()=>alert('اننسخت '+DATA.length+' رقم'));
+      copyText(txt).then(()=>alert('اننسخت '+DATA.length+' رقم'));
     });
     document.getElementById('csvBtn').addEventListener('click',()=>{
       const rows = [['الرقم','عدد المرات','عدد العملاء','الصفحات','أول ظهور','آخر ظهور']].concat(
