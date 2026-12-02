@@ -119,11 +119,11 @@
       else { sign.position.set(cx, 2.95, fz - inward * 0.11); sign.rotation.y = side > 0 ? Math.PI : 0; scene.add(sign); }
       // 🏷️ بوسترات على زجاج الواجهة: الأسعار يمين الباب، والعروض يسار الباب
       const offers = Object.entries(s.offers || {}).flatMap(([prod, o]) => Object.entries(o || {}).map(([q, v]) => `${q} ${prod} بـ ${v}د`));
-      const poster = (title, lines, px, hot) => { const t = canvasTex(512, 720, (x, w, h) => { x.fillStyle = hot ? "#b3261e" : "#fffaf0"; x.fillRect(0, 0, w, h); x.fillStyle = hot ? "#ffd54a" : k.color; x.fillRect(0, 0, w, 130);
-          x.fillStyle = hot ? "#b3261e" : "#1b1b1b"; x.textAlign = "center"; x.font = "900 72px Tahoma"; x.fillText(title, w / 2, 95); x.fillStyle = hot ? "#fff" : "#1b1b1b";
-          (lines.length ? lines : ["زورونا 🌿"]).slice(0, 6).forEach((ln, i) => { x.font = `800 ${ln.length > 16 ? 38 : 46}px Tahoma`; x.fillText(ln, w / 2, 220 + i * 84); });
-          x.font = "700 34px Tahoma"; x.fillText(s.name, w / 2, h - 34); });
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.55), new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.45, roughness: 0.6 }));
+      const poster = (title, lines, px, hot) => { const t = canvasTex(512, 720, (x, w, h) => { x.clearRect(0, 0, w, h); x.textAlign = "center"; x.lineJoin = "round"; x.lineWidth = 8; x.strokeStyle = "rgba(0,0,0,.8)";
+          const T = (str, y, f, col) => { x.font = f; x.strokeText(str, w / 2, y); x.fillStyle = col; x.fillText(str, w / 2, y); };
+          T(title, 95, "900 72px Tahoma", hot ? "#ffd54a" : "#e3c17a");
+          (lines.length ? lines : ["زورونا 🌿"]).slice(0, 6).forEach((ln, i) => T(ln, 220 + i * 84, `800 ${ln.length > 16 ? 38 : 46}px Tahoma`, "#ffffff")); });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.55), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
         m.position.set(px, 2.55, fz + (SHOP ? inward * 0.05 : -inward * 0.045)); m.rotation.y = side > 0 ? Math.PI : 0; scene.add(m); };
       poster("الأسعار", Object.entries(s.prices || {}).map(([n, v]) => `${n}: ${v}د`), SHOP ? ML(-3.8, 0)[0] : cx + 2.6 * (side > 0 ? -1 : 1), false);
       poster("🔥 العروض", offers.length ? offers : ["توصيل لكل المملكة"], SHOP ? ML(3.9, 0)[0] : cx - 2.6 * (side > 0 ? -1 : 1), true);
@@ -342,22 +342,31 @@
     // 😠 غاضب = أحمر · ✅ طالب = أزرق/أخضر بركن الطلبات · عادي = أخضر
     if (c.tagState !== st || !c.tag) { if (c.tag) { c.p.g.remove(c.tag); freeLabel(c.tag); } c.tagState = st; c.bubbleText = null;
       const txt = st === "angry" ? `😠 غاضب · ${c.d.name} · ${s ? s.name : ""}` : st === "ordered" ? `✅ طلب #${c.d.ordered.id} · ${c.d.ordered.total}د · ${s ? s.name : ""}` : `${c.d.name} · ${s ? s.name : ""}`;
-      c.tag = C.label(txt, 2.1, 0.24, st === "angry" ? { bg: "#5a0f12", color: "#ffb3b3" } : st === "ordered" ? { bg: "#0f3a22", color: "#b9f5c9" } : { bg: "#0e1118", color: "#2ee05a" }); c.tag.position.y = 2.1; c.p.g.add(c.tag); }
+      c.tag = textSprite(txt, st === "angry" ? "#ff6b6b" : st === "ordered" ? "#7fe3a2" : "#8ff0b0"); c.tag.position.y = 2.02; c.p.g.add(c.tag); }
     c.it.label = `${c.d.angry ? "😠 زبون غاضب — " : ""}💬 احكي مع ${c.d.name} (${s ? s.name : ""})${c.d.ordered ? ` · ✅ طلب #${c.d.ordered.id}` : ""}`;
     const txt = c.d.last ? `«${c.d.last.slice(0, 38)}»` : "";
     if (c.bubbleText !== txt) { c.bubbleText = txt; if (c.bubble) { c.p.g.remove(c.bubble); freeLabel(c.bubble); c.bubble = null; }
-      if (txt) { c.bubble = C.label(txt, 2.4, 0.22, c.d.angry ? { bg: "#ffdddd", color: "#8a0f14" } : { bg: "#ffffff", color: "#111" }); c.bubble.position.y = 2.38; c.p.g.add(c.bubble); } }
+      if (txt) { c.bubble = textSprite(txt, c.d.angry ? "#ffb3b3" : "#ffffff", 46); c.bubble.position.y = 2.2; c.p.g.add(c.bubble); } }
     if (c.d.ordered && !c.leaving && c.zone == null && c.arrived) toZone(c);
   }
   function leave(c) { if (c.leaving) return; c.leaving = true; c.zone = null; c.route = [...storeExit(c), S.INSIDE, S.ENTRY]; }
   // كل لافتة إلها خامة 1024px خاصة فيها ⇒ لازم تتحرر لما تتبدل/يطلع الزبون (كانت تتراكم بذاكرة كرت الشاشة)
-  function freeLabel(l) { if (!l) return; l.geometry.dispose(); if (l.material.map) l.material.map.dispose(); l.material.dispose(); }
+  // 🏷️ اسم/كلام الزبون: نص شفاف بلا خلفية (حدود غامقة عشان ينقرأ)، صغير، وبيطلّع عليك دايماً
+  function textSprite(text, color, hPx = 54) {
+    const C = window.__hqSalesCtx, cv = document.createElement("canvas"), x = cv.getContext("2d"); x.font = `800 ${hPx}px Tajawal, Tahoma, Arial`;
+    const w = Math.min(2048, Math.ceil(x.measureText(text).width) + 40); cv.width = w; cv.height = hPx + 30;
+    x.font = `800 ${hPx}px Tajawal, Tahoma, Arial`; x.direction = "rtl"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round";
+    x.lineWidth = 9; x.strokeStyle = "rgba(0,0,0,.85)"; x.strokeText(text, w / 2, cv.height / 2); x.fillStyle = color; x.fillText(text, w / 2, cv.height / 2);
+    const t = new C.THREE.CanvasTexture(cv); t.colorSpace = C.THREE.SRGBColorSpace; t.anisotropy = 4;
+    const sp = new C.THREE.Sprite(new C.THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); const k = 0.0017; sp.scale.set(w * k, cv.height * k, 1); sp.renderOrder = 5; sp.isTag = true; return sp;
+  }
+  function freeLabel(l) { if (!l) return; if (!l.isSprite) l.geometry.dispose(); if (l.material.map) l.material.map.dispose(); l.material.dispose(); }
   function remove(c) {
     const C = window.__hqSalesCtx; C.scene.remove(c.p.g); c.p.gone = true; freeLabel(c.tag); freeLabel(c.bubble); c.tag = c.bubble = null;
     if (c.p.ownAvatar && C.disposeTree) { C.disposeTree(c.p.ownAvatar); c.p.ownAvatar = null; } const i = C.people.indexOf(c.p); if (i >= 0) C.people.splice(i, 1);
     const j = C.interact.indexOf(c.it); if (j >= 0) C.interact.splice(j, 1); S.cust.delete(c.d.key); S.drawDir && S.drawDir(); hud();
   }
-  const faceLabel = (l, dist, g, pp) => { if (!l) return; l.visible = dist < 14; if (l.visible) l.lookAt(pp.x, l.position.y + g.position.y, pp.z); };
+  const faceLabel = (l, dist, g, pp) => { if (!l) return; l.visible = dist < 7 && dist > 0.9; if (l.visible && !l.isSprite) l.lookAt(pp.x, l.position.y + g.position.y, pp.z); };
   window.__hqSalesTick = (dt, pp) => {
     if (!S.built) return; const nowOn = pp.z > SZ - 60; if (nowOn !== S.onFloor) setFloor(nowOn);
     let nearDoor = false;
