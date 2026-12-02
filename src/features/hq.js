@@ -1029,7 +1029,7 @@ export async function generateTexture(key) {
     if (r.ok) {
       const j = await r.r.json().catch(() => ({})); const item = j?.data?.[0] || {};
       let buf = item.b64_json ? Buffer.from(item.b64_json, "base64") : null;
-      if (!buf && item.url) { try { const ir = await fetch(item.url); if (ir.ok) buf = Buffer.from(await ir.arrayBuffer()); } catch {} }
+      if (!buf && item.url) { try { const ir = await fetch(item.url, { signal: AbortSignal.timeout(20000) }); if (ir.ok) buf = Buffer.from(await ir.arrayBuffer()); } catch {} }
       if (buf && buf.length > 60) { fsx.mkdirSync(TEX_DIR, { recursive: true }); fsx.writeFileSync(texFile(key), buf); return { model: a.model }; }
       errors.push(`${a.model}: ما رجعت صورة`);
     } else {

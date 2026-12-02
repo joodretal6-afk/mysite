@@ -14,6 +14,7 @@ import { SESSIONS_KV, countUsers, getUser, createUser, ordersStats, migrateFromT
 import { handleEvent } from "./bot/handler.js";
 import { adminRouter } from "./admin/routes.js";
 import { PAGES } from "./bot/brain.js";
+import { jordanNow } from "./bot/utils.js";
 import { sendText, notifyTelegram } from "./bot/messenger.js";
 import { whatsappEnabled, handleWhatsAppMessage } from "./bot/whatsapp.js";
 import { captureEnabled, captureDelayMs, archiveExternal, captureOrderFrom,
@@ -287,12 +288,11 @@ async function radarScan() {
 }
 
 function dailyJobsTick() {
-  const now = new Date();
-  const day = now.toISOString().slice(0, 10);
-  if (now.getHours() >= DAILY_REPORT_HOUR && _lastReportDay !== day) {
+  const { hour, day } = jordanNow();   // توقيت الأردن — الخادم غالباً على UTC
+  if (hour >= DAILY_REPORT_HOUR && _lastReportDay !== day) {
     _lastReportDay = day; dailyReport();
   }
-  if (now.getHours() >= RADAR_HOUR && _lastRadarDay !== day) {
+  if (hour >= RADAR_HOUR && _lastRadarDay !== day) {
     _lastRadarDay = day; radarScan();   // بالخلفية — ما منستنى
   }
   if (_lastBackupDay !== day) {   // نسخة احتياطية أول تشغيل باليوم
@@ -365,7 +365,12 @@ app.post("/webhook", async (req, res) => {
           // 🎣 رد الصفحة (echo): ممكن يكون ذكاء ميتا أو موظف من
           //    الموبايل. البوت بيتجاهله، بس منأرشفه حتى يكون
           //    تاريخ المحادثة كامل ونعرف مين رد فعلاً.
-          if (event?.message?.is_echo) { await captureEcho(entry.id, event); continue; }
+          if (event?.message?.is_echo) {
+            // .catch: فشل أرشفة صدى ما لازم يوقف معالجة باقي أحداث الدفعة
+            await Promise.resolve().then(() => captureEcho(entry.id, event))
+              .catch(e => console.error("Echo error:", e && e.message));
+            continue;
+          }
           await handleEvent(event, env, ctx)
             .catch(e => console.error("Event error:", e && e.message));
         }

@@ -56,6 +56,8 @@ function loginLimited(ip) {
   const now = Date.now();
   const rec = _loginHits.get(ip) || { n: 0, resetAt: now + 600000 };
   if (now > rec.resetAt) { rec.n = 0; rec.resetAt = now + 600000; }
+  // تنظيف المدخلات المنتهية حتى ما تكبر الخريطة بلا حد
+  if (_loginHits.size > 1000) for (const [k, v] of _loginHits) if (now > v.resetAt) _loginHits.delete(k);
   return { rec, blocked: rec.n >= 8 };
 }
 

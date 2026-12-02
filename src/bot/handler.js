@@ -8,6 +8,7 @@ import { parseMessage, RESET_INTENT } from "./parser.js";
 import { computeOrder } from "./order.js";
 import { parseAddress, groundAddress } from "./address.js";
 import { withSessionLock } from "./lock.js";
+import { jordanNow } from "./utils.js";
 import { attributeReorder } from "../features/whatsapp.js";
 import { validateOrder, recordSource, sessionFingerprint } from "./validate.js";
 import { inboxUrl } from "../brain/links.js";
@@ -160,7 +161,7 @@ function offHoursMessage() {
     if (!raw) return null;
     const bh = JSON.parse(raw);
     if (!bh || !bh.enabled) return null;
-    const h = new Date().getHours();
+    const h = jordanNow().hour;   // ساعة الأردن، مش ساعة الخادم
     const from = Number(bh.from), to = Number(bh.to);
     const open = from <= to ? (h >= from && h < to) : (h >= from || h < to);
     return open ? null : (bh.msg || "شكراً لتواصلك 🌹 إحنا حالياً خارج ساعات العمل، بس طلبك وصلنا ورح نرد عليك أول ما نفتح بإذن الله.");

@@ -31,7 +31,8 @@ export async function sendWhatsApp(to, text) {
     const res = await fetch(url, {
       method: "POST",
       headers: { "Authorization": `Bearer ${CONFIG.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: String(text).slice(0, 4000) } })
+      body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: String(text).slice(0, 4000) } }),
+      signal: AbortSignal.timeout(15000)
     });
     if (!res.ok) console.error("WhatsApp send:", res.status, await res.text());
   } catch (e) { console.error("WhatsApp send error:", e && e.message); }
