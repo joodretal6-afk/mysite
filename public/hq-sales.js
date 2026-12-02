@@ -77,6 +77,9 @@
       const sg = side > 0 ? 1 : -1, ML = (lx, lz) => [cx + sg * lx * SC, fz + inward * (lz + 3.07) * SC];   // إحداثيات الموديل الأصلية (متر) ⇠ عالم
       if (SHOP) {
         s.group = C.kit("shop01", "*", cx, fz + inward * 2.97 * SC, side > 0 ? 0 : Math.PI, { collide: false, s: SC });
+        // 🎨 حيطان الموديل البيضاء ⇒ كحلي عميق (هوية الشركة)، بدون ما نلمس الأثاث
+        if (s.group) { S.wallMat ||= new THREE.MeshStandardMaterial({ color: 0x1c2a44, roughness: 0.82, metalness: 0.02 });
+          s.group.traverse(o => { if (o.isMesh && /^(Material|Material\.002)$/.test(o.material && o.material.name || "")) o.material = S.wallMat; }); }
         const wall = (ax, az, bx, bz2) => { const [p, q] = ML(ax, az), [r2, t2] = ML(bx, bz2); colliders.push({ minX: Math.min(p, r2) - 0.08, maxX: Math.max(p, r2) + 0.08, minZ: Math.min(q, t2) - 0.08, maxZ: Math.max(q, t2) + 0.08 }); };
         wall(-4.7, -3.0, -4.7, 2.87); wall(4.7, -3.0, 4.7, 2.87); wall(-4.7, 2.87, 4.7, 2.87);
         // 🪟 واجهة زجاج شفاف كاملة + أعمدة رفيعة + باب سحّاب بيفتح ويسكّر (بإيدك بـE، ولحاله للزباين)
