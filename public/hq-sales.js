@@ -260,18 +260,18 @@
     { const f = new THREE.Mesh(new THREE.PlaneGeometry(W, D), m.floor); f.rotation.x = -Math.PI / 2; f.position.y = 0.004; f.receiveShadow = true; g.add(f);
       const c = new THREE.Mesh(new THREE.PlaneGeometry(W, D), m.ceil); c.rotation.x = Math.PI / 2; c.position.y = CH; g.add(c);
       for (const lx of [-W / 2 + 0.25, W / 2 - 0.25]) B(0.06, 0.03, D - 0.4, m.led, lx, CH - 0.02, 0, false);   // شرايط LED مخفية على الأطراف
-      B(W - 1.2, 0.03, 0.08, m.led, 0, CH - 0.02, HD - 0.3, false); }
+      B(W - 1.2, 0.03, 0.08, m.led, 0, CH - 0.02, HD - 0.4, false); }
     // حيطان: جانبين جوز شرائح، خلفي حجر كارتاغو مع اسم المتجر ذهبي
     for (const sx of [-1, 1]) { B(0.14, CH, D, m.side, sx * (W / 2 + 0.07), CH / 2, 0); col(sx * W / 2, -HD, sx * (W / 2 + 0.14), HD); }
-    B(W + 0.28, CH, 0.16, m.back, 0, CH / 2, HD + 0.08); col(-W / 2, HD, W / 2, HD + 0.16);
+    B(W + 0.28, CH, 0.16, m.back, 0, CH / 2, HD - 0.06); col(-W / 2, HD - 0.14, W / 2, HD + 0.02);   // لجوّا شوي: كان بنفس مستوى حيط المول الأبيض ⇒ وميض أبيض
     { const t = C.canvasTex(1024, 256, (x, w, h) => { x.clearRect(0, 0, w, h); x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl"; x.font = "800 120px Tajawal, Tahoma"; x.shadowColor = "#ffcf8a"; x.shadowBlur = 22; x.fillStyle = "#e7c27d"; x.fillText(s.name, w / 2, h / 2 - 8); x.shadowBlur = 0; x.fillStyle = K.color; x.fillRect(w / 2 - 120, h - 26, 240, 6); });
-      const lg = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: t, transparent: true })); lg.position.set(0, 2.75, HD - 0.01); lg.rotation.y = Math.PI; g.add(lg); }
+      const lg = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: t, transparent: true })); lg.position.set(0, 2.75, HD - 0.15); lg.rotation.y = Math.PI; g.add(lg); }
     // واجهة زجاج كاملة: ألواح طول كامل + أعمدة برونز رفيعة + باب سحّاب بالنص
     const DW = 2.0, gh = CH;
     for (const [a, b] of [[-W / 2, -DW / 2], [DW / 2, W / 2]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(b - a, gh, 0.02), m.glass); p.position.set((a + b) / 2, gh / 2, -HD); p.renderOrder = 2; g.add(p); col(a, -HD - 0.05, b, -HD + 0.05); }
     for (const mx of [-W / 2, -W / 4 - DW / 4, -DW / 2, DW / 2, W / 4 + DW / 4, W / 2]) B(0.05, gh, 0.07, m.bronze, mx, gh / 2, -HD, false);
     B(W, 0.06, 0.08, m.bronze, 0, 0.03, -HD, false); B(W, 0.06, 0.08, m.bronze, 0, gh, -HD, false);
-    B(W + 0.3, 4.4 - gh, 0.12, m.walnut, 0, gh + (4.4 - gh) / 2, -HD - 0.04, false);   // شريط خشب نحيف فوق الزجاج (عليه الاسم المضيء)
+    B(W + 0.3, 4.38 - gh, 0.12, m.walnut, 0, gh + (4.38 - gh) / 2, -HD - 0.04, false);   // شريط خشب نحيف فوق الزجاج (عليه الاسم المضيء)
     { const [dcx, dcz] = ML(0, -HD), lw = DW / 2, frameM = m.bronze;
       const leaf = (o) => { const L = new THREE.Group(); scene.add(L); const gl = new THREE.Mesh(new THREE.BoxGeometry(lw, 2.7, 0.03), m.doorGlass); gl.position.y = 1.35; L.add(gl); for (const ex of [-lw / 2, lw / 2]) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.7, 0.05), frameM); f.position.set(ex, 1.35, 0); L.add(f); } const hb = new THREE.Mesh(new THREE.BoxGeometry(0.025, 1.0, 0.05), frameM); hb.position.set(o * (lw / 2 - 0.1), 1.1, 0); L.add(hb); return L; };
       const door = { L: leaf(1), R: leaf(-1), x: dcx, z: dcz, open: 0, want: 0, manual: null, col: { minX: dcx - lw, maxX: dcx + lw, minZ: dcz - 0.06, maxZ: dcz + 0.06 } };

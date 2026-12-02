@@ -1674,7 +1674,7 @@ function buildWorld() {
   }).catch((e) => console.warn("sky:", e && e.message));
   scene.background = canvasTex(16, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#5d8fc9"); g.addColorStop(.55, "#b9d3ea"); g.addColorStop(1, "#e9efe9"); x.fillStyle = g; x.fillRect(0, 0, w, h); });
   scene.fog = new THREE.Fog(0xcfdde8, 600, 5200);
-  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 6000);
+  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.15, 4500);   // near/far أضيق ⇒ دقة عمق أعلى بكثير (كان في وميض/تكسير بين الأسطح وأنت ماشي)
   const EYE = 1.65;
 
   // إضاءة: سماء دافية من فوق + ارتداد خشبي دافي من الأرض (بيعطي السقف لون طبيعي بدل الرمادي)
