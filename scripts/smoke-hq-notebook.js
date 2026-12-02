@@ -63,7 +63,7 @@ ok(N.createNote({ kind: "مهمة", title: "اتصل بالمحاسب" }).note.k
 const rem = N.createNote({ kind: "reminder", title: "ادفع فاتورة الكهربا", due_at: new Date(Date.now() + 3600000).toISOString() });
 ok(rem.ok && rem.note.remind_at === rem.note.due_at, "التذكير وقته = موعده");
 const layMsgs = () => db.prepare("SELECT * FROM hq_chat WHERE thread='layla' AND sender='layla' AND text LIKE '⏰%'").all();
-ok(N.dispatchReminders(Date.now()).length === 0, "قبل الوقت ما في تذكير");
+ok(!N.dispatchReminders(Date.now()).some(x => x.id === rem.note.id), "قبل الوقت ما في تذكير");   // (مواعيد الاختبار الثابتة ممكن تكون فاتت حسب تاريخ اليوم)
 const s1 = N.dispatchReminders(Date.now() + 2 * 3600000);
 ok(s1.length >= 1 && s1.some(x => x.id === rem.note.id) && layMsgs().some(m => /الكهربا/.test(m.text)), "وقت التذكير ⇒ رسالة من ليلى بالتلفون");
 const s2 = N.dispatchReminders(Date.now() + 3 * 3600000);
