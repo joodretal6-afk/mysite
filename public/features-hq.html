@@ -543,6 +543,7 @@ function actionCard(h, i) {
   if (st === "failed") return `<div class="actcard">❌ النظام رفض العملية: ${esc(h.actionResult)}</div>`;
   if (st === "cancelled") return `<div class="actcard">أُلغيت — ما انعمل أي تغيير.</div>`;
   if (st === "running") return `<div class="actcard">جارِ التنفيذ على النظام…</div>`;
+  if (a.ads) return `<div class="actcard"><b>📣 ${esc(a.title)} — راجع قبل التأكيد</b><div>${esc(a.summary)}</div>${a.details ? `<div class="facts" style="white-space:pre-line">${esc(a.details)}</div>` : ""}<div class="facts">🔒 ما بينبعت إشي لفيسبوك قبل ما تضغط «تأكيد». كل إشي جديد بينعمل موقوف (PAUSED)، والتشغيل بتأكيد منفصل.</div><div class="row"><button class="btn sm" data-run="${i}">تأكيد وإنشاء</button><button class="btn ghost sm" data-cancel="${i}">إلغاء</button></div></div>`;
   return `<div class="actcard"><b>${esc(a.title)}</b><div>${esc(a.summary)}</div><div class="facts">${esc(a.method)} ${esc(a.path)}</div><div class="row"><button class="btn sm" data-run="${i}">تأكيد وتنفيذ</button><button class="btn ghost sm" data-cancel="${i}">إلغاء</button></div></div>`;
 }
 async function runAction(i) {
@@ -974,6 +975,7 @@ async function rtToolCall(emp, rt, callId, name, args) {
   if (!callId) return;
   if (name === "make_file") return rtMakeFile(emp, rt, callId, args);
   if (name === "save_note") return rtNoteCall(emp, rt, callId, args);
+  if (/^ads_/.test(name)) return rtAdsCall(emp, rt, callId, name, args);
   if (name !== "record_purchase" && window.__hqBotlabTool) return window.__hqBotlabTool(emp, rt, callId, name, args, () => voice.rt === rt);   // 🎓📋 hq-botlab.js
   if (name !== "record_purchase") return;
   rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
@@ -985,6 +987,18 @@ async function rtToolCall(emp, rt, callId, name, args) {
   const output = JSON.stringify(j.ok ? { ok: true, summary: j.summary, total: j.total, stock_now: j.stock, order_id: j.order_id } : { ok: false, error: j.error });
   rt.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } }));
   rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: j.ok ? "أكّد للمدير بجملة قصيرة وحدة شو انسجّل والمجموع." : "قول للمدير باختصار ليش ما انسجّل واسأله سؤال واحد عن الناقص." } }));
+}
+// 🎯 أدوات مازن بالصوت: قراءة/مسودة فورية، والإرسال بطاقة موافقة بمحادثته (ما بينفّذ إشي بالصوت)
+async function rtAdsCall(emp, rt, callId, name, args) {
+  rt.calls ||= new Set(); if (rt.calls.has(callId)) return; rt.calls.add(callId);
+  let j; try { j = await getJSON(`${API}/ads-tool`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee: emp.id, name, args }) }); }
+  catch { j = { ok: false, error: "تعذّر الاتصال بالنظام" }; }
+  if (j.ok && name === "ads_draft") toast(j.summary);
+  if (j.ok && j.card) { (panel.histories[emp.id] ||= []).push({ role: "them", text: "جهّزت البطاقة — راجعها وأكّد:", action: j.card }); toast(`📣 ${emp.name} جهّز «${j.card.title}» — اضغط T لتراجع وتأكّد`); }
+  if (!j.ok) toast("⚠️ " + (j.error || "ما زبط"));
+  if (voice.rt !== rt || !rt.dc || rt.dc.readyState !== "open") return;
+  rt.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output: JSON.stringify(j).slice(0, 7000) } }));
+  rt.dc.send(JSON.stringify({ type: "response.create", response: { instructions: !j.ok ? "قول للمدير باختصار شو الناقص واسأله سؤال واحد." : j.card ? "قول للمدير إن البطاقة جاهزة بالمحادثة (زر T) وإنه ما رح ينعمل إشي لحد ما يأكّد، والحملة بتنعمل موقوفة." : name === "ads_draft" ? "أكّد التعديل بجملة، واذكر إذا في إشي ناقص بالمسودة." : "لخّص للمدير الأهم بجملتين من الأرقام بس." } }));
 }
 // 📒 أداة الصوت save_note (لأي موظف): تنفيذ فوري بالسيرفر ⇒ توست مع تراجع ⇒ النتيجة للنموذج ليأكّد
 async function rtNoteCall(emp, rt, callId, args) {
@@ -1000,6 +1014,7 @@ async function rtNoteCall(emp, rt, callId, args) {
 function execToast(ex) {
   if (!ex) return;
   if (ex.name === "note") { noteToast(ex.summary, ex.log_id); nbRefresh(); }
+  else if (ex.name === "ads_draft") toast(ex.summary);
   else purchaseToast(ex.summary, ex.order_id);
 }
 function noteToast(summary, logId) {
@@ -1780,7 +1795,7 @@ function buildWorld() {
   const DEPTH = 12, CZ = 3;   // عمق الغرف، نصف عرض الممر
   const WIDE = { executive: 16, warehouse: 16, shipping: 14, meeting: 22, games: 12 };
   const NORTH = ["sales", "service", "crm", "accounting", "meeting", "executive"];
-  const SOUTH = ["marketing", "hr", "tech", "development", "operations", "procurement", "warehouse", "shipping"];
+  const SOUTH = ["marketing", "ads", "hr", "tech", "development", "operations", "procurement", "warehouse", "shipping"];
   const list = (ids) => ids.map(id => deptOf(id)).filter(Boolean);
   // أي قسم جديد بالسجل مش موجود بالقوائم بينضاف تلقائياً للجهة الأقصر
   const placed = new Set([...NORTH, ...SOUTH, "reception"]);
@@ -2550,11 +2565,12 @@ function buildWorld() {
     csat: () => boardTex(768, 512, "رضا العملاء", (x, w, h) => { x.fillStyle = "#c8a565"; x.font = `700 ${Math.round(h * .2)}px Segoe UI,Tahoma`; x.textAlign = "center"; x.fillText("4.8 ★", w / 2, h * 0.42); x.fillStyle = "#1b2540"; x.font = `${Math.round(h * .06)}px Segoe UI,Tahoma`; x.fillText("متوسط تقييم المحادثات هذا الشهر", w / 2, h * 0.62); [0.9, 0.75, 0.4, 0.15, 0.05].forEach((a, i) => { x.fillStyle = "#e3dccd"; x.fillRect(w * 0.2, h * (0.7 + i * 0.055), w * 0.6, h * 0.035); x.fillStyle = "#1b2540"; x.fillRect(w * 0.8 - w * 0.6 * a, h * (0.7 + i * 0.055), w * 0.6 * a, h * 0.035); }); }),
     bot: () => boardTex(1024, 512, "تدريب البوت — الأسئلة الأكثر", (x, w, h) => { const q = ["كم سعر كيلو الجبنة؟", "في توصيل اليوم؟", "شو مدة الصلاحية؟", "بتبيعوا جملة؟", "وين موقعكم؟"]; q.forEach((t, i) => { x.fillStyle = i % 2 ? "#e8eef6" : "#fff4dc"; x.fillRect(w * 0.1, h * (0.22 + i * 0.14), w * 0.8, h * 0.1); x.fillStyle = "#1b2540"; x.textAlign = "right"; x.font = `${Math.round(h * .05)}px Segoe UI,Tahoma`; x.fillText(t, w * 0.88, h * (0.27 + i * 0.14)); x.fillStyle = "#3f8f5a"; x.fillRect(w * 0.12, h * (0.25 + i * 0.14), (5 - i) * 40, h * 0.04); }); }, "#1b2540"),
     archive: () => boardTex(768, 512, "الأرشيف — دليل الحفظ", (x, w, h) => { "أ ب ت ث ج ح خ د".split(" ").forEach((t, i) => { const cx = 50 + (i % 4) * ((w - 100) / 4), cy = h * 0.25 + Math.floor(i / 4) * h * 0.35; x.fillStyle = ["#1b2540", "#6e2a25", "#3f5a48", "#b08a4a"][i % 4]; x.fillRect(cx, cy, (w - 100) / 4 - 16, h * 0.28); x.fillStyle = "#e9dcc0"; x.textAlign = "center"; x.font = `700 ${Math.round(h * .12)}px Segoe UI,Tahoma`; x.fillText(t, cx + ((w - 100) / 4 - 16) / 2, cy + h * 0.14); }); }),
+    funnel: () => boardTex(1024, 512, "قمع الأداء: ظهور ← رسائل ← طلبات", (x, w, h) => { const st = [["ظهور", "#1f4e5f", 0.9], ["نقرات", "#2f6f80", 0.66], ["رسائل", "#c8a565", 0.44], ["طلبات", "#3f8f5a", 0.24]]; st.forEach(([t, c, a], i) => { const bw = w * a, y = h * (0.22 + i * 0.18); x.fillStyle = c; x.fillRect((w - bw) / 2, y, bw, h * 0.14); x.fillStyle = "#fff"; x.textAlign = "center"; x.font = `600 ${Math.round(h * .06)}px Segoe UI,Tahoma`; x.fillText(t, w / 2, y + h * 0.095); }); }),
     supply: () => boardTex(768, 512, "الموردين المعتمدين", (x, w, h) => { ["مزارع الحليب", "مصنع العلب", "الكرتون والتغليف", "الملح والمنفحة"].forEach((t, i) => { x.fillStyle = "#fff"; x.fillRect(40, h * (0.22 + i * 0.18), w - 80, h * 0.14); x.fillStyle = "#1b2540"; x.textAlign = "right"; x.font = `600 ${Math.round(h * .055)}px Segoe UI,Tahoma`; x.fillText(t, w - 60, h * (0.29 + i * 0.18)); x.fillStyle = "#c8a565"; for (let s = 0; s < 5 - (i % 2); s++) x.fillText("★", 90 + s * 30, h * (0.29 + i * 0.18)); }); })
   };
   // 🏢 لون مميّز لكل قسم (اللباد/السجاد/خلفية الرفوف)
-  const ACCENT = { sales: 0x1b2540, service: 0x55695a, crm: 0x2f4f5c, accounting: 0x4a3122, staff: 0x3a2f45, export: 0x2f3d5c, botlab: 0x22324f, marketing: 0x7a3a2a, hr: 0x6b5a45, tech: 0x22283a, development: 0x3f5a48, operations: 0x40464f, procurement: 0x5b4a33 };
-  const RUGSTYLE = { sales: "navy", service: "sage", crm: "stone", accounting: "rust", staff: "ivory", export: "navy", botlab: "stone", marketing: "rust", hr: "ivory", tech: "stone", development: "sage", operations: "stone", procurement: "ivory" };
+  const ACCENT = { sales: 0x1b2540, service: 0x55695a, crm: 0x2f4f5c, accounting: 0x4a3122, staff: 0x3a2f45, export: 0x2f3d5c, botlab: 0x22324f, marketing: 0x7a3a2a, ads: 0x1f4e5f, hr: 0x6b5a45, tech: 0x22283a, development: 0x3f5a48, operations: 0x40464f, procurement: 0x5b4a33 };
+  const RUGSTYLE = { sales: "navy", service: "sage", crm: "stone", accounting: "rust", staff: "ivory", export: "navy", botlab: "stone", marketing: "rust", ads: "navy", hr: "ivory", tech: "stone", development: "sage", operations: "stone", procurement: "ivory" };
   // 🏢 تأثيث مكتب قسم: (u = المسافة من الحيط x0، v = العمق من باب الغرفة). الممر الجانبي (u≈1.05) والباب بيضلّوا فاضيين
   function furnishOffice(r, ev, deskSpots) {
     const d = r.d, s = r.side, w = r.x1 - r.x0, X = (u) => r.x0 + u, Z = (v) => s > 0 ? r.z0 + v : r.z1 - v;
@@ -2632,6 +2648,14 @@ function buildWorld() {
         easel(0, X(2.1), Z(10.5), fDoor + 0.3); easel(1, X(3.3), Z(10.9), fDoor - 0.1);
         sofaAt(X(fu), Z(4.9), fDoor + Math.PI); RD.rug(X(fu), Z(4.3), 2.8, 2.0, "rust");
         RD.place(RD.board(1.6, 1.1, BOARDS.mood(1)), X(w - 0.13), Z(4.1), fromRight, false, 1.6); RD.place(RD.art(0.8, 1.0, 2), X(0.13), Z(9.95), fromLeft, false, 1.65); break; }
+      case "ads": {
+        // 🎯 غرفة حرب الأداء: لوح القمع (ظهور → رسائل → طلبات) + شاشتين أرقام + طاولة تخطيط
+        heroBoard(BOARDS.funnel(), 2.0, 1.1);
+        RD.place(RD.board(1.5, 0.9, BOARDS.target()), X(w - 0.13), Z(4.4), fromRight, false, 1.7);
+        const tb = new THREE.Group(); box(1.6, 0.05, 0.85, WAL, 0, 0.75, 0, { parent: tb }); for (const sx of [-0.7, 0.7]) box(0.06, 0.73, 0.7, RD.mt.graphite, sx, 0.365, 0, { parent: tb });
+        RD.place(tb, X(fu - 0.2), Z(fv + 0.2), fDoor);
+        monitor(X(fu - 0.55), 0.76, Z(fv + 0.35), fDoor); monitor(X(fu + 0.15), 0.76, Z(fv + 0.35), fDoor);
+        RD.rug(X(fu - 0.2), Z(fv), 2.6, 2.2, "navy"); break; }
       case "hr": {
         heroBoard(BOARDS.values(), 1.6, 1.05); plant(X(2.0), Z(11.2), 1.3);
         RD.rug(X(fu), Z(fv), 3.4, 2.8, "ivory");

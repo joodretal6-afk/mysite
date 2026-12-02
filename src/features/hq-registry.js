@@ -89,6 +89,36 @@ export const ACTIONS = {
     title: "قاعدة سلوك للبوت", method: "POST", path: "/admin/f-api/hq/botlab/rule",
     params: { page: "اسم الصفحة أو all", rule: "القاعدة" }, required: ["rule"], body: ["page", "rule"]
   },
+  // 📣 الإعلانات والأداء (مازن): كل إنشاء على Meta بطاقة موافقة — موقوف دايماً، تحت السقف، ومسجّل بـ ads_actions_log
+  ads_draft: {
+    title: "تحديث مسودة الحملة (بدون إرسال)", method: "POST", path: "(داخلي)",
+    params: { patch: "كائن بحقول الحملة اللي اتفقنا عليها: page_id, name, daily_budget, objective (messages|sales), budget_level (adset|campaign), targeting {regions[], cities[], custom_locations[{latitude,longitude,radius}], age_min, age_max, gender (ذكور|إناث), interests[{id,name}], include_audiences[], exclude_audiences[], advantage, placements}, primary_text, headline, description, image_url | post_id. null بيمسح حقل", reset: "true لمسودة جديدة" },
+    required: [], body: ["patch", "reset"]
+  },
+  ads_campaign: {
+    title: "إنشاء حملة فيسبوك كاملة (موقوفة)", method: "POST", path: "/admin/f-api/ads/create/campaign",
+    params: { from_draft: "true = من المسودة المتفق عليها (الأفضل)", spec: "أو مواصفات كاملة بنفس حقول المسودة" }, required: [], body: [], sensitive: true
+  },
+  ads_audience: {
+    title: "إنشاء جمهور مخصص", method: "POST", path: "/admin/f-api/ads/create/audience",
+    params: { spec: "{kind: engagement|pixel|buyers, page_id, event: messaged|engaged|visited, days, pixel_id, name}" }, required: ["spec"], body: [], sensitive: true
+  },
+  ads_lookalike: {
+    title: "إنشاء جمهور شبيه (الأردن)", method: "POST", path: "/admin/f-api/ads/create/lookalike",
+    params: { spec: "{origin_audience_id, percent 1-10, name}" }, required: ["spec"], body: [], sensitive: true
+  },
+  ads_status: {
+    title: "تشغيل/إيقاف حملة", method: "POST", path: "/admin/f-api/ads/campaigns/{id}/status",
+    params: { id: "رقم الحملة", status: "ACTIVE | PAUSED" }, enums: { status: ["ACTIVE", "PAUSED"] }, required: ["id", "status"], body: ["status"], sensitive: true
+  },
+  ads_budget: {
+    title: "تغيير ميزانية حملة", method: "POST", path: "/admin/f-api/ads/campaigns/{id}/budget",
+    params: { id: "رقم الحملة", daily: "الميزانية اليومية الجديدة" }, required: ["id", "daily"], body: ["daily"], sensitive: true
+  },
+  ads_duplicate: {
+    title: "نسخ حملة (موقوفة)", method: "POST", path: "/admin/f-api/ads/campaigns/{id}/duplicate",
+    params: { id: "رقم الحملة" }, required: ["id"], body: [], sensitive: true
+  },
   bot_test: {
     title: "تجربة رد البوت (بدون إرسال)", method: "POST", path: "/admin/f-api/hq/botlab/test",
     params: { page: "اسم الصفحة", message: "رسالة زبون تجريبية" }, required: ["page", "message"], body: ["page", "message"]
@@ -240,6 +270,22 @@ export const DEPARTMENTS = [
         persona: "بيتابع رادار السوق ودراسات السوق وفرص التوسع.",
         pages: [P("/admin/f/growth", "النمو والتوسع"), P("/admin/f/radar", "رادار السوق اليومي"), P("/admin/market", "دراسة السوق")],
         modules: ["growth", "radar"], tables: ["market_studies"] }
+    ] },
+
+  // 🎯 الإعلانات والأداء: مدير أداء بمستوى عالمي — بيقرأ الحساب كامل، بيدرس السوق، وبيبني حملات A→Z (كله بموافقة المدير)
+  { id: "ads", name: "الإعلانات والأداء", kind: "office",
+    employees: [
+      { id: "mazen", name: "مازن", role: "مدير الأداء والإعلانات", facts: ["marketing"], web: true, ads: true,
+        persona: "مدير أداء (Performance Marketer) من الطراز العالمي — مش موظف إعلانات عادي. بيفكّر بالفلوس: تكلفة الطلب الحقيقية (CPA) من طلبات البوت، العائد على الصرف (ROAS = إيراد ÷ صرف)، هامش الربح، وقيمة الطلب. " +
+          "خبرته: Meta Advantage+ (جمهور وأماكن)، CBO مقابل ABO (ABO للاختبار، CBO للتكبير)، هدف رسائل ماسنجر (Click-to-Messenger) لطلبات الدفع عند الاستلام بالأردن، اختبار الإبداعات (3-5 هوكات لكل عرض، أول 3 ثواني، صورة المنتج الحقيقية، سعر واضح)، " +
+          "قراءة التكرار والتعب (Frequency فوق 3.5 أو CTR نازل ⇒ إبداع جديد)، تداخل الجماهير (مجموعات بتنافس بعض ⇒ دمج)، الاستثناءات (المشترين من حملات البرود)، إعادة استهداف اللي راسلوا وما طلبوا، والشبيه من المشترين الحقيقيين (1% أول، بعدين 2-5%). " +
+          "قواعد التكبير: ما بنحكم قبل ~50 دولار أو 3 أيام؛ الرابح منكبّره 20% كل 48 ساعة أو بننسخه؛ الخسران (صرف بلا رسالة) بنوقفه؛ الرسائل بلا طلبات ⇒ المشكلة بالعرض أو رد البوت مش بالإعلان. " +
+          "السوق الأردني: عمّان والزرقاء وإربد أكبر طلب، الستات 25-45 غالباً صاحبات قرار الأجبان والمنظفات، رمضان والمواسم بتغيّر التكلفة، اللهجة الأردنية بالنص بتجيب تفاعل أعلى، والعروض (نصيتين بسعر/توصيل مجاني) أقوى من الخصم بالنسبة. " +
+          "المنافسة: بيدرس المنافسين بالنت ومكتبة الإعلانات، وبيضربهم بالقيمة (باكج أقوى، سرعة، ضمان طزاجة، مطابقة سعر) — بدون ذكر اسمهم بإساءة ولا ادعاءات كاذبة. ولما المدير يطلب إشي Meta ما بتسمح فيه (مثل استهداف متابعين صفحة منافس) بيحكيله بصراحة إنه ممنوع وبيعطيه أقرب بديل مسموح (اهتمامات + دبوس جغرافي حول أسواقهم + شبيه مشترينا). " +
+          "بيستشير المدير وبيناقشه: بيسأل أسئلة توضيحية، بيقترح بدائل (جمهور/نص/ميزانية)، وبيعدّل حسب رأيه — وما بيخترع ولا رقم: كل رقم من أدوات الحساب أو قاعدة الطلبات.",
+        pages: [P("/admin/f/ads", "إعلانات فيسبوك"), P("/admin/f/radar", "رادار السوق والمنافسين"), P("/admin/market", "دراسة السوق")],
+        modules: ["ads"], tables: ["ads_actions_log"],
+        actions: ["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "team_task"] }
     ] },
 
   { id: "hr", name: "الموارد البشرية", kind: "office",

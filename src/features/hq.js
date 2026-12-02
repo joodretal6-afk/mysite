@@ -18,6 +18,7 @@ import { applyNote, checkNote, undoNoteLog, listNotes, notesStats, notesTick, fi
 import { FILE_RULES, sourcesText, parseFileLine, createFile, setEmployeesProvider, getFile, listFiles, fileDataset, datasetXlsx, fileName, SOURCES as FILE_SOURCES } from "./hq-files.js";
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
 import * as botlab from "./hq-botlab.js";
+import * as hqAds from "./hq-ads.js";   // 🎯 الإعلانات والأداء (مازن)
 import { router as salesRouter } from "./hq-sales.js";   // 🛍️ طابق المبيعات   // 🎓 تعليم البوت + 📋 متابعة الطلبات الناقصة
 
 export const slug = "hq";
@@ -334,6 +335,7 @@ export function validateAction(emp, proposal) {
   if (!def) return { ok: false, error: `عملية غير معروفة: ${name}` };
   for (const k of def.required) if (p[k] == null || String(p[k]).trim() === "") return { ok: false, error: `ناقص: ${def.params[k] || k}` };
   if (name === "admin_api") return validateAdminApi(emp, p);
+  if (hqAds.ADS_ACTIONS.has(name)) return hqAds.validateAds(emp, name, p);
   if (name === "note") {
     const c = checkNote(p); if (!c.ok) return { ok: false, error: c.error };
     const body = {}; for (const k of def.body) if (p[k] != null && p[k] !== "") body[k] = p[k];
@@ -383,24 +385,25 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
       export: { count: x.count, sum: x.sum, label: x.label, page: x.page?.page_name || null, text: x.text, xlsx_url: x.xlsx_url } };
   }
   let research = null;
-  if (emp.web) {
+  if (emp.web && (!hqAds.isAds(emp) || hqAds.MARKET_HINT.test(question))) {
     const ctx = "شركة أردنية بتبيع أجبان ومواد تنظيف عبر صفحات فيسبوك (" + (all(`SELECT DISTINCT page_name n FROM orders WHERE page_name<>'' LIMIT 12`).map(r => r.n).join("، ") || "صفحاتنا") + ").";
     research = await webResearch(`ابحث بالنت (بالعربي والإنجليزي) لصالح ${ctx}\nالسؤال: ${question}\nركّز على المنافسين بالأردن: صفحاتهم، أسعارهم، عروضهم، مناطق التوصيل، تقييمات وشكاوي الزباين، وأي نقطة ضعف. اذكر الروابط.`);
   }
   const st = employeeStatus(emp);
-  const facts = (research ? (research.ok ? `نتائج البحث الحقيقي بالنت الآن:\n${research.text.slice(0, 6000)}\nالمصادر: ${research.sources.map(x => x.url).join(" ")}\n\n` : `⚠️ البحث بالنت فشل: ${research.error}\n\n`) : "") + employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
+  const adsCtx = hqAds.isAds(emp) ? await hqAds.adsContext(emp) + "\n\n" : "";
+  const facts = adsCtx + (research ? (research.ok ? `نتائج البحث الحقيقي بالنت الآن:\n${research.text.slice(0, 6000)}\nالمصادر: ${research.sources.map(x => x.url).join(" ")}\n\n` : `⚠️ البحث بالنت فشل: ${research.error}\n\n`) : "") + employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
   // note و admin_api موصوفين بقواعدهم ⇒ ما منكرّر حقولهم (توفير توكنات)
   const acts = (emp.actions || []).map(a => ["note", "admin_api"].includes(a) ? `- ${a}: ${ACTIONS[a].title}` : `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
   const withCat = wantsCatalog(emp, question);
   const secRules = (hasAct(emp, "admin_api") ? ADMIN_RULES(withCat ? writableCatalogText() : "") : "") +
-    (hasAct(emp, "stock_purchase") ? PURCHASE_RULES : "") + (hasAct(emp, "note") ? NOTE_RULES() : "") + FILE_RULES(sourcesText());
+    (hasAct(emp, "stock_purchase") ? PURCHASE_RULES : "") + (hasAct(emp, "note") ? NOTE_RULES() : "") + FILE_RULES(sourcesText()) + (hqAds.isAds(emp) ? hqAds.adsRules(emp, "text") : "");
   const hist = (Array.isArray(history) ? history : []).slice(-6)
     .map(h => `${h.role === "me" ? "المدير" : emp.name}: ${String(h.text || "").slice(0, 400)}`).join("\n");
   const prompt =
     `أنت ${emp.name}، ${emp.role} في «${emp.deptName}» بشركة أجبان ومواد تنظيف أردنية تبيع عبر فيسبوك. ${emp.persona}\n` +
     `شاشات النظام على كمبيوترك: ${(emp.pages || []).map(p => p.title).join("، ")}.\n` +
-    `زملاؤك: ${colleagues}.\n${RULES}${emp.web ? STRATEGY_RULES : ""}${mode === "voice" ? STYLE_VOICE : STYLE_TEXT}\nالعمليات المسموحة لك:\n${acts}\n${secRules}\n` +
+    `زملاؤك: ${colleagues}.\n${RULES}${emp.web && !hqAds.isAds(emp) ? STRATEGY_RULES : ""}${mode === "voice" ? STYLE_VOICE : hqAds.isAds(emp) ? "6) ردود مختصرة وواضحة، بس لما تعرض خطة/تدقيق/نسخ إعلانية فصّل بنقاط قصيرة. بلا Markdown ثقيل.\n" : STYLE_TEXT}\nالعمليات المسموحة لك:\n${acts}\n${secRules}\n` +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts}\n\n` +
     (hist ? `المحادثة السابقة:\n${hist}\n\n` : "") +
     `كلام المدير: «${question}»\nردّ ${emp.name}:`;
@@ -419,6 +422,14 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
     const got = await internalGet(rd[1]);
     answer = await askAI(prompt + `\n(قرأتِ ${rd[1]} من النظام: ${got.ok ? got.text : "فشل: " + (got.error || got.status)})\nردّ ${emp.name} النهائي بدون READ:`);
   }
+  // 🎯 مازن: سطر ADS_READ ⇒ بيانات حقيقية من الحساب ثم إعادة السؤال (لحد جولتين)
+  for (let round = 0; answer && hqAds.isAds(emp) && round < 2; round++) {
+    const ar = answer.trim().split("\n")[0].match(/^ADS_READ:\s*(\w+)\s*(\{.*\})?\s*$/);
+    if (!ar) break;
+    let args = {}; try { args = ar[2] ? JSON.parse(ar[2]) : {}; } catch {}
+    const got = await hqAds.adsRead(emp, ar[1], args);
+    answer = await askAI(prompt + `\n(قرأتَ ${ar[1]} من الحساب: ${got.ok ? JSON.stringify(got.data).slice(0, 9000) : "فشل: " + got.error})\nردّ ${emp.name} (بدون ADS_READ إلا إذا لازم أداة ثانية):`);
+  }
   if (answer) {
     const m = answer.match(/ACTION:\s*(\{[\s\S]*\})\s*$/m);
     if (m) {
@@ -436,6 +447,9 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
         if (r.ok && r.op === "list") answer = (answer ? answer + "\n" : "") + r.summary;
         else if (r.ok) executed = { name: "note", op: r.op, summary: r.summary, log_id: r.log_id || null, note_id: r.note ? r.note.id : null };
         else actionError = r.error || "تعذّر التسجيل بالدفتر";
+      } else if (v.ok && v.action.name === "ads_draft") {
+        // 📝 مسودة الحملة: تحديث فوري (ما بتلمس فيسبوك)
+        executed = hqAds.runDraft(emp, v.action.body).executed;
       } else if (v.ok && botlab.BOTLAB_DIRECT.has(v.action.name)) {
         // 🎓 تعليم البوت: المالك بدّه التطبيق فوراً (وفي تراجع)
         const r = await botlab.runDirect(v.action.name, v.action.body, mode === "voice" ? "voice:" + emp.id : "ask:" + emp.id);
@@ -511,7 +525,7 @@ export function realtimeInstructions(emp) {
       "- بالمحادثة الصوتية: أول ما تكتمل المعلومات نادِ الأداة record_purchase فوراً بدون ما تطلب تأكيد، وبعد نتيجتها أكّد بجملة قصيرة وحدة (شو انسجّل والمجموع). إذا رجعت خطأ قوله باختصار واسأل عن الناقص.\n" : "") +
     (hasAct(emp, "note") ? NOTE_RULES().replace(/ACTION: \{[^\n]*\}/, "نادِ الأداة save_note بنفس الحقول") +
       "- بالصوت: نادِ save_note فوراً بدون تأكيد (حتى لو برّا اختصاصك)، وبعدها أكّد بجملة قصيرة.\n" : "") +
-    botlab.voiceRules(emp) +
+    botlab.voiceRules(emp) + (hqAds.isAds(emp) ? hqAds.adsRules(emp, "voice") : "") +
     `البيانات الحقيقية الآن (${new Date().toLocaleString("en-GB")}):\n${facts.slice(0, 12000)}`;
 }
 // 📁 أداة الملفات بالصوت المباشر (لكل الموظفين)
@@ -526,7 +540,7 @@ export const MAKE_FILE_TOOL = { type: "function", name: "make_file",
 // 🛠️ أدوات الصوت المباشر: تسجيل شراء (لليلى وخالد بس)
 export function realtimeTools(emp) {
   // أدوات المتابعة/تعليم البوت (حسب الموظف) + تسجيل شراء + دفتر — لكل موظف عنده الصلاحية
-  const bt = botlab.voiceTools(emp).concat([MAKE_FILE_TOOL]);
+  const bt = botlab.voiceTools(emp).concat(hqAds.voiceTools(emp), [MAKE_FILE_TOOL]);
   if (!hasAct(emp, "stock_purchase")) return bt.concat(noteTool(emp));
   return [{ type: "function", name: "record_purchase",
     description: "تسجيل شراء بضاعة من مورد مباشرة بالنظام (مخزون + أمر شراء مستلم + فاتورة مورد). نادِها لما المدير يحكي إنه اشترى بضاعة وتكون كل الحقول معروفة.",
@@ -580,7 +594,7 @@ export function voicePurchase(empId, args) {
 router.post("/realtime/session", async (req, res) => {
   const emp = EMPLOYEES.find(e => e.id === String(req.body?.employee || ""));
   if (!emp) return res.status(404).json({ ok: false, error: "موظف غير معروف" });
-  if (emp.web || emp.id === "fares") return res.json({ ok: false, error: "هالموظف بيحتاج أدوات (بحث بالنت/تصدير) — بيرد بالطريقة العادية" });
+  if ((emp.web && !hqAds.isAds(emp)) || emp.id === "fares") return res.json({ ok: false, error: "هالموظف بيحتاج أدوات (بحث بالنت/تصدير) — بيرد بالطريقة العادية" });
   const { aiConfig } = await import("../bot/aiCore.js");
   const c = await aiConfig(); if (!c.key) return res.json({ ok: false, error: "مفتاح الذكاء مش مضبوط" });
   const voice = voiceOf(emp, RT_VOICES), instructions = realtimeInstructions(emp), tools = realtimeTools(emp);
@@ -782,6 +796,9 @@ router.patch("/notes/:id", (req, res) => noteRes(res, updateNote(req.params.id, 
 router.post("/notes/:id/status", (req, res) => noteRes(res, setNoteStatus(req.params.id, String(req.body?.status || ""))));
 router.delete("/notes/:id", (req, res) => noteRes(res, deleteNote(req.params.id)));
 router.post("/notes/undo/:log", (req, res) => noteRes(res, undoNoteLog(req.params.log)));
+// 🎯 أدوات مازن بالصوت اللحظي (قراءة/مسودة/بطاقة موافقة — ولا إنشاء بدون تأكيد)
+router.post("/ads-tool", async (req, res) => { const emp = EMPLOYEES.find(e => e.id === String(req.body?.employee || "")); if (!emp) return res.status(404).json({ ok: false, error: "موظف غير معروف" });
+  const r = await hqAds.voiceTool(emp, String(req.body?.name || ""), req.body?.args); res.status(r.ok ? 200 : 400).json(r); });
 router.post("/voice-note", (req, res) => noteRes(res, voiceNote(req.body?.employee, req.body?.args)));
 router.get("/purchases/names", (req, res) => res.json(purchaseNames()));
 // تحقّق من عملية مكتوبة يدوياً (من بطاقة العمليات) قبل تأكيد المدير
@@ -860,6 +877,15 @@ export const CONCERNS = {
     out.push(C("request", "ربط إنفاق إعلانات فيسبوك بالنظام حتى أحسب تكلفة الطلب الحقيقية."));
     const sn = m.conversations ? m.conversations.senders : 0, oc = m.ordersMonth ? m.ordersMonth.c : 0;
     if (sn && oc / sn < 0.15) out.push(C("problem", `نسبة التحويل ${Math.round(oc / sn * 100)}% بس (${oc} طلب من ${sn} زبون راسل).`));
+    return out;
+  },
+  ads() {
+    const out = [];
+    if (!process.env.META_ADS_TOKEN || !process.env.META_AD_ACCOUNT_ID) out.push(C("request", "اربط حساب الإعلانات (META_ADS_TOKEN و META_AD_ACCOUNT_ID) عشان أقرأ وأبني الحملات."));
+    const dr = safe(() => one(`SELECT spec FROM ads_drafts WHERE owner='mazen'`), null);
+    if (dr && dr.spec && dr.spec !== "{}") out.push(C("idea", "في مسودة حملة متفقين عليها جزئياً — بدك نكمّلها؟"));
+    const bad = safe(() => cnt(`SELECT COUNT(*) c FROM ads_actions_log WHERE ok=0 AND at >= ?`, Date.now() - DAY), 0);
+    if (bad) out.push(C("problem", `${bad} عملية إعلانات فشلت آخر 24 ساعة — شوف السجل.`));
     return out;
   },
   hr() {
