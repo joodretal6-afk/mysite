@@ -477,12 +477,22 @@ async function openApprovals() {
 // ═════════════ كمبيوتر الموظف: النظام الحقيقي نفسه ═════════════
 function openPC(emp, path) {
   unlockForUI(); $("panel").classList.remove("open"); panel.mode = "pc";
-  const pages = emp ? emp.pages : [{ path, title: "النظام" }];
+  // 🛡️ ما في صفحة فاضية أبداً: موظف بلا صفحات أو رابط ناقص ⇒ لوحة القيادة بدل صفحة بيضا
+  const pages = (emp && Array.isArray(emp.pages) ? emp.pages : [{ path, title: "النظام" }]).filter(p => p && typeof p.path === "string" && p.path.startsWith("/"));
+  if (!pages.length) pages.push({ path: "/admin", title: "لوحة القيادة" });
+  if (path && !(typeof path === "string" && path.startsWith("/"))) path = null;
   $("pcWho").textContent = emp ? `كمبيوتر ${emp.name} — ${emp.role}` : "شاشة النظام";
-  const go = (p) => { $("pcFrame").src = p; $("pcPop").href = p; $("pcTabs").querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.p === p)); };
+  const go = (p) => { pcWatch(p); $("pcFrame").src = p; $("pcPop").href = p; $("pcTabs").querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.p === p)); };
   $("pcTabs").innerHTML = pages.map(p => `<button class="tab" data-p="${esc(p.path)}">${esc(p.title)}</button>`).join("");
   $("pcTabs").querySelectorAll(".tab").forEach(t => t.onclick = () => go(t.dataset.p));
   $("pc").classList.add("open"); go(path || pages[0].path);
+}
+// بعد تحميل صفحة الكمبيوتر: إذا طلعت فاضية أو خطأ (404/انتهت الجلسة) ⇒ رسالة واضحة + إعادة محاولة بدل شاشة بيضا
+function pcWatch(p) {
+  const f = $("pcFrame"); f.onload = () => { let bad = ""; try { const d = f.contentDocument, t = (d && d.body && d.body.innerText || "").trim();
+      if (!d || !d.body) bad = "ما انفتحت الصفحة"; else if (/^Cannot (GET|POST)|Not Found|^404/i.test(t)) bad = "الصفحة مش موجودة"; else if (/\/login/.test(d.location.pathname)) bad = "انتهت الجلسة — سجّل دخول من جديد"; else if (t.length < 3 && !d.querySelector("canvas,iframe,img,table,input")) bad = "الصفحة فاضية"; } catch { return; }
+    if (bad && f.getAttribute("src") === p) f.srcdoc = `<body style="margin:0;display:grid;place-items:center;height:100vh;background:#0e1219;color:#eef1f6;font:16px Tahoma;direction:rtl;text-align:center"><div><div style="font-size:42px">🖥️</div><p>${bad}</p><p style="opacity:.6;font-size:13px">${p}</p><a href="${p}" target="_self" style="color:#e3c17a" onclick="parent.document.getElementById('pcFrame').removeAttribute('srcdoc')">↻ جرّب مرة ثانية</a> · <a href="/admin" target="_self" style="color:#e3c17a" onclick="parent.document.getElementById('pcFrame').removeAttribute('srcdoc')">لوحة القيادة</a></div></body>`; };
+  f.removeAttribute("srcdoc");
 }
 function closePC() { $("pc").classList.remove("open"); $("pcFrame").src = "about:blank"; panel.mode = null; if (world) world.relock(); }
 $("pcClose").onclick = closePC;
