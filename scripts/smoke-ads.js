@@ -249,4 +249,20 @@ const ymd2 = (ms) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10);
   const bt = await A.bestTimes(14); ok(bt.hours.length === 24 && bt.weekdays.length === 7, "أحسن الساعات والأيام (فيسبوك + البوت)");
   const q = A.messageQuality("30d"); const p1 = q.pages.find(p => p.page_id === "P1"); ok(p1 && p1.from_ads >= 1 && p1.people >= 2, "جودة الرسائل: من الإعلانات مقابل العضوي");
   A.remember("lesson", "فيديو الجبنة المقلية جاب أرخص رسائل"); ok(A.recall(5)[0].text.includes("المقلية"), "ذاكرة مازن: بيحفظ الدروس وبيرجعلها"); }
+// ── Conversions API + خطة اليوم
+{ const T = Date.now(); process.env.META_DATASET_ID = "777";
+  db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,phone,status,created_at) VALUES (?,?,?,?,?,?,?,?)").run("P1", "أجبان غزة", "psid9", "غنم (2)", 34, "0791234567", "جديد", T - 3600000);
+  db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,phone,status,created_at) VALUES (?,?,?,?,?,?,?,?)").run("P1", "أجبان غزة", "psid8", "x", 17, "0791234567", "ملغي", T - 3600000);
+  db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,phone,status,created_at) VALUES (?,?,?,?,?,?,?,?)").run("P1", "أجبان غزة", "psid7", "y", 17, "0791234567", "جديد", T - 60000);
+  const posts = []; A._setFetch(async (u, o) => { const p = new URL(u).pathname.split("/v21.0/")[1]; if (o?.method === "POST") posts.push([p, Object.fromEntries(new URLSearchParams(o.body))]); return { ok: true, json: async () => ({ events_received: 1, success: true }) }; });
+  const r1 = await A.capiTick(T); const sentP = posts.find(p => p[0] === "777/events"), evs = sentP ? JSON.parse(sentP[1].data) : [];
+  const ev = evs.find(e => e.user_data.page_scoped_user_id === "psid9");
+  ok(ev && ev.action_source === "business_messaging" && ev.messaging_channel === "messenger" && ev.custom_data.value === 34 && ev.custom_data.currency === "JOD" && /^[a-f0-9]{64}$/.test(ev.user_data.ph[0]) && !JSON.stringify(evs).includes("0791234567"), "Conversions API: الطلب بيروح Purchase مربوط بالزبون والتلفون مشفّر");
+  ok(!evs.some(e => e.user_data.page_scoped_user_id === "psid8") && !evs.some(e => e.user_data.page_scoped_user_id === "psid7"), "الملغي والجديد جداً (أقل من 30 دقيقة) ما بينبعتوا");
+  posts.length = 0; await A.capiTick(T); ok(!posts.some(p => p[0] === "777/events" && JSON.parse(p[1].data).some(e => e.user_data.page_scoped_user_id === "psid9")), "ما بينبعت نفس الطلب مرتين");
+  db.prepare("INSERT INTO ads_plan (day, kind, target, title, why, params, at) VALUES (?,?,?,?,?,?,?)").run("2099-01-01", "budget", "11", "زيد", "سبب", JSON.stringify({ daily: 12 }), T);
+  const id = db.prepare("SELECT id FROM ads_plan WHERE day='2099-01-01'").get().id; posts.length = 0;
+  A._setFetch(async (u, o) => { const p = new URL(u).pathname.split("/v21.0/")[1]; if (o?.method === "POST") posts.push([p, Object.fromEntries(new URLSearchParams(o.body))]); return { ok: true, json: async () => (p === "11" && o?.method !== "POST" ? { daily_budget: "1000" } : { success: true }) }; });
+  const dp = await A.decidePlan(id, true, "t"); ok(dp.ok && posts.some(p => p[0] === "11" && p[1].daily_budget === "1200"), "خطة اليوم: الموافقة بكبسة بتنفّذ الحركة");
+  let twice = false; try { await A.decidePlan(id, true); } catch { twice = true; } ok(twice, "البند ما بيتنفّذ مرتين"); }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);

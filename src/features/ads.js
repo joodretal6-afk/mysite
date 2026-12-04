@@ -1257,3 +1257,94 @@ router.get("/intel/alerts", (req, res) => soft(res, anomalies().then(rows => ({ 
 router.get("/intel/saturation", (req, res) => soft(res, saturation()));
 router.get("/memory", (req, res) => res.json({ ok: true, rows: recall(50) }));
 router.post("/memory", (req, res) => { try { res.json(remember(req.body?.kind, req.body?.text, req.body?.ref)); } catch (e) { res.status(400).json({ ok: false, error: e.message }); } });
+
+// ═════════════════════ 🚀 أفضل ما عندي ═════════════════════
+// 1) 📡 Conversions API للماسنجر: كل طلب حقيقي من البوت بيرجع لفيسبوك كـ Purchase مربوط بالزبون (page_id + PSID)
+//    ⇒ فيسبوك بيتعلم مين بيشتري فعلاً (مش بس مين بيراسل) وبيجيب ناس شبههم. ولا رقم خام بيطلع (التلفون مشفّر SHA-256).
+try { db.exec(`CREATE TABLE IF NOT EXISTS capi_sent (order_id INTEGER PRIMARY KEY, at INTEGER NOT NULL, ok INTEGER NOT NULL, info TEXT)`); } catch {}
+export const capiCfg = () => ({ dataset: String(process.env.META_DATASET_ID || "").trim(), on: process.env.META_CAPI !== "0" });
+export function capiEvent(o) {
+  const e164 = normalizeJoPhone(o.phone);
+  return { event_name: "Purchase", event_time: Math.floor(Number(o.created_at) / 1000), event_id: "order-" + o.id, action_source: "business_messaging", messaging_channel: "messenger",
+    user_data: { page_id: String(o.page_id), page_scoped_user_id: String(o.sender_id), ...(e164 ? { ph: [hashPhone(e164)] } : {}) },
+    custom_data: { currency: "JOD", value: Math.round(Number(o.total || 0) * 100) / 100, order_id: String(o.id), content_name: String(o.order_string || "").slice(0, 100) } };
+}
+export async function capiTick(now = Date.now()) {
+  const c = capiCfg(); if (!c.dataset || !c.on || !cfg().token) return { sent: 0, skipped: "ناقص META_DATASET_ID" };
+  // بس الطلبات الأكيدة: مش ملغية، عمرها 30 دقيقة+ (فرصة للإلغاء)، وآخر 7 أيام (حد فيسبوك)
+  const rows = db.prepare(`SELECT o.* FROM orders o LEFT JOIN capi_sent c ON c.order_id = o.id WHERE c.order_id IS NULL AND o.status <> 'ملغي' AND o.sender_id IS NOT NULL AND o.sender_id <> ''
+      AND o.created_at <= ? AND o.created_at >= ? ORDER BY o.id LIMIT 200`).all(now - 30 * 60000, now - 7 * 86400000 + 3600000);
+  if (!rows.length) return { sent: 0 };
+  try { const r = await graph(`${c.dataset}/events`, { data: rows.map(capiEvent), partner_agent: "mysite-bot" }, "POST");
+    const ins = db.prepare(`INSERT OR REPLACE INTO capi_sent (order_id, at, ok, info) VALUES (?,?,1,?)`); for (const o of rows) ins.run(o.id, now, String(r.fbtrace_id || ""));
+    return { sent: rows.length, received: r.events_received ?? null };
+  } catch (e) { const ins = db.prepare(`INSERT OR IGNORE INTO capi_sent (order_id, at, ok, info) VALUES (?,?,0,?)`); if (/قيمة مش مقبولة|Invalid/.test(e.message)) for (const o of rows) ins.run(o.id, now, e.message.slice(0, 300)); return { sent: 0, error: e.message }; }
+}
+export function capiStatus() {
+  const c = capiCfg(), s = db.prepare(`SELECT COUNT(*) n, SUM(ok) good, MAX(at) last FROM capi_sent`).get(), last = db.prepare(`SELECT info FROM capi_sent WHERE ok=0 ORDER BY at DESC LIMIT 1`).get();
+  return { configured: !!c.dataset, enabled: c.on, dataset: c.dataset || null, sent: s.good || 0, failed: (s.n || 0) - (s.good || 0), last: s.last || null, last_error: last?.info || null,
+    help: c.dataset ? "" : "حط رقم الـ Dataset (البكسل) بـ META_DATASET_ID على Render. من Events Manager ← Data sources ← اختار/اعمل Dataset واربطه بالصفحات." };
+}
+if (process.env.NODE_ENV !== "test") { const t3 = setInterval(() => { capiTick().catch(() => {}); }, 10 * 60000); t3.unref && t3.unref(); }
+
+// 2) 📋 خطة اليوم: مازن بيجهّز الحركات (زيادة/تخفيض/إيقاف/تجديد إعلان) وانت بتوافق بكبسة
+try { db.exec(`CREATE TABLE IF NOT EXISTS ads_plan (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, title TEXT NOT NULL, why TEXT, params TEXT, status TEXT NOT NULL DEFAULT 'pending', result TEXT, at INTEGER NOT NULL)`); } catch {}
+export async function buildPlan(now = Date.now()) {
+  const day = ymd(now); const exists = db.prepare(`SELECT COUNT(*) n FROM ads_plan WHERE day=?`).get(day).n; if (exists) return listPlan(day);
+  const add = db.prepare(`INSERT INTO ads_plan (day, kind, target, title, why, params, at) VALUES (?,?,?,?,?,?,?)`);
+  try { const b = await budgetAdvisor("7d");
+    for (const r of b.recommendations) {
+      if (r.action === "زيادة" || r.action === "تخفيض") add.run(day, "budget", r.id, `${r.action === "زيادة" ? "📈 زيد" : "📉 خفّض"} ميزانية «${r.name}» من $${r.from} لـ $${r.to}`, r.why, JSON.stringify({ daily: r.to }), now);
+      else if (r.action === "إيقاف") add.run(day, "pause", r.id, `⏸️ وقّف «${r.name}»`, r.why, "{}", now);
+      else add.run(day, "note", r.id, `🔎 «${r.name}»: ${r.action}`, r.why, "{}", now); } } catch {}
+  try { const c = await creativeScores("7d");
+    for (const a of c.ads.filter(x => x.tags.some(t => /تعبان|بلا رسائل/.test(t))).slice(0, 5))
+      add.run(day, a.tags.some(t => /بلا رسائل/.test(t)) ? "pause_ad" : "note", a.ad_id, a.tags.some(t => /بلا رسائل/.test(t)) ? `⏸️ وقّف الإعلان «${a.name}»` : `🎬 جدّد الإعلان «${a.name}» (فيديو/نص جديد)`, a.tags.join(" "), "{}", now); } catch {}
+  try { const s = await saturation(); for (const x of s.adsets.filter(x => /مشبّع/.test(x.level)).slice(0, 3)) add.run(day, "note", x.adset_id, `🔁 وسّع جمهور «${x.name}»`, `تكرار ${x.frequency}`, "{}", now); } catch {}
+  return listPlan(day);
+}
+export const listPlan = (day = ymd(Date.now())) => ({ day, items: db.prepare(`SELECT * FROM ads_plan WHERE day=? ORDER BY id`).all(day).map(r => ({ ...r, params: JSON.parse(r.params || "{}") })) });
+export async function decidePlan(id, approve, actor = "owner") {
+  const it = db.prepare(`SELECT * FROM ads_plan WHERE id=?`).get(Number(id)); if (!it) throw E("البند مش موجود"); if (it.status !== "pending") throw E("انحسم قبل");
+  if (!approve) { db.prepare(`UPDATE ads_plan SET status='skipped' WHERE id=?`).run(it.id); return { ok: true, status: "skipped" }; }
+  const p = JSON.parse(it.params || "{}"); let r;
+  if (it.kind === "budget") r = await setBudget(it.target, p.daily, true);
+  else if (it.kind === "pause" || it.kind === "pause_ad") r = await setStatus(it.target, "PAUSED");
+  else r = { ok: true, note: "ملاحظة — نفّذها مع مازن" };
+  db.prepare(`UPDATE ads_plan SET status='done', result=? WHERE id=?`).run(JSON.stringify(r).slice(0, 500), it.id); logAction(actor, "plan", it.title, p, r, true);
+  return { ok: true, status: "done", result: r };
+}
+
+// 3) 🗓️ تقرير الأسبوع الاستراتيجي (كل أحد الصبح بمحادثة مازن)
+export async function weeklyReport() {
+  const [w, prev, prof, q] = await Promise.all([campaigns("7d"), compare("7d"), profitability("7d").catch(() => null), Promise.resolve().then(() => messageQuality("7d")).catch(() => null)]);
+  const t = w.totals, d = prev.delta, L = [];
+  const ar = (x) => x == null ? "" : ` (${x > 0 ? "▲" : "▼"}${Math.abs(x)}%)`;
+  L.push(`🗓️ تقرير الأسبوع — ${prev.current.since} ← ${prev.current.until}`);
+  L.push(`💸 الصرف $${t.spend}${ar(d.spend)} · 💬 ${t.messages} رسالة${ar(d.messages)} · تكلفة الرسالة $${t.cost_per_message ?? "—"}${ar(d.cost_per_message)}`);
+  L.push(`🛒 ${t.orders} طلب حقيقي من الإعلانات · ${t.revenue} د · ROAS ${t.roas ?? "—"} · تكلفة الطلب $${t.cost_per_order ?? "—"}`);
+  if (prof) { const top = prof.campaigns.slice(0, 3); if (top.length) L.push("🏆 الأحسن: " + top.map(c => `«${c.name}» ROAS ${c.roas ?? "—"}`).join(" · "));
+    const bad = prof.campaigns.filter(c => /🔴/.test(c.verdict)); if (bad.length) L.push("🔴 بتصرف بدون طلبات: " + bad.map(c => `«${c.name}» $${c.spend}`).join(" · ")); }
+  if (q) { const low = q.pages.filter(p => p.from_ads >= 10 && (p.ad_conversion ?? 0) < 5); if (low.length) L.push("💬 تحويل ضعيف من الإعلانات: " + low.map(p => `${p.name} ${p.ad_conversion ?? 0}%`).join(" · ") + " — راجع العرض/رد البوت"); }
+  const cs = capiStatus(); L.push(cs.configured ? `📡 أرسلنا ${cs.sent} طلب لفيسبوك (Conversions API) حتى يتعلم مين بيشتري` : "📡 ربط الطلبات بفيسبوك (Conversions API) لسا مش مفعّل — بيحسّن الاستهداف كثير");
+  L.push("➡️ خطة الأسبوع الجاي: وسّع الرابح 20%، جدّد الإعلانات التعبانة، وجرّب إعادة استهداف «راسلوا وما اشتروا».");
+  return { text: L.join("\n") };
+}
+let _wk = "";
+async function weeklyTick(now = Date.now()) {
+  const c = cfg(); if (!c.token || !c.account) return; const l = new Date(now + 3 * 3600000), wk = ymd(now);
+  if (l.getUTCDay() !== 0 || l.getUTCHours() < 10 || _wk === wk) return; _wk = wk;
+  try { const r = await weeklyReport(); db.exec(`CREATE TABLE IF NOT EXISTS hq_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, seen INTEGER DEFAULT 0, sig TEXT)`);
+    db.prepare(`INSERT OR IGNORE INTO hq_chat (thread,sender,text,at,seen,sig) VALUES (?,?,?,?,0,?)`).run("mazen", "mazen", r.text, Date.now(), "ads-weekly|" + wk); } catch { _wk = ""; }
+}
+async function planTick(now = Date.now()) { const c = cfg(); if (!c.token || !c.account) return; const h = new Date(now + 3 * 3600000).getUTCHours(); if (h < 9) return;
+  const p = await buildPlan(now).catch(() => null); if (!p || !p.items.length) return;
+  try { db.prepare(`INSERT OR IGNORE INTO hq_chat (thread,sender,text,at,seen,sig) VALUES (?,?,?,?,0,?)`).run("mazen", "mazen", `📋 خطة اليوم جاهزة (${p.items.length} حركة) — افتح صفحة الإعلانات ← 📋 خطة اليوم ووافق بكبسة:\n` + p.items.map(i => "• " + i.title).join("\n"), Date.now(), "ads-plan|" + p.day); } catch {} }
+if (process.env.NODE_ENV !== "test") { const t4 = setInterval(() => { weeklyTick().catch(() => {}); planTick().catch(() => {}); }, 20 * 60000); t4.unref && t4.unref(); }
+
+router.get("/capi", (req, res) => res.json({ ok: true, ...capiStatus() }));
+router.post("/capi/now", (req, res) => send(res, capiTick()));
+router.get("/plan", (req, res) => res.json({ ok: true, ...listPlan() }));
+router.post("/plan/build", (req, res) => send(res, buildPlan()));
+router.post("/plan/:id", (req, res) => send(res, decidePlan(req.params.id, req.body?.approve === true, req.body?.actor)));
+router.get("/weekly", (req, res) => soft(res, weeklyReport()));

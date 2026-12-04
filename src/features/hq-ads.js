@@ -54,6 +54,9 @@ export const READ_TOOLS = {
   saturation: { d: "تشبّع كل مجموعة: التكرار والوصول الجديد مقابل الأسبوع الماضي", run: () => A.saturation() },
   memory: { d: "ذاكرتك: الدروس والتجارب السابقة (ارجعلها قبل أي اقتراح)", run: () => ({ rows: A.recall(30) }) },
   remember: { d: "{kind: lesson|test|idea|rule, text, ref} احفظ درس/نتيجة تجربة بذاكرتك (بعد كل نتيجة واضحة)", run: (a) => A.remember(a.kind, a.text, a.ref) },
+  plan: { d: "خطة اليوم (الحركات المقترحة وحالتها)", run: () => A.listPlan() },
+  weekly: { d: "تقرير الأسبوع الاستراتيجي مع المقارنة بالأسبوع السابق", run: () => A.weeklyReport() },
+  capi: { d: "حالة ربط الطلبات بفيسبوك (Conversions API): كم طلب انبعت، أخطاء", run: () => A.capiStatus() },
   object: { d: "{id, fields?} كل خصائص أي حملة/مجموعة/إعلان/كرييتيف/فيديو برقمه (حالة، مشاكل، مراجعة، توصيات، استهداف…)", run: (a) => A.objectRead(a.id, a.fields) },
   account: { d: "{edge, params} أي خاصية بالحساب (قراءة): " + Object.keys(A.ACCOUNT_EDGES).join("/"), run: (a) => A.accountRead(a.edge || "info", a.params || {}) },
   log: { d: "آخر عمليات الإعلانات المسجّلة", run: () => A.actionsLog(15) }
@@ -85,6 +88,7 @@ export function adsRules(emp, mode = "text") {
     `5.12) خدماتك: retarget، profit، creatives، budget_advice، times، geo، quality، alerts، saturation، memory/remember. قبل ما تقترح ارجع لـ memory، وبعد أي نتيجة واضحة احفظ درس بـ remember.\n` +
     `5.13) الأرقام: الصرف والرسائل من فيسبوك (نفس مدير الإعلانات). «orders» بالحملة = طلبات حقيقية من زباين راسلوا من إعلانها خلال 7 أيام؛ orders_est تقديري — ما تخلطهم، ووضّح أي رقم تقديري.\n` +
     `5.14) إعادة الاستهداف: ads_retarget بيبني جمهور كل اللي راسلوا كل الصفحات + المشترين للاستثناء + مسودة حملة «راسلوا وما اشتروا».\n` +
+    `5.15) كل يوم الساعة 9 بتتجهّز «خطة اليوم» (plan) والمدير بيوافق بكبسة من صفحة الإعلانات؛ وكل أحد تقرير أسبوعي (weekly). إذا capi مش مفعّل انصح المدير يفعّله (بيعلّم فيسبوك مين بيشتري).\n` +
     `6) النص الإعلاني بلهجة أردنية: هوك بأول سطر، العرض والسعر الحقيقي من pages، دعوة «ابعتلنا رسالة». ما تذكر منافس بالاسم.\n`;
 }
 
