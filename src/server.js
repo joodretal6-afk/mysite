@@ -12,6 +12,7 @@ import { CONFIG, WEB } from "./config.js";
 import { SESSIONS_KV, countUsers, getUser, createUser, ordersStats, migrateFromTurso,
   salesReport, listOrders, getChatMessages } from "./db/database.js";
 import { handleEvent } from "./bot/handler.js";
+import { recordReferral } from "./features/ads-attrib.js";
 import { adminRouter } from "./admin/routes.js";
 import { PAGES } from "./bot/brain.js";
 import { jordanNow } from "./bot/utils.js";
@@ -371,6 +372,8 @@ app.post("/webhook", async (req, res) => {
               .catch(e => console.error("Echo error:", e && e.message));
             continue;
           }
+          // 🎯 من أي إعلان إجا الزبون؟ (ربط الطلب بالإعلان الحقيقي)
+          try { recordReferral(entry.id, event); } catch (e) { console.error("referral:", e && e.message); }
           await handleEvent(event, env, ctx)
             .catch(e => console.error("Event error:", e && e.message));
         }
@@ -382,6 +385,7 @@ app.post("/webhook", async (req, res) => {
         //    وهيك الطلب بيوصل الموقع حتى لو مش بوتنا اللي رد.
         // ═══════════════════════════════════════════════════════
         for (const event of entry.standby || []) {
+          try { recordReferral(entry.id, event); } catch {}
           await captureStandby(entry.id, event)
             .catch(e => console.error("Standby error:", e && e.message));
         }
