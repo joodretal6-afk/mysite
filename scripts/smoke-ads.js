@@ -12,7 +12,8 @@ A._setFetch(async (url, o = {}) => { const u = new URL(url); calls.push({ path: 
   const p = u.pathname.replace("/v21.0/", ""); let j = {};
   if (p === "act_123/campaigns") j = { data: [{ id: "11", name: "غزة", effective_status: "ACTIVE", daily_budget: "1000" }, { id: "22", name: "خسرانة", effective_status: "ACTIVE" }] };
   else if (p === "act_123/insights") j = { data: [{ campaign_id: "11", spend: "10", ctr: "2", cpm: "1", actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "20" }, { action_type: "onsite_conversion.messaging_first_reply", value: "15" }] }, { campaign_id: "22", spend: "8", actions: [] }] };
-  else if (p === "act_123/adsets") j = { data: [{ campaign_id: "11", promoted_object: { page_id: "P1" }, status: "ACTIVE" }, { campaign_id: "22", daily_budget: "500", promoted_object: { page_id: "P2" }, status: "ACTIVE" }] };
+  else if (p === "act_123/adsets") j = { data: [{ id: "s11", campaign_id: "11", promoted_object: { page_id: "P1" }, status: "ACTIVE", effective_status: "ACTIVE" }, { id: "s22", campaign_id: "22", daily_budget: "500", promoted_object: { page_id: "P2" }, status: "ACTIVE", effective_status: "ACTIVE" }] };
+  else if (p === "act_123/ads") j = { data: [{ id: "a11", adset_id: "s11", campaign_id: "11", effective_status: "ACTIVE" }, { id: "a22", adset_id: "s22", campaign_id: "22", effective_status: "ACTIVE" }] };
   else if (p === "11" && (o.method || "GET") === "GET") j = { daily_budget: "1000" };
   else if (p === "11/copies") j = { copied_campaign_id: "33" };
   else j = { success: true };
@@ -145,4 +146,20 @@ ok(W2.every(w => !(w.method === "POST" && /ads$|campaigns$/.test(w.path) && w.bo
   ok(t1.targeting_automation.advantage_audience === 0 && t2.targeting_automation.advantage_audience === 1, "عمر محدد ⇒ Advantage+ مطفي، بدون عمر ⇒ شغال"); }
 { ok(Object.keys(A.ACCOUNT_EDGES).length >= 35 && A.ACCOUNT_EDGES.rules_history && A.ACCOUNT_EDGES.customconversions, "خصائص الحساب: كل الحواف القابلة للقراءة");
   let bad = false; try { await A.objectRead("abc"); } catch { bad = true; } ok(bad, "قراءة عنصر برقم غلط ⇒ مرفوضة"); }
+{ const pl = A.planCampaign({ page_id: "9", daily_budget: 5, primary_text: "x", start_time: "2027-01-01T10:00", end_time: "2027-01-05T10:00", targeting: { cities: [{ key: "123", radius: 10 }], interests: [{ id: "600", name: "طبخ" }], include_audiences: ["777"], exclude_audiences: ["888"], placements: "fb_ig", advantage: false } });
+  const T = pl.payload.adset.targeting;
+  ok(T.geo_locations.cities[0].key === "123" && T.flexible_spec[0].interests[0].id === "600" && T.custom_audiences[0].id === "777" && T.excluded_custom_audiences[0].id === "888" && T.publisher_platforms.includes("instagram") && T.targeting_automation.advantage_audience === 0, "الفورم الكامل: مدن + اهتمامات + جماهير + استثناء + أماكن ظهور");
+  ok(pl.payload.adset.start_time && pl.payload.adset.end_time && /الجدولة/.test(pl.details), "الجدولة (بداية ونهاية) بتنحط بالمجموعة");
+  let bad = false; try { A.planCampaign({ page_id: "9", daily_budget: 5, primary_text: "x", start_time: "2027-01-05", end_time: "2027-01-01" }); } catch { bad = true; } ok(bad, "نهاية قبل البداية ⇒ مرفوضة"); }
+// ── التسليم الفعلي (مثل مدير الإعلانات) + كل الصفحات
+{ const C = { effective_status: "ACTIVE" }, S = [{ id: "s", effective_status: "PAUSED" }], S2 = [{ id: "s", effective_status: "ACTIVE" }];
+  ok(!A.deliveryOf(C, S, [{ adset_id: "s", effective_status: "ACTIVE" }]).active, "حملة شغّالة ومجموعاتها موقوفة ⇒ مش شغّالة فعلياً");
+  ok(A.deliveryOf(C, S2, [{ adset_id: "s", effective_status: "DISAPPROVED" }]).code === "DISAPPROVED", "كل الإعلانات مرفوضة ⇒ مش شغّالة");
+  ok(A.deliveryOf(C, S2, [{ adset_id: "s", effective_status: "PENDING_REVIEW" }]).code === "IN_REVIEW", "إعلانات قيد المراجعة");
+  ok(A.deliveryOf(C, S2, [{ adset_id: "s", effective_status: "ACTIVE" }], 2).code === "ACCOUNT", "مشكلة بالحساب ⇒ ولا حملة شغّالة");
+  ok(A.deliveryOf(C, S2, [{ adset_id: "s", effective_status: "ACTIVE" }]).active, "كل إشي شغّال ⇒ شغّالة فعلياً");
+  ok(A.deliveryOf({ effective_status: "ACTIVE", stop_time: "2020-01-01" }, S2, []).code === "ENDED", "انتهى وقتها");
+  const pg = []; A._setFetch(async (u) => { const x = new URL(u), after = x.searchParams.get("after"); pg.push(after);
+    const n = after ? Number(after) : 0; return { ok: true, json: async () => ({ data: [{ id: "c" + n }], paging: n < 2 ? { cursors: { after: String(n + 1) }, next: "x" } : {} }) }; });
+  const all = await A.graphAll("act_123/campaigns"); ok(all.length === 3 && pg.length === 3, "كل الصفحات بتنقرا (paging) ⇒ ولا حملة بتضيع"); }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);

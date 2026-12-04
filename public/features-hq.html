@@ -519,8 +519,9 @@ function renderChat() {
   const actBtns = (emp.actions || []).map(a => `<button class="chip" data-act="${a.id}">⚙️ ${esc(a.title)}</button>`).join("");
   const chips = `<div class="chips">${(QUICK[emp.id] || []).map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}${actBtns}</div>`;
   $("pBody").innerHTML = chips + `<div class="chat"><div class="msg them">أهلاً. أنا ${esc(emp.name)}، ${esc(emp.role)}. ${emp.actions && emp.actions.length ? "بقدر أجهّزلك عمليات على النظام وبتنفّذ بعد تأكيدك." : "بقدر أشرحلك وضع قسمي من بيانات النظام."}</div>${H.map((h, i) =>
-    `<div class="msg ${h.role === "me" ? "me" : "them"}">${esc(h.text)}${h.facts ? `<div class="facts">${esc(h.facts)}</div>` : ""}${h.action ? actionCard(h, i) : ""}${h.export ? exportCard(h, i) : ""}${h.file ? fileCard(h.file) : ""}</div>`).join("")}</div>`;
+    `<div class="msg ${h.role === "me" ? "me" : "them"}">${mediaTokens(esc(h.text))}${h.facts ? `<div class="facts">${esc(h.facts)}</div>` : ""}${h.action ? actionCard(h, i) : ""}${h.export ? exportCard(h, i) : ""}${h.file ? fileCard(h.file) : ""}</div>`).join("")}</div>`;
   $("pBody").querySelectorAll("[data-q]").forEach(b => b.onclick = () => ask(b.dataset.q));
+  $("pBody").querySelectorAll("[data-advid]").forEach(b => b.onclick = () => playAdVideo(b.dataset.advid));
   $("pBody").querySelectorAll("[data-act]").forEach(b => b.onclick = () => actionForm(b.dataset.act));
   $("pBody").querySelectorAll("[data-run]").forEach(b => b.onclick = () => runAction(Number(b.dataset.run)));
   $("pBody").querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { hist()[Number(b.dataset.cancel)].actionState = "cancelled"; renderChat(); });
@@ -536,6 +537,18 @@ function exportCard(h, i) {
   return `<div class="actcard"><b>📤 ${x.count} طلب — ${esc(x.page || "كل الصفحات")} (${esc(x.label)}) — ${x.sum}د</b>
     <textarea readonly style="width:100%;height:160px;direction:rtl;font:12px monospace;margin:6px 0">${esc(x.text)}</textarea>
     <div class="row"><button class="btn sm" data-copy="${i}">📋 نسخ الكل</button><a class="btn ghost sm" href="${API}/${x.xlsx_url}" download>⬇️ ملف إكسل</a></div></div>`;
+}
+// 🎬 وسائط مازن: [[video:ID]] / [[image:URL]] / [[post:ID]] ⇒ صورة مصغّرة بتنكبس وبتشغّل الفيديو
+function mediaTokens(t) {
+  return String(t).replace(/\[\[video:(\d+)\]\]/g, (m, id) => `<span data-advid="${id}" style="display:inline-block;position:relative;cursor:pointer;margin:4px 2px;vertical-align:top"><img src="/admin/f-api/ads/video/${id}/thumb" style="width:150px;height:150px;object-fit:cover;border-radius:10px;background:#222" onerror="this.style.opacity=.3"><b style="position:absolute;inset:0;display:grid;place-items:center;font-size:34px;color:#fff;text-shadow:0 2px 6px #000">▶</b><small style="display:block;opacity:.7">فيديو ${id}</small></span>`)
+    .replace(/\[\[image:(https:[^\]\s]+)\]\]/g, (m, u) => `<img src="${u}" style="width:150px;height:150px;object-fit:cover;border-radius:10px;margin:4px 2px">`)
+    .replace(/\[\[post:([\d_]+)\]\]/g, (m, id) => `<a target="_blank" href="https://facebook.com/${id}" style="color:#e3c17a">📝 بوست ${id} ↗</a>`);
+}
+async function playAdVideo(id) {
+  const d = await fetch("/admin/f-api/ads/video/" + id).then(r => r.json()).catch(() => ({}));
+  const w = document.createElement("div"); w.style.cssText = "position:fixed;inset:0;background:#000d;z-index:99999;display:grid;place-items:center";
+  w.innerHTML = d.ok && d.src ? `<video src="${esc(d.src)}" controls autoplay playsinline style="max-width:92vw;max-height:86vh"></video>` : `<div style="color:#fff;text-align:center">${d.ok ? "فيسبوك ما عطى رابط تشغيل لهالفيديو" : esc(d.error || "ما قدرت أجيب الفيديو")}${d.link ? `<br><a target="_blank" href="${esc(d.link)}" style="color:#e3c17a">افتحه على فيسبوك ↗</a>` : ""}</div>`;
+  w.onclick = (e) => { if (e.target === w) w.remove(); }; document.body.appendChild(w);
 }
 function actionCard(h, i) {
   const a = h.action, st = h.actionState;
