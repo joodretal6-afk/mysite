@@ -8,7 +8,7 @@ process.env.META_ADS_TOKEN = "TEST"; process.env.META_AD_ACCOUNT_ID = "123"; pro
 const { db } = await import("../src/db/database.js"); await new Promise(r => setTimeout(r, 300));
 const A = await import("../src/features/ads.js");
 const calls = [];
-A._setFetch(async (url, o = {}) => { const u = new URL(url); calls.push({ path: u.pathname, method: o.method || "GET", body: o.body ? Object.fromEntries(new URLSearchParams(o.body)) : null });
+A._setFetch(async (url, o = {}) => { const u = new URL(url); calls.push({ q: u.search, path: u.pathname, method: o.method || "GET", body: o.body ? Object.fromEntries(new URLSearchParams(o.body)) : null });
   const p = u.pathname.replace("/v21.0/", ""); let j = {};
   if (p === "act_123/campaigns") j = { data: [{ id: "11", name: "غزة", effective_status: "ACTIVE", daily_budget: "1000" }, { id: "22", name: "خسرانة", effective_status: "ACTIVE" }] };
   else if (p === "act_123/insights") j = { data: [{ campaign_id: "11", spend: "10", ctr: "2", cpm: "1", actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "20" }, { action_type: "onsite_conversion.messaging_first_reply", value: "15" }] }, { campaign_id: "22", spend: "8", actions: [] }] };
@@ -20,9 +20,17 @@ A._setFetch(async (url, o = {}) => { const u = new URL(url); calls.push({ path: 
   return { ok: true, status: 200, json: async () => j }; });
 const now = Date.now(); db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,status,created_at) VALUES (?,?,?,?,?,?,?)").run("P1", "أجبان غزة", "s1", "شخل (2)", 30, "جديد", now);
 db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,status,created_at) VALUES (?,?,?,?,?,?,?)").run("P1", "أجبان غزة", "s2", "سوبر (1)", 18, "ملغي", now);
+db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,status,created_at) VALUES (?,?,?,?,?,?,?)").run("P1", "أجبان غزة", "s3", "عضوي (1)", 17, "جديد", now);
+const AT = await import("../src/features/ads-attrib.js");
+ok(AT.recordReferral("P1", { sender: { id: "s1" }, timestamp: now - 3600000, message: { text: "مرحبا", referral: { source: "ADS", type: "OPEN_THREAD", ad_id: "a11".replace("a", "") } } }) === true, "تسجيل الإعلان اللي إجا منه الزبون (referral)");
+db.prepare("UPDATE ad_referrals SET ad_id='a11' WHERE sender_id='s1'").run();
 const d = await A.campaigns("today"); const g = d.campaigns.find(c => c.id === "11"), l = d.campaigns.find(c => c.id === "22");
 ok(g.messages === 20, "الرسائل بتنعد مرة وحدة (مش مضاعفة)");
-ok(g.page_id === "P1" && g.orders === 1 && g.revenue === 30 && g.cost_per_order === 10, "الطلبات من البوت مربوطة بالحملة (والملغي مش محسوب)");
+ok(g.page_id === "P1" && g.orders === 1 && g.revenue === 30 && g.cost_per_order === 10, "الطلبات الحقيقية: بس اللي راسل من إعلان الحملة نفسها (والملغي والعضوي مش محسوبين)");
+ok(g.orders_est === 2 && l.orders === 0, "التقديري منفصل وواضح، وحملة بلا زباين من إعلانها = صفر طلبات حقيقية");
+ok(g.roas === Math.round(30 * 1.41 / 10 * 100) / 100, "ROAS حقيقي (الإيراد بالدينار محوّل لدولار ÷ الصرف)");
+ok(calls.filter(c => c.path.endsWith("act_123/insights")).every(c => /use_unified_attribution_setting=true/.test(c.q)), "كل قراءات الأداء بإعداد الإسناد الموحّد (نفس مدير الإعلانات)");
+ok(d.totals.spend === 10 && d.totals.messages === 20, "المجاميع من مستوى الحساب عند فيسبوك");
 ok(g.daily_budget === 10 && l.daily_budget === 5, "الميزانية اليومية (مستوى الحملة أو المجموعات)");
 ok(A.suggest(d).some(s => s.id === "22" && s.kind === "pause"), "اقتراح وقف الحملة اللي بتصرف بلا نتيجة");
 let e = null; try { await A.setStatus("11", "ACTIVE", false); } catch (x) { e = x; } ok(e && e.needConfirm && !calls.some(c => c.method === "POST"), "التشغيل بدون تأكيد مرفوض وما انبعت إشي لفيسبوك");
@@ -220,4 +228,25 @@ ok(W2.every(w => !(w.method === "POST" && /ads$|campaigns$/.test(w.path) && w.bo
 { const calls = []; A._setFetch(async (u, o) => { calls.push(o?.method || "GET"); return { ok: true, json: async () => ({ id: "1001", name: "حملة", objective: "OUTCOME_ENGAGEMENT" }) }; });
   let blocked = false; try { await A.setRule("1001", "DELETED", true, "t"); } catch (e) { blocked = /مش قاعدة/.test(e.message); }
   ok(blocked && !calls.includes("DELETE"), "رقم حملة بمسار حذف القواعد ⇒ مرفوض وما في حذف"); }
+const ymd2 = (ms) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10);
+// ── خدمات مازن العشرة + إعادة الاستهداف
+{ const T = Date.now();
+  for (const [pg, s, ago] of [["P1", "u1", 2], ["P1", "u2", 40], ["P2", "u3", 200], ["P1", "s1", 1]]) db.prepare("INSERT INTO messages (page_id,page_name,sender_id,direction,body,created_at) VALUES (?,?,?,?,?,?)").run(pg, pg === "P1" ? "أجبان غزة" : "عكا", s, "in", "مرحبا", T - ago * 86400000);
+  const h = await A.retargetHub(); ok(h.windows.find(w => w.days === 30).people === 2 && h.windows.find(w => w.days === 365).people === 4 && h.messaged_not_bought >= 2, "إعادة الاستهداف: عدّ كل اللي راسلوا حسب الفترة (من سجلنا)");
+  const posted = []; A._setFetch(async (u, o) => { const x = new URL(u), p = x.pathname.split("/v21.0/")[1]; if (o?.method === "POST") posted.push([p, Object.fromEntries(new URLSearchParams(o.body))]); return { ok: true, json: async () => ({ id: "AUD" + posted.length, data: [] }) }; });
+  const br = await A.buildRetarget(true, "t", { days: 365 }); const first = JSON.parse(posted[0][1].rule).inclusions.rules[0];
+  ok(br.ok && first.event_sources.length >= 1 && first.event_sources.every(e => e.type === "page") && first.filter.filters[0].value === "page_messaged" && posted.every(p => !/DELETE/.test(p[0])), "جمهور واحد فيه كل الصفحات (page_messaged) + مسودة حملة جاهزة");
+  ok(br.draft && br.draft.draft.targeting.include_audiences[0] === br.created[0].id, "المسودة بتستهدف الجمهور الجديد وبتستثني المشترين إذا موجودين");
+  // تقييم الإعلانات
+  A._setFetch(async (u) => { const x = new URL(u), p = x.pathname.split("/v21.0/")[1], tr = x.searchParams.get("time_range") || "";
+    if (p === "act_123/insights" && x.searchParams.get("level") === "ad") { const prev = JSON.parse(tr || "{}").until < ymd2(T); return { ok: true, json: async () => ({ data: prev ? [{ ad_id: "1", ctr: "3" }] : [
+      { ad_id: "1", ad_name: "رابح", spend: "10", impressions: "5000", reach: "3000", frequency: "1.6", ctr: "1.5", actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "20" }, { action_type: "video_view", value: "400" }] },
+      { ad_id: "2", ad_name: "خاسر", spend: "8", impressions: "4000", frequency: "3.5", ctr: "0.4", actions: [] },
+      { ad_id: "3", ad_name: "وسط", spend: "6", impressions: "3000", frequency: "1.2", ctr: "1", actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "6" }] }] }) }; }
+    return { ok: true, json: async () => ({ data: [] }) }; });
+  const cs = await A.creativeScores("7d"); const w = cs.ads.find(a => a.ad_id === "1"), l = cs.ads.find(a => a.ad_id === "2");
+  ok(w.tags.some(t => /رابح/.test(t)) && w.tags.some(t => /تعبان/.test(t)) && l.tags.some(t => /بلا رسائل/.test(t)) && w.hook_rate === 8, "تقييم الإعلانات: رابح/تعبان (CTR نزل)/بيصرف بلا رسائل + نسبة الجذب");
+  const bt = await A.bestTimes(14); ok(bt.hours.length === 24 && bt.weekdays.length === 7, "أحسن الساعات والأيام (فيسبوك + البوت)");
+  const q = A.messageQuality("30d"); const p1 = q.pages.find(p => p.page_id === "P1"); ok(p1 && p1.from_ads >= 1 && p1.people >= 2, "جودة الرسائل: من الإعلانات مقابل العضوي");
+  A.remember("lesson", "فيديو الجبنة المقلية جاب أرخص رسائل"); ok(A.recall(5)[0].text.includes("المقلية"), "ذاكرة مازن: بيحفظ الدروس وبيرجعلها"); }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);

@@ -147,6 +147,10 @@ export const ACTIONS = {
     title: "اختبار A/B (نسخة موقوفة بمتغيّر واحد)", method: "POST", path: "/admin/f-api/ads/adsets/{id}/abtest",
     params: { id: "رقم المجموعة A", spec: "{variable: audience|creative|placement, targeting|primary_text|video_id|placements|positions}" }, required: ["id", "spec"], body: [], sensitive: true
   },
+  ads_retarget: {
+    title: "بناء جماهير إعادة الاستهداف (كل اللي راسلوا)", method: "POST", path: "/admin/f-api/ads/retarget",
+    params: { days: "عدد الأيام (افتراضي 365)" }, required: [], body: [], sensitive: true
+  },
   ads_rule: {
     title: "قاعدة تلقائية لحماية الميزانية", method: "POST", path: "/admin/f-api/ads/rules",
     params: { spec: "{template: stop_no_results{spend} | stop_expensive{cpr, spend} | stop_fatigue{frequency} | notify_low_ctr{ctr}}" }, required: ["spec"], body: [], sensitive: true
@@ -325,7 +329,7 @@ export const DEPARTMENTS = [
           "بيستشير المدير وبيناقشه: بيسأل أسئلة توضيحية، بيقترح بدائل (جمهور/نص/ميزانية)، وبيعدّل حسب رأيه — وما بيخترع ولا رقم: كل رقم من أدوات الحساب أو قاعدة الطلبات.",
         pages: [P("/admin/f/ads", "إعلانات فيسبوك"), P("/admin/f/radar", "رادار السوق والمنافسين"), P("/admin/market", "دراسة السوق")],
         modules: ["ads"], tables: ["ads_actions_log"],
-        actions: ["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post", "ads_add_adset", "ads_add_ad", "ads_edit_campaign", "ads_rename", "ads_abtest", "team_task"] }
+        actions: ["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post", "ads_add_adset", "ads_add_ad", "ads_edit_campaign", "ads_rename", "ads_abtest", "ads_retarget", "team_task"] }
     ] },
 
   { id: "hr", name: "الموارد البشرية", kind: "office",

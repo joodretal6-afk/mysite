@@ -9,7 +9,7 @@ import * as A from "./ads.js";
 import { ACTIONS } from "./hq-registry.js";
 
 export const isAds = (emp) => !!emp && !!emp.ads;
-export const ADS_ACTIONS = new Set(["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post", "ads_add_adset", "ads_add_ad", "ads_edit_campaign", "ads_rename", "ads_abtest"]);
+export const ADS_ACTIONS = new Set(["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post", "ads_add_adset", "ads_add_ad", "ads_edit_campaign", "ads_rename", "ads_abtest", "ads_retarget"]);
 const J = (x, n = 7000) => { const s = JSON.stringify(x); return s.length > n ? s.slice(0, n) + "…(مقصوص)" : s; };
 export const MARKET_HINT = /منافس|المنافسين|سوق|السوق|competitor|مكتبة الإعلانات|ad library|أسعارهم|عروضهم|غزو|نسحب/i;
 
@@ -43,6 +43,17 @@ export const READ_TOOLS = {
   pixels: { d: "البكسلات وآخر تشغيل وعدد الأحداث", run: () => A.pixels() },
   billing: { d: "الفوترة: المصروف، سقف الحساب، الرصيد، طريقة الدفع، سبب الإيقاف", run: () => A.billing() },
   instagram: { d: "حسابات إنستغرام المربوطة (instagram_id للإعلانات والجماهير)", run: async () => ({ rows: await A.graphAll(`${A.cfg().account}/instagram_accounts`, { fields: "id,username" }) }) },
+  retarget: { d: "مركز إعادة الاستهداف: كم واحد راسل كل الصفحات (7/30/90/180/365 يوم)، مين اشترى، مين ما اشترى، والجماهير الموجودة", run: () => A.retargetHub() },
+  profit: { d: "{range} الربحية الحقيقية لكل حملة: طلبات من الإعلان نفسه، ROAS، تكلفة الطلب، نسبة التحويل + حكم (رابحة/خاسرة)", run: (a) => A.profitability(a.range || "30d", a) },
+  creatives: { d: "{range} تقييم كل إعلان: رابح/غالي/بيصرف بلا رسائل/تعبان/أول 3 ثواني ضعيفة", run: (a) => A.creativeScores(a.range || "7d") },
+  budget_advice: { d: "{range} وين نزيد الميزانية (20%) ووين نوقف/نخفّض ولماذا", run: (a) => A.budgetAdvisor(a.range || "7d") },
+  times: { d: "{days} أحسن ساعات وأيام: رسائل الإعلانات بالساعة + متى الناس بتراسل وبتطلب", run: (a) => A.bestTimes(a.days || 14) },
+  geo: { d: "{range} الطلبات الحقيقية حسب المنطقة مقابل الصرف حسب المحافظة", run: (a) => A.geoPlanner(a.range || "30d") },
+  quality: { d: "{range} لكل صفحة: كم زبون راسل وكم اشترى، من الإعلانات مقابل العضوي", run: (a) => A.messageQuality(a.range || "30d") },
+  alerts: { d: "الإنذارات الحالية (صرف غير طبيعي، تكلفة طارت، رفض، مشكلة حساب)", run: async () => ({ rows: await A.anomalies() }) },
+  saturation: { d: "تشبّع كل مجموعة: التكرار والوصول الجديد مقابل الأسبوع الماضي", run: () => A.saturation() },
+  memory: { d: "ذاكرتك: الدروس والتجارب السابقة (ارجعلها قبل أي اقتراح)", run: () => ({ rows: A.recall(30) }) },
+  remember: { d: "{kind: lesson|test|idea|rule, text, ref} احفظ درس/نتيجة تجربة بذاكرتك (بعد كل نتيجة واضحة)", run: (a) => A.remember(a.kind, a.text, a.ref) },
   object: { d: "{id, fields?} كل خصائص أي حملة/مجموعة/إعلان/كرييتيف/فيديو برقمه (حالة، مشاكل، مراجعة، توصيات، استهداف…)", run: (a) => A.objectRead(a.id, a.fields) },
   account: { d: "{edge, params} أي خاصية بالحساب (قراءة): " + Object.keys(A.ACCOUNT_EDGES).join("/"), run: (a) => A.accountRead(a.edge || "info", a.params || {}) },
   log: { d: "آخر عمليات الإعلانات المسجّلة", run: () => A.actionsLog(15) }
@@ -71,6 +82,9 @@ export function adsRules(emp, mode = "text") {
     `5.9) بتقدر كمان: تعدّل إعلان شغّال (ads_edit_ad) أو استهداف/ميزانية مجموعة (ads_edit_adset)، توقّف/تشغّل مجموعة أو إعلان (ads_object_status)، تعمل قاعدة تلقائية تحمي الميزانية (ads_rule)، وتنشر بوست على الصفحة (ads_post). كلها ببطاقة موافقة. الأهداف: messages، whatsapp، traffic، video_views، engagement، leads، sales.\n` +
     `5.10) كمان: تضيف مجموعة لحملة موجودة (ads_add_adset) أو إعلان لمجموعة موجودة (ads_add_ad)، كاروسيل (cards من 2 لـ10)، ميزانية كلية (budget_type: lifetime + end_time)، استراتيجية عرض (bid_strategy: lowest|cost_cap|bid_cap + bid_amount)، أماكن يدوية (positions)، لغات (locales)، استثناء اهتمامات، حساب إنستغرام (instagram_id)، تعيد تسمية (ads_rename)، تعدّل حملة (ads_edit_campaign)، اختبار A/B (ads_abtest)، جماهير مشاهدي الفيديو/إنستغرام.\n` +
     `5.11) ممنوع منعاً باتاً تحذف أو تأرشف أي حملة/مجموعة/إعلان — ما في عندك أداة لهيك، أقصى إشي إيقاف.\n` +
+    `5.12) خدماتك: retarget، profit، creatives، budget_advice، times، geo، quality، alerts، saturation، memory/remember. قبل ما تقترح ارجع لـ memory، وبعد أي نتيجة واضحة احفظ درس بـ remember.\n` +
+    `5.13) الأرقام: الصرف والرسائل من فيسبوك (نفس مدير الإعلانات). «orders» بالحملة = طلبات حقيقية من زباين راسلوا من إعلانها خلال 7 أيام؛ orders_est تقديري — ما تخلطهم، ووضّح أي رقم تقديري.\n` +
+    `5.14) إعادة الاستهداف: ads_retarget بيبني جمهور كل اللي راسلوا كل الصفحات + المشترين للاستثناء + مسودة حملة «راسلوا وما اشتروا».\n` +
     `6) النص الإعلاني بلهجة أردنية: هوك بأول سطر، العرض والسعر الحقيقي من pages، دعوة «ابعتلنا رسالة». ما تذكر منافس بالاسم.\n`;
 }
 
@@ -81,7 +95,8 @@ export async function adsContext(emp) {
   try { const o = A.pageOrders("30d"); L.push("طلبات البوت آخر 30 يوم لكل صفحة: " + J(o.pages.map(p => ({ page: p.page_name, id: p.page_id, orders: p.orders, revenue: p.revenue, aov: p.aov, conv: p.conversion, top_areas: p.areas.slice(0, 4).map(a => a.area) })), 2500)); } catch {}
   const c = A.cfg();
   if (!c.token || !c.account) { L.push("⚠️ حساب الإعلانات مش مربوط (META_ADS_TOKEN / META_AD_ACCOUNT_ID) — بقدر أخطط وأجهّز مسودات بس ما بقدر أقرأ أو أنشئ بفيسبوك."); return L.join("\n"); }
-  try { const x = await A.campaigns("7d"); L.push(`الحساب: ${x.account_status} · كل الحملات ${x.counts.total} (شغّالة فعلياً ${x.counts.delivering}) — آخر 7 أيام: ` + J({ totals: x.totals, campaigns: x.campaigns.map(r => [r.id, r.name, r.status, r.daily_budget ?? r.lifetime_budget, r.spend, r.messages, r.cost_per_message, r.orders, r.cost_per_order, r.page_name || r.page_id]) }, 12000) + "\n(ترتيب كل حملة: id، الاسم، التسليم الفعلي، الميزانية، الصرف، رسائل، تكلفة الرسالة، طلبات، تكلفة الطلب، الصفحة)"); }
+  try { const mem = A.recall(8); if (mem.length) L.push("🧠 ذاكرتك (آخر الدروس): " + mem.map(m => `[${m.kind}] ${m.text}`).join(" | ")); } catch {}
+  try { const x = await A.campaigns("7d"); L.push(`الحساب: ${x.account_status} · كل الحملات ${x.counts.total} (شغّالة فعلياً ${x.counts.delivering}) — آخر 7 أيام: ` + J({ totals: x.totals, campaigns: x.campaigns.map(r => [r.id, r.name, r.status, r.daily_budget ?? r.lifetime_budget, r.spend, r.messages, r.cost_per_message, r.orders, r.cost_per_order, r.roas, r.page_name || r.page_id]) }, 12000) + "\n(ترتيب كل حملة: id، الاسم، التسليم الفعلي، الميزانية، الصرف، رسائل، تكلفة الرسالة، طلبات حقيقية من الإعلان، تكلفة الطلب، ROAS، الصفحة)"); }
   catch (e) { L.push("⚠️ قراءة الحملات فشلت: " + e.message); }
   return L.join("\n");
 }
@@ -106,6 +121,7 @@ export function validateAds(emp, name, p) {
     if (name === "ads_lookalike") { const s = spec(p.spec) || {}; const pl = A.planLookalike(s);
       return { ok: true, action: { name, title: def.title, method: "POST", path: def.path, body: { spec: s, confirm: true, actor }, actorField: null, sensitive: true, summary: pl.summary, details: pl.details, ads: true } }; }
     const card = (summary, body, path = def.path) => ({ ok: true, action: { name, title: def.title, method: "POST", path, body: { ...body, confirm: true, actor }, actorField: null, sensitive: true, ads: true, summary } });
+    if (name === "ads_retarget") return card(`🎯 بناء جماهير إعادة الاستهداف: كل اللي راسلوا كل الصفحات (${Number(p.days) || 365} يوم) + آخر 30 يوم + المشترين للاستثناء + مسودة حملة`, { days: Number(p.days) || 365 });
     if (name === "ads_rule") { const s = spec(p.spec) || {}; const pl = A.planRule(s); return card("🤖 " + pl.summary, { spec: s }); }
     if (name === "ads_post") { const s = spec(p.spec) || {}; if (!/^\d+$/.test(String(s.page_id || "")) || !String(s.message || "").trim()) return { ok: false, error: "البوست بده page_id و message" };
       return card(`📝 نشر بوست على الصفحة ${s.page_id}: «${String(s.message).slice(0, 80)}»${s.image_url ? " + صورة" : ""}`, { spec: s }); }

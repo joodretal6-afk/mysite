@@ -7,6 +7,7 @@
 import { Router } from "express";
 import express from "express";
 import { db } from "../db/database.js";
+import { ordersByAd } from "./ads-attrib.js";
 
 export const slug = "ads";
 export const title = "إعلانات فيسبوك";
@@ -76,6 +77,7 @@ export async function account() {
 }
 
 // الحملات + أداؤها + ربطها بطلبات البوت الحقيقية (حسب الصفحة اللي الحملة بتروّج إلها)
+export const JOD_USD = Number(process.env.JOD_USD) || 1.41;   // الدينار مربوط بالدولار (1 د = 1.41$) — لـ ROAS
 const ACC_STATUS = { 1: "شغّال", 2: "موقوف (مشكلة)", 3: "عليه دفعة متأخرة", 7: "قيد المراجعة", 8: "بانتظار تسوية", 9: "فترة سماح", 100: "قيد الإغلاق", 101: "مغلق", 201: "شغّال", 202: "مغلق" };
 const ST_AR = { ACTIVE: "شغّال", PAUSED: "موقوف", DELETED: "محذوف", ARCHIVED: "مؤرشف", IN_PROCESS: "قيد المعالجة", WITH_ISSUES: "فيه مشاكل", CAMPAIGN_PAUSED: "الحملة موقوفة", ADSET_PAUSED: "المجموعة موقوفة",
   PENDING_REVIEW: "قيد المراجعة", DISAPPROVED: "مرفوض", PREAPPROVED: "موافق مبدئياً", PENDING_BILLING_INFO: "ناقص معلومات الدفع", ACCOUNT_DISABLED: "الحساب موقوف" };
@@ -104,20 +106,29 @@ export function deliveryOf(c, sets = [], ads = [], accountStatus = 1, now = Date
 export async function campaigns(range = "7d", o = {}) {
   const { account: A } = cfg(); const preset = PRESET[range] || "last_7d";
   const statusFilter = o.all ? {} : { filtering: [{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "IN_PROCESS", "WITH_ISSUES", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO"] }] };
-  const [acc, list, ins, sets, ads] = await Promise.all([
+  const tr = o.since && o.until ? { time_range: { since: String(o.since), until: String(o.until) } } : { date_preset: preset };
+  const [acc, list, ins, sets, ads, accIns] = await Promise.all([
     graph(A, { fields: "account_status,disable_reason,currency" }).catch(() => ({ account_status: 1 })),
     graphAll(`${A}/campaigns`, { fields: "id,name,status,configured_status,effective_status,objective,daily_budget,lifetime_budget,budget_remaining,bid_strategy,start_time,stop_time,created_time,issues_info", ...statusFilter }),
-    graphAll(`${A}/insights`, { level: "campaign", fields: "campaign_id,spend,impressions,reach,frequency,clicks,inline_link_clicks,ctr,cpm,cpc,actions,cost_per_action_type,inline_post_engagement,video_thruplay_watched_actions,video_p50_watched_actions,video_p95_watched_actions",
+    graphAll(`${A}/insights`, { level: "campaign", fields: "campaign_id,campaign_name,spend,impressions,reach,frequency,clicks,inline_link_clicks,ctr,cpm,cpc,actions,cost_per_action_type,inline_post_engagement,video_thruplay_watched_actions,video_p50_watched_actions,video_p95_watched_actions", use_unified_attribution_setting: true,
       ...(o.since && o.until ? { time_range: { since: String(o.since), until: String(o.until) } } : { date_preset: preset }) }),
     graphAll(`${A}/adsets`, { fields: "id,campaign_id,name,status,effective_status,daily_budget,lifetime_budget,promoted_object,destination_type,optimization_goal,start_time,end_time", ...statusFilter }),
-    graphAll(`${A}/ads`, { fields: "id,adset_id,campaign_id,effective_status", ...statusFilter })
+    graphAll(`${A}/ads`, { fields: "id,adset_id,campaign_id,effective_status", ...statusFilter }),
+    graph(`${A}/insights`, { level: "account", fields: "spend,impressions,reach,frequency,clicks,inline_link_clicks,ctr,cpm,cpc,actions", use_unified_attribution_setting: true, ...tr }).catch(() => ({ data: [] }))
   ]);
+  // حملات صرفت بالفترة بس مش بالقائمة (مؤرشفة/محذوفة من مدير الإعلانات) ⇒ بنضيفها حتى المجموع يطابق
+  const known = new Set(list.map(c => c.id));
+  for (const i of ins) if (!known.has(i.campaign_id) && Number(i.spend) > 0) list.push({ id: i.campaign_id, name: (i.campaign_name || i.campaign_id) + " (مؤرشفة)", effective_status: "ARCHIVED", status: "ARCHIVED" });
   const accStatus = Number(acc.account_status || 1);
   const insBy = new Map(ins.map(i => [i.campaign_id, i]));
   const setsBy = new Map(), adsBy = new Map();
   for (const s of sets) (setsBy.get(s.campaign_id) || setsBy.set(s.campaign_id, []).get(s.campaign_id)).push(s);
   for (const a of ads) (adsBy.get(a.campaign_id) || adsBy.set(a.campaign_id, []).get(a.campaign_id)).push(a);
   const [f, t] = o.since && o.until ? [Date.parse(o.since) - 3 * 3600000, Date.parse(o.until) - 3 * 3600000 + 86400000] : rangeMs(range);
+  // 🎯 طلبات حقيقية من الإعلان نفسه (الزبون راسل من الإعلان وطلب خلال 7 أيام)
+  const adCamp = new Map(ads.map(a => [String(a.id), String(a.campaign_id)])), realBy = new Map();
+  try { for (const [ad, v] of ordersByAd(f, t)) { let c = adCamp.get(ad); if (!c) { try { c = String((await graph(ad, { fields: "campaign_id" })).campaign_id || ""); adCamp.set(ad, c); } catch { c = ""; } }
+    if (!c) continue; const x = realBy.get(c) || { orders: 0, revenue: 0 }; x.orders += v.orders; x.revenue += v.revenue; realBy.set(c, x); } } catch (e) { console.error("ordersByAd:", e && e.message); }
   const ordersBy = new Map(db.prepare(`SELECT page_id, page_name, COUNT(*) c, COALESCE(SUM(total),0) s FROM orders WHERE created_at >= ? AND created_at < ? AND status <> 'ملغي' GROUP BY page_id`).all(f, t).map(r => [String(r.page_id), r]));
   const rows = list.map(c => {
     const i = insBy.get(c.id) || {}, cs = setsBy.get(c.id) || [], ca = adsBy.get(c.id) || [], spend = r2(i.spend);
@@ -140,11 +151,22 @@ export async function campaigns(range = "7d", o = {}) {
   // توزيع طلبات كل صفحة على حملاتها حسب الصرف ⇒ تكلفة الطلب
   const spendByPage = new Map(); for (const r of rows) if (r.page_id) spendByPage.set(r.page_id, (spendByPage.get(r.page_id) || 0) + r.spend);
   for (const r of rows) { const o2 = r.page_id && ordersBy.get(r.page_id), ps = spendByPage.get(r.page_id) || 0;
-    r.page_name = o2?.page_name || null; r.orders = o2 && ps > 0 ? r2(o2.c * r.spend / ps) : 0; r.revenue = o2 && ps > 0 ? r2(o2.s * r.spend / ps) : 0; r.cost_per_order = r.orders > 0 ? r2(r.spend / r.orders) : null; }
+    r.page_name = o2?.page_name || null;
+    r.orders_est = o2 && ps > 0 ? r2(o2.c * r.spend / ps) : 0; r.revenue_est = o2 && ps > 0 ? r2(o2.s * r.spend / ps) : 0;   // تقديري (طلبات الصفحة موزّعة حسب الصرف)
+    const rr = realBy.get(r.id) || { orders: 0, revenue: 0 };
+    r.orders = rr.orders; r.revenue = r2(rr.revenue); r.cost_per_order = r.orders > 0 ? r2(r.spend / r.orders) : null;   // حقيقي من الإعلان نفسه
+    r.roas = r.spend > 0 ? r2(r.revenue * JOD_USD / r.spend) : null; r.conv = r.messages ? r2(r.orders / r.messages * 100) : null; }
   rows.sort((a, b) => (b.active - a.active) || b.spend - a.spend);
+  const ai = (accIns.data || [])[0] || {}, aSpend = r2(ai.spend), aMsgs = act(ai.actions, /^onsite_conversion\.messaging_conversation_started_7d$/);
   const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, messages: s.messages + r.messages, orders: s.orders + r.orders, revenue: s.revenue + r.revenue, impressions: s.impressions + r.impressions, reach: s.reach + r.reach }), { spend: 0, messages: 0, orders: 0, revenue: 0, impressions: 0, reach: 0 });
   return { range, account_status: ACC_STATUS[accStatus] || String(accStatus), counts: { total: rows.length, delivering: rows.filter(r => r.active).length }, campaigns: rows,
-    totals: { spend: r2(tot.spend), messages: tot.messages, orders: r2(tot.orders), revenue: r2(tot.revenue), impressions: tot.impressions, reach: tot.reach, cost_per_order: tot.orders ? r2(tot.spend / tot.orders) : null, cost_per_message: tot.messages ? r2(tot.spend / tot.messages) : null } };
+    // المجاميع من مستوى الحساب عند فيسبوك (نفس رقم مدير الإعلانات بالضبط) — الوصول ما بينجمع بين الحملات
+    totals: { spend: accIns.data?.length ? aSpend : r2(tot.spend), messages: accIns.data?.length ? aMsgs : tot.messages, impressions: accIns.data?.length ? Number(ai.impressions || 0) : tot.impressions, reach: accIns.data?.length ? Number(ai.reach || 0) : tot.reach,
+      frequency: r2(ai.frequency), ctr: r2(ai.ctr), cpm: r2(ai.cpm), link_clicks: Number(ai.inline_link_clicks || 0),
+      orders: tot.orders, revenue: r2(tot.revenue), orders_page: [...ordersBy.values()].reduce((x, v) => x + v.c, 0),
+      cost_per_order: tot.orders ? r2((accIns.data?.length ? aSpend : tot.spend) / tot.orders) : null, cost_per_message: (accIns.data?.length ? aMsgs : tot.messages) ? r2((accIns.data?.length ? aSpend : tot.spend) / (accIns.data?.length ? aMsgs : tot.messages)) : null,
+      roas: (accIns.data?.length ? aSpend : tot.spend) > 0 ? r2(tot.revenue * JOD_USD / (accIns.data?.length ? aSpend : tot.spend)) : null },
+    attribution: "طلبات = الزباين اللي راسلوا من إعلان الحملة نفسها وطلبوا خلال 7 أيام (من سجل البوت). الصرف والرسائل من فيسبوك بإعداد الإسناد الموحّد (نفس مدير الإعلانات)." };
 }
 const safeT = (t) => { try { return targetingAr(t); } catch { return "استهداف مخصص (شوف التفاصيل)"; } };
 /** شجرة الحملة كاملة: الحملة ⇒ مجموعاتها (استهداف، ميزانية، حالة) ⇒ إعلاناتها (نص، صورة/فيديو، مراجعة) */
@@ -269,7 +291,7 @@ const BREAKS = { age: "age", gender: "gender", age_gender: "age,gender", region:
 export async function insights(o = {}) {
   const level = ["account", "campaign", "adset", "ad"].includes(o.level) ? o.level : "campaign";
   const target = o.id && /^\d+$/.test(String(o.id)) ? String(o.id) : acct();
-  const p = { level, fields: "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,reach,frequency,clicks,ctr,cpm,cpc,actions", limit: 300, ...datesOf(o) };
+  const p = { level, fields: "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,reach,frequency,clicks,ctr,cpm,cpc,actions", limit: 300, use_unified_attribution_setting: true, ...datesOf(o) };
   if (o.breakdown && BREAKS[o.breakdown]) p.breakdowns = BREAKS[o.breakdown];
   const j = await graphAll(`${target}/insights`, p);
   return j.map(i => { const m = act(i.actions, /^onsite_conversion\.messaging_conversation_started_7d$/), spend = r2(i.spend);
@@ -1075,3 +1097,163 @@ router.get("/billing", (req, res) => soft(res, billing()));
 router.get("/compare", (req, res) => soft(res, compare(String(req.query.range || "7d"), req.query)));
 router.get("/instagram", (req, res) => soft(res, Promise.resolve().then(() => graphAll(`${acct()}/instagram_accounts`, { fields: "id,username,profile_pic" })).then(rows => ({ rows }))));
 router.get("/locales", (req, res) => soft(res, graph("search", { type: "adlocale", q: String(req.query.q || "") , limit: 20 }).then(j => ({ rows: (j.data || []).map(x => ({ key: x.key, name: x.name })) }))));
+
+// ═════════════════════ 🧠 خدمات مازن (10) ═════════════════════
+const D1 = 86400000;
+const pagesAll = async () => (await pagesCatalog()).filter(p => /^\d+$/.test(p.page_id));
+const pct = (a, b) => b ? r2(a / b * 100) : null;
+
+// 1) 🎯 مركز إعادة الاستهداف: كل اللي راسلوا كل الصفحات
+export async function retargetHub() {
+  const now = Date.now(), pages = await pagesAll();
+  const per = db.prepare(`SELECT page_id, page_name, COUNT(DISTINCT sender_id) n, MAX(created_at) last FROM messages WHERE direction='in' AND created_at >= ? GROUP BY page_id`).all(now - 365 * D1);
+  const buyers = db.prepare(`SELECT COUNT(DISTINCT page_id || '_' || sender_id) n FROM orders WHERE status <> 'ملغي' AND created_at >= ?`).get(now - 365 * D1).n;
+  const windows = [7, 30, 90, 180, 365].map(d => ({ days: d, people: db.prepare(`SELECT COUNT(DISTINCT page_id || '_' || sender_id) n FROM messages WHERE direction='in' AND created_at >= ?`).get(now - d * D1).n }));
+  const notBought = db.prepare(`SELECT COUNT(*) n FROM (SELECT DISTINCT m.page_id, m.sender_id FROM messages m WHERE m.direction='in' AND m.created_at >= ? AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.page_id=m.page_id AND o.sender_id=m.sender_id AND o.status <> 'ملغي'))`).get(now - 365 * D1).n;
+  let existing = []; try { existing = (await audiences()).filter(a => /راسلوا|messaged|مشترين/.test(a.name)); } catch {}
+  return { pages: per.map(p => ({ page_id: p.page_id, name: p.page_name, people: p.n, last: p.last })), total_pages: pages.length, windows, buyers, messaged_not_bought: notBought, existing,
+    note: "فيسبوك بيبني الجمهور من سجله هو (كل اللي راسلوا الصفحات) — أدق وأكبر من سجلنا، وما بتطلع ولا بيانات من عنا. المشترين بيطلعوا كأرقام مشفّرة بس." };
+}
+/** بيعمل الجماهير دفعة وحدة: كل اللي راسلوا كل الصفحات (365 و30 يوم) + المشترين — وبيجهّز مسودة حملة «راسلوا وما اشتروا» */
+export async function buildRetarget(confirm, actor = "owner", o = {}) {
+  const pages = (await pagesAll()).map(p => p.page_id); if (!pages.length) throw E("ما في صفحات");
+  const days = Math.min(365, Math.max(1, Number(o.days) || 365));
+  const mk = (d, nm) => ({ name: nm, prefill: 1, rule: { inclusions: { operator: "or", rules: [{ event_sources: pages.map(id => ({ id, type: "page" })), retention_seconds: d * 86400, filter: { operator: "and", filters: [{ field: "event", operator: "eq", value: "page_messaged" }] } }] } } });
+  const plan = [mk(days, `مازن — كل اللي راسلوا كل الصفحات (${days} يوم)`), mk(30, "مازن — راسلوا آخر 30 يوم (ساخنين)")];
+  const summary = `🎯 إعادة استهداف: جمهور «كل اللي راسلوا ${pages.length} صفحة» ${days} يوم + «آخر 30 يوم» + قائمة المشترين (للاستثناء)`;
+  if (confirm !== true) throw needConfirm("بناء جماهير إعادة الاستهداف");
+  return (async () => { const out = { ok: true, summary, created: [] };
+    for (const pl of plan) { try { const id = (await graph(`${acct()}/customaudiences`, pl, "POST")).id; out.created.push({ id, name: pl.name }); } catch (e) { out.created.push({ name: pl.name, error: e.message }); } }
+    try { const b = buyersHashes({ days: 365 }); if (b.valid >= 20) { const r = await createAudience({ kind: "buyers", days: 365, name: `مازن — كل المشترين (${b.valid})` }, true, actor); out.created.push({ id: r.id, name: `كل المشترين (${b.valid})`, buyers: true }); } else out.created.push({ name: "المشترين", skipped: `عددهم ${b.valid} (لازم 20+)` }); } catch (e) { out.created.push({ name: "المشترين", error: e.message }); }
+    const all = out.created.find(c => c.id && /كل اللي راسلوا/.test(c.name)), buy = out.created.find(c => c.buyers);
+    if (all) { out.draft = updateDraft("mazen", { objective: "messages", name: "إعادة استهداف — راسلوا وما اشتروا", targeting: { include_audiences: [all.id], ...(buy ? { exclude_audiences: [buy.id] } : {}), advantage: false } }); }
+    logAction(actor, "retarget", summary, { pages: pages.length }, out, true); return out; })();
+}
+
+// 2) 💰 الربحية الحقيقية لكل حملة (ROAS، تكلفة الطلب، نسبة التحويل) — من ربط الإعلان بالطلب
+export async function profitability(range = "30d", o = {}) {
+  const d = await campaigns(range, o);
+  return { range, totals: d.totals, campaigns: d.campaigns.filter(c => c.spend > 0).map(c => ({ id: c.id, name: c.name, spend: c.spend, messages: c.messages, orders: c.orders, revenue_jod: c.revenue, roas: c.roas, cost_per_order: c.cost_per_order, conversion: c.conv,
+    verdict: c.orders >= 2 && c.roas >= 3 ? "🟢 رابحة — وسّعها" : c.orders && c.roas >= 1.5 ? "🟡 مقبولة" : c.spend >= 5 && !c.orders ? "🔴 بتصرف بدون طلبات" : "⚪ لسا بدري" })).sort((a, b) => (b.roas || 0) - (a.roas || 0)),
+    note: "ROAS = إيراد الطلبات اللي إجت من الإعلان (بالدولار) ÷ الصرف. فوق 3 ممتاز لبضاعة هامشها عادي." };
+}
+
+// 3) 🎨 تقييم الإعلانات: رابح/خاسر/تعبان (هوك، CTR، تكلفة الرسالة، تكرار، اتجاه)
+export async function creativeScores(range = "7d") {
+  const n = PRESET_DAYS[range] || 7, today = Date.now(), cur = { since: ymd(today - (n - 1) * D1), until: ymd(today) }, prev = { since: ymd(today - (2 * n - 1) * D1), until: ymd(today - n * D1) };
+  const F = "ad_id,ad_name,campaign_name,spend,impressions,reach,frequency,ctr,actions";
+  const [a, b, list] = await Promise.all([graphAll(`${acct()}/insights`, { level: "ad", fields: F, use_unified_attribution_setting: true, time_range: cur }), graphAll(`${acct()}/insights`, { level: "ad", fields: F, use_unified_attribution_setting: true, time_range: prev }), adsList().catch(() => [])]);
+  const P = new Map(b.map(x => [x.ad_id, x])), L = new Map(list.map(x => [x.id, x]));
+  const rows = a.filter(x => Number(x.spend) > 0).map(x => { const m = act(x.actions, /^onsite_conversion\.messaging_conversation_started_7d$/), v3 = act(x.actions, /^video_view$/), sp = r2(x.spend), p = P.get(x.ad_id);
+    const cpm = m ? r2(sp / m) : null, hook = +x.impressions ? r2(v3 / x.impressions * 100) : 0, ctrNow = r2(x.ctr), ctrPrev = p ? r2(p.ctr) : null, ad = L.get(x.ad_id) || {};
+    return { ad_id: x.ad_id, name: x.ad_name, campaign: x.campaign_name, spend: sp, messages: m, cost_per_message: cpm, ctr: ctrNow, ctr_prev: ctrPrev, frequency: r2(x.frequency), hook_rate: hook, thumb: ad.thumb || "", text: (ad.text || "").slice(0, 120) }; });
+  const ms = rows.filter(r => r.cost_per_message != null).map(r => r.cost_per_message).sort((x, y) => x - y), med = ms.length ? ms[Math.floor(ms.length / 2)] : null;
+  for (const r of rows) { const tags = [];
+    if (r.cost_per_message != null && med != null && r.cost_per_message <= med * 0.8 && r.messages >= 3) tags.push("🏆 رابح");
+    if (r.spend >= 5 && !r.messages) tags.push("🔴 بيصرف بلا رسائل");
+    else if (r.cost_per_message != null && med != null && r.cost_per_message >= med * 1.5) tags.push("🟠 غالي");
+    if (r.frequency >= 3 || (r.ctr_prev && r.ctr < r.ctr_prev * 0.7)) tags.push("😴 تعبان (غيّر الفيديو/النص)");
+    if (r.hook_rate && r.hook_rate < 15) tags.push("🎬 أول 3 ثواني ضعيفة");
+    r.tags = tags.length ? tags : ["⚪ عادي"]; }
+  return { range, median_cost_per_message: med, ads: rows.sort((x, y) => (x.cost_per_message ?? 99) - (y.cost_per_message ?? 99)) };
+}
+
+// 4) 📈 مستشار الميزانية: وين نزيد ووين نقص (بخطوات 20% مثل ما بينصح فيسبوك)
+export async function budgetAdvisor(range = "7d") {
+  const d = await campaigns(range), live = d.campaigns.filter(c => c.active && c.spend > 0), avgCpm = d.totals.cost_per_message, out = [];
+  for (const c of live) { const b = c.daily_budget;
+    if (c.orders >= 2 && c.roas >= 3 && b) out.push({ id: c.id, name: c.name, action: "زيادة", from: b, to: r2(Math.min(cfg().maxDaily, b * 1.2)), why: `ROAS ${c.roas} و${c.orders} طلبات — زيد 20% بس عشان ما يرجع للتعلّم` });
+    else if (c.spend >= 5 && !c.messages) out.push({ id: c.id, name: c.name, action: "إيقاف", why: `صرف ${c.spend}$ بدون ولا رسالة` });
+    else if (avgCpm && c.cost_per_message > avgCpm * 1.6 && c.spend >= 5) out.push({ id: c.id, name: c.name, action: "تخفيض", from: b, to: b ? r2(Math.max(1, b * 0.7)) : null, why: `تكلفة الرسالة ${c.cost_per_message}$ أعلى بكثير من معدل الحساب ${avgCpm}$` });
+    else if (c.messages >= 10 && !c.orders) out.push({ id: c.id, name: c.name, action: "راجع العرض/الرد", why: `${c.messages} رسالة بدون طلب — المشكلة غالباً بالسعر أو رد البوت مش بالإعلان` }); }
+  return { range, account_cost_per_message: avgCpm, recommendations: out, note: "التوصيات بس — التنفيذ ببطاقة موافقة." };
+}
+
+// 5) ⏰ أحسن ساعات وأيام: من فيسبوك (الرسائل حسب الساعة) + من البوت (متى الناس بتراسل وبتطلب)
+export async function bestTimes(days = 14) {
+  let ads = []; try { ads = (await graphAll(`${acct()}/insights`, { level: "account", fields: "spend,actions", breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone", time_range: { since: ymd(Date.now() - (days - 1) * D1), until: ymd(Date.now()) }, use_unified_attribution_setting: true }))
+    .map(x => { const m = act(x.actions, /^onsite_conversion\.messaging_conversation_started_7d$/), h = Number(String(x.hourly_stats_aggregated_by_advertiser_time_zone || "").slice(0, 2)); return { hour: h, spend: r2(x.spend), messages: m, cost_per_message: m ? r2(x.spend / m) : null }; }).sort((a, b) => a.hour - b.hour); } catch {}
+  const since = Date.now() - days * D1, H = (col) => `CAST(strftime('%H', ${col}/1000 + 10800, 'unixepoch') AS INTEGER)`, W = (col) => `CAST(strftime('%w', ${col}/1000 + 10800, 'unixepoch') AS INTEGER)`;
+  const msgH = db.prepare(`SELECT ${H("created_at")} h, COUNT(*) n FROM messages WHERE direction='in' AND created_at >= ? GROUP BY h`).all(since);
+  const ordH = db.prepare(`SELECT ${H("created_at")} h, COUNT(*) n FROM orders WHERE status <> 'ملغي' AND created_at >= ? GROUP BY h`).all(since);
+  const ordW = db.prepare(`SELECT ${W("created_at")} w, COUNT(*) n FROM orders WHERE status <> 'ملغي' AND created_at >= ? GROUP BY w`).all(since);
+  const WD = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+  const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, ad: ads.find(a => a.hour === h) || null, messages_in: msgH.find(x => x.h === h)?.n || 0, orders: ordH.find(x => x.h === h)?.n || 0 }));
+  const bestOrders = [...hours].sort((a, b) => b.orders - a.orders).slice(0, 3).map(h => h.hour), cheap = ads.filter(a => a.cost_per_message != null && a.messages >= 2).sort((a, b) => a.cost_per_message - b.cost_per_message).slice(0, 3).map(a => a.hour);
+  return { days, hours, weekdays: WD.map((n, i) => ({ day: n, orders: ordW.find(x => x.w === i)?.n || 0 })), best_order_hours: bestOrders, cheapest_message_hours: cheap,
+    note: "الجدولة بالساعة بتنفع مع الميزانية الكلية (lifetime) بس — وإلا استعملها لتوقيت الردود والعروض." };
+}
+
+// 6) 🗺️ المناطق: وين الطلبات الحقيقية مقابل وين بينصرف الإعلان
+export async function geoPlanner(range = "30d") {
+  const [f, t] = rangeMs(range);
+  const ord = db.prepare(`SELECT COALESCE(NULLIF(TRIM(area),''),'غير محدد') area, COUNT(*) n, COALESCE(SUM(total),0) s FROM orders WHERE status <> 'ملغي' AND created_at >= ? AND created_at < ? GROUP BY area ORDER BY n DESC LIMIT 40`).all(f, t);
+  let ads = []; try { ads = await breakdown({ by: "region", range }); } catch {}
+  const totO = ord.reduce((x, r) => x + r.n, 0), totS = ads.reduce((x, r) => x + r.spend, 0);
+  return { range, orders_by_area: ord.map(r => ({ area: r.area, orders: r.n, revenue: r2(r.s), share: pct(r.n, totO) })), spend_by_region: ads.map(r => ({ region: r.key, spend: r.spend, share: pct(r.spend, totS), messages: r.messages, cost_per_message: r.cost_per_message })),
+    note: "قارن نسبة الطلبات بنسبة الصرف: منطقة طلباتها أعلى من صرفها = فرصة زيادة، والعكس = صرف ضايع." };
+}
+
+// 7) 💬 جودة الرسائل: كم رسالة بتصير طلب، من الإعلانات مقابل العضوي
+export function messageQuality(range = "30d") {
+  const [f, t] = rangeMs(range);
+  const rows = db.prepare(`SELECT m.page_id, MAX(m.page_name) name, COUNT(DISTINCT m.sender_id) people,
+      COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM ad_referrals r WHERE r.page_id=m.page_id AND r.sender_id=m.sender_id) THEN m.sender_id END) from_ads
+    FROM messages m WHERE m.direction='in' AND m.created_at >= ? AND m.created_at < ? GROUP BY m.page_id`).all(f, t);
+  const ord = new Map(db.prepare(`SELECT page_id, COUNT(DISTINCT sender_id) buyers FROM orders WHERE status <> 'ملغي' AND created_at >= ? AND created_at < ? GROUP BY page_id`).all(f, t).map(r => [r.page_id, r.buyers]));
+  const adBuy = new Map(db.prepare(`SELECT o.page_id, COUNT(DISTINCT o.sender_id) n FROM orders o WHERE o.status <> 'ملغي' AND o.created_at >= ? AND o.created_at < ? AND EXISTS (SELECT 1 FROM ad_referrals r WHERE r.page_id=o.page_id AND r.sender_id=o.sender_id AND r.at <= o.created_at) GROUP BY o.page_id`).all(f, t).map(r => [r.page_id, r.n]));
+  return { range, pages: rows.map(r => ({ page_id: r.page_id, name: r.name, people: r.people, buyers: ord.get(r.page_id) || 0, conversion: pct(ord.get(r.page_id) || 0, r.people), from_ads: r.from_ads, ad_buyers: adBuy.get(r.page_id) || 0, ad_conversion: pct(adBuy.get(r.page_id) || 0, r.from_ads) })).sort((a, b) => b.people - a.people),
+    note: "إذا تحويل الإعلانات أقل بكثير من العضوي ⇒ الجمهور أو الوعد بالإعلان مش مطابق للعرض. إذا الاثنين واطيين ⇒ السعر أو رد البوت." };
+}
+
+// 8) 🚨 إنذارات فورية (كل ساعة): صرف غير طبيعي، تكلفة رسالة طارت، إعلان انرفض، مشكلة بالحساب
+export async function anomalies() {
+  const [t, w] = await Promise.all([campaigns("today"), campaigns("7d")]), out = [];
+  if (!/شغّال/.test(t.account_status)) out.push({ key: "account", text: `🚨 الحساب الإعلاني: ${t.account_status} — الإعلانات واقفة!` });
+  const hour = new Date(Date.now() + 3 * 3600000).getUTCHours(), pace = hour >= 6 ? t.totals.spend / Math.max(1, hour) * 24 : null, avg = w.totals.spend / 7;
+  if (pace && avg > 0 && pace > avg * 1.8) out.push({ key: "pace", text: `⚠️ الصرف اليوم ماشي أسرع من العادة: متوقع ${r2(pace)}$ مقابل معدل ${r2(avg)}$ باليوم` });
+  if (t.totals.cost_per_message && w.totals.cost_per_message && t.totals.messages >= 5 && t.totals.cost_per_message > w.totals.cost_per_message * 1.8) out.push({ key: "cpm", text: `⚠️ تكلفة الرسالة اليوم ${t.totals.cost_per_message}$ — ضعف معدل الأسبوع (${w.totals.cost_per_message}$)` });
+  for (const c of t.campaigns) { if (c.configured === "شغّال" && /مرفوض|مشاكل|ناقص|مشكلة/.test(c.status)) out.push({ key: "c" + c.id, text: `🚫 «${c.name}»: ${c.status}` });
+    if (c.spend >= 5 && !c.messages && c.active) out.push({ key: "z" + c.id, text: `🔴 «${c.name}» صرفت ${c.spend}$ اليوم بدون ولا رسالة` }); }
+  return out;
+}
+export async function anomalyTick() {
+  const c = cfg(); if (!c.token || !c.account) return [];
+  const day = ymd(Date.now()), list = await anomalies().catch(() => []);
+  db.exec(`CREATE TABLE IF NOT EXISTS hq_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, seen INTEGER DEFAULT 0, sig TEXT)`);
+  for (const a of list) db.prepare(`INSERT OR IGNORE INTO hq_chat (thread,sender,text,at,seen,sig) VALUES (?,?,?,?,0,?)`).run("mazen", "mazen", a.text, Date.now(), `ads-alert|${day}|${a.key}`);
+  return list;
+}
+if (process.env.NODE_ENV !== "test") { const t2 = setInterval(() => { anomalyTick().catch(() => {}); }, 60 * 60000); t2.unref && t2.unref(); }
+
+// 9) 🔁 تشبّع الجمهور: التكرار بيطلع والوصول الجديد بينزل
+export async function saturation() {
+  const today = Date.now(), cur = { since: ymd(today - 6 * D1), until: ymd(today) }, prev = { since: ymd(today - 13 * D1), until: ymd(today - 7 * D1) }, F = "adset_id,adset_name,campaign_name,spend,reach,impressions,frequency,ctr";
+  const [a, b] = await Promise.all([graphAll(`${acct()}/insights`, { level: "adset", fields: F, time_range: cur, use_unified_attribution_setting: true }), graphAll(`${acct()}/insights`, { level: "adset", fields: F, time_range: prev, use_unified_attribution_setting: true })]);
+  const P = new Map(b.map(x => [x.adset_id, x]));
+  return { adsets: a.filter(x => Number(x.spend) > 0).map(x => { const p = P.get(x.adset_id), fr = r2(x.frequency), rg = p && +p.reach ? r2((x.reach - p.reach) / p.reach * 100) : null;
+    const lvl = fr >= 4 ? "🔴 مشبّع" : fr >= 2.5 && (rg == null || rg < 10) ? "🟠 قرّب يتشبّع" : "🟢 تمام";
+    return { adset_id: x.adset_id, name: x.adset_name, campaign: x.campaign_name, frequency: fr, reach: +x.reach, reach_change: rg, ctr: r2(x.ctr), ctr_prev: p ? r2(p.ctr) : null, level: lvl,
+      advice: lvl === "🟢 تمام" ? "" : "وسّع الجمهور (Advantage+ أو مناطق أكثر)، أو بدّل الفيديو، أو أعمل جمهور مشابه من المشترين" }; }).sort((x, y) => y.frequency - x.frequency) };
+}
+
+// 10) 🧠 ذاكرة مازن: التجارب والدروس (شو نفع وشو ما نفع) — بيرجعلها قبل أي اقتراح
+try { db.exec(`CREATE TABLE IF NOT EXISTS ads_memory (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, ref TEXT)`); } catch {}
+export function remember(kind, text, ref = "") {
+  kind = ["lesson", "test", "idea", "rule"].includes(kind) ? kind : "lesson"; text = String(text || "").trim().slice(0, 600); if (!text) throw E("اكتب الملاحظة");
+  db.prepare(`INSERT INTO ads_memory (at, kind, text, ref) VALUES (?,?,?,?)`).run(Date.now(), kind, text, String(ref || "").slice(0, 100)); return { ok: true };
+}
+export const recall = (n = 30) => db.prepare(`SELECT * FROM ads_memory ORDER BY id DESC LIMIT ?`).all(Number(n) || 30);
+
+router.get("/retarget", (req, res) => soft(res, retargetHub()));
+router.post("/retarget", (req, res) => send(res, buildRetarget(req.body?.confirm === true, req.body?.actor, req.body || {})));
+router.get("/intel/profit", (req, res) => soft(res, profitability(String(req.query.range || "30d"), req.query)));
+router.get("/intel/creatives", (req, res) => soft(res, creativeScores(String(req.query.range || "7d"))));
+router.get("/intel/budget", (req, res) => soft(res, budgetAdvisor(String(req.query.range || "7d"))));
+router.get("/intel/times", (req, res) => soft(res, bestTimes(Number(req.query.days) || 14)));
+router.get("/intel/geo", (req, res) => soft(res, geoPlanner(String(req.query.range || "30d"))));
+router.get("/intel/quality", (req, res) => { try { res.json({ ok: true, ...messageQuality(String(req.query.range || "30d")) }); } catch (e) { res.json({ ok: false, error: e.message }); } });
+router.get("/intel/alerts", (req, res) => soft(res, anomalies().then(rows => ({ rows }))));
+router.get("/intel/saturation", (req, res) => soft(res, saturation()));
+router.get("/memory", (req, res) => res.json({ ok: true, rows: recall(50) }));
+router.post("/memory", (req, res) => { try { res.json(remember(req.body?.kind, req.body?.text, req.body?.ref)); } catch (e) { res.status(400).json({ ok: false, error: e.message }); } });
