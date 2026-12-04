@@ -162,4 +162,25 @@ ok(W2.every(w => !(w.method === "POST" && /ads$|campaigns$/.test(w.path) && w.bo
   const pg = []; A._setFetch(async (u) => { const x = new URL(u), after = x.searchParams.get("after"); pg.push(after);
     const n = after ? Number(after) : 0; return { ok: true, json: async () => ({ data: [{ id: "c" + n }], paging: n < 2 ? { cursors: { after: String(n + 1) }, next: "x" } : {} }) }; });
   const all = await A.graphAll("act_123/campaigns"); ok(all.length === 3 && pg.length === 3, "كل الصفحات بتنقرا (paging) ⇒ ولا حملة بتضيع"); }
+// ── الأهداف كلها + القواعد + التعديل + التقرير
+{ const base = { page_id: "9", daily_budget: 5, primary_text: "x" };
+  const w = A.planCampaign({ ...base, objective: "whatsapp" }).payload; ok(w.adset.destination_type === "WHATSAPP" && w.creative.object_story_spec.link_data.call_to_action.type === "WHATSAPP_MESSAGE", "حملة واتساب");
+  const tr = A.planCampaign({ ...base, objective: "traffic", link: "https://x.jo" }).payload; ok(tr.campaign.objective === "OUTCOME_TRAFFIC" && tr.adset.optimization_goal === "LINK_CLICKS" && !tr.adset.promoted_object, "حملة زيارات");
+  const vv = A.planCampaign({ ...base, objective: "video_views", video_id: "77" }).payload; ok(vv.adset.optimization_goal === "THRUPLAY", "حملة مشاهدات فيديو");
+  const en = A.planCampaign({ ...base, objective: "engagement", post_id: "9_5" }).payload; ok(en.adset.optimization_goal === "POST_ENGAGEMENT" && en.creative.object_story_id === "9_5", "حملة تفاعل على بوست");
+  const ld = A.planCampaign({ ...base, objective: "leads", lead_form_id: "444" }).payload; ok(ld.campaign.objective === "OUTCOME_LEADS" && ld.creative.object_story_spec.link_data.call_to_action.value.lead_gen_form_id === "444", "حملة ليدز بنموذج");
+  let e1 = false; try { A.planCampaign({ ...base, objective: "leads" }); } catch { e1 = true; } ok(e1, "ليدز بدون نموذج ⇒ مرفوضة");
+  const r = A.planRule({ template: "stop_expensive", cpr: 1.5, spend: 5 }); const f = r.payload.evaluation_spec.filters;
+  ok(f.some(x => x.field === "cost_per_result" && x.value === 150) && r.payload.execution_spec.execution_type === "PAUSE", "قاعدة: وقّف الغالية (بالسنت)");
+  let e2 = false; try { A.planRule({ template: "stop_no_results" }); } catch { e2 = true; } ok(e2, "قاعدة ناقصة ⇒ مرفوضة");
+  let e3 = false; try { await A.editAdset("5", { daily_budget: 3 }); } catch (e) { e3 = e.needConfirm; } ok(e3, "تعديل مجموعة بدون تأكيد ⇒ ما بينبعت");
+  const calls = []; A._setFetch(async (u, o) => { const x = new URL(u), p = x.pathname.split("/v21.0/")[1] || x.pathname.replace(/^\/[^/]+\//, ""); calls.push([o?.method || "GET", p, o?.body ? String(o.body) : ""]);
+    if (p === "55" && (!o || o.method !== "POST")) return { ok: true, json: async () => ({ id: "55", creative: { name: "c", object_story_spec: { page_id: "9", link_data: { message: "قديم", link: "x", image_hash: "H" } } } }) };
+    if (/adcreatives$/.test(p)) return { ok: true, json: async () => ({ id: "CR2" }) };
+    return { ok: true, json: async () => ({ success: true }) }; });
+  const ea = await A.editAd("55", { primary_text: "نص جديد" }, true, "test");
+  const crCall = calls.find(c => /adcreatives$/.test(c[1])), upd = calls.find(c => c[1] === "55" && c[0] === "POST");
+  ok(ea.ok && crCall && /نص جديد/.test(decodeURIComponent(crCall[2].replace(/\+/g, " "))) && upd && /CR2/.test(decodeURIComponent(upd[2])), "تعديل نص إعلان ⇒ كرييتيف جديد وربطه بالإعلان");
+  calls.length = 0; await A.editAdset("66", { targeting: { age_min: 25, age_max: 40 } }, true, "test"); const up2 = calls.find(c => c[1] === "66");
+  ok(up2 && /targeting/.test(decodeURIComponent(up2[2])), "تعديل استهداف مجموعة"); }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);
