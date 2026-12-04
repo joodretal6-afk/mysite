@@ -23,7 +23,7 @@ export const cfg = () => {
   return { token: String(process.env.META_ADS_TOKEN || "").trim(), account: acc ? (acc.startsWith("act_") ? acc : "act_" + acc) : "", maxDaily: Number(process.env.META_ADS_MAX_DAILY) || 30 };
 };
 let _fetch = (...a) => fetch(...a);
-export const _setFetch = (f) => { _fetch = f; try { _resetRate(); _pageTok = { at: 0, map: {} }; } catch {} };   // للاختبار
+export const _setFetch = (f) => { _fetch = f; try { _resetRate(); _pageTok = { at: 0, map: {} }; _accDs = null; } catch {} };   // للاختبار
 
 // ═══ 🛡️ حماية من حد الطلبات: كاش للقراءة + دمج الطلبات المتطابقة + تهدئة لما فيسبوك يطلب ═══
 const RL_CODES = new Set([4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80009, 80014]);
@@ -1301,17 +1301,46 @@ try { db.exec(`CREATE TABLE IF NOT EXISTS capi_sent (order_id INTEGER PRIMARY KE
 export const capiCfg = () => ({ dataset: String(process.env.META_DATASET_ID || "").trim(), on: process.env.META_CAPI !== "0" });
 try { db.exec(`CREATE TABLE IF NOT EXISTS capi_datasets (page_id TEXT PRIMARY KEY, dataset_id TEXT, at INTEGER NOT NULL, error TEXT)`); } catch {}
 /** Dataset الصفحة للماسنجر: فيسبوك بيعطيه تلقائياً عبر POST /{page}/dataset بتوكن الصفحة (أو بيرجّع الموجود) */
+try { db.exec(`ALTER TABLE capi_datasets ADD COLUMN via TEXT`); } catch {}
+async function postWithToken(tok, path, params = {}) {
+  if (cooling()) throw Object.assign(E(coolMsg(), 429), { cooling: true });
+  const body = new URLSearchParams(); for (const [k, v] of Object.entries(params)) body.set(k, typeof v === "object" ? JSON.stringify(v) : String(v)); body.set("access_token", tok);
+  const r = await _fetch(`https://graph.facebook.com/${GV}/${path}`, { method: "POST", body }); const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw E(metaErrorAr(j.error, r.status), 502); return j;
+}
+/** Dataset الحساب الإعلاني (البكسل الموجود، أو بنعمل واحد) — بديل لما الصفحة ما تسمح */
+let _accDs = null;
+async function accountDataset() {
+  if (_accDs) return _accDs;
+  const px = await graphAll(`${acct()}/adspixels`, { fields: "id,name" }).catch(() => []);
+  if (px.length) return (_accDs = String(px[0].id));
+  const r = await graph(`${acct()}/adspixels`, { name: "طلبات الماسنجر (مازن)" }, "POST"); return (_accDs = String(r.id));
+}
+/** Dataset الصفحة: (1) بتوكن مستخدم النظام (2) بتوكن البوت (3) Dataset الحساب الإعلاني — أول وحدة بتزبط */
 export async function ensureDataset(page_id) {
+  page_id = String(page_id);
   const env = capiCfg().dataset; if (env) return { dataset: env, via: "env" };
-  const row = db.prepare(`SELECT * FROM capi_datasets WHERE page_id=?`).get(String(page_id));
-  if (row?.dataset_id) return { dataset: row.dataset_id, via: "page" };
-  if (row?.error && Date.now() - row.at < 6 * 3600000) throw E(row.error);   // ما بنعيد المحاولة كل شوي
-  try { const r = await pagePost(String(page_id), `${page_id}/dataset`, {}); const id = String(r.id || r.dataset_id || ""); if (!/^\d+$/.test(id)) throw E("فيسبوك ما رجّع رقم Dataset");
-    db.prepare(`INSERT OR REPLACE INTO capi_datasets (page_id, dataset_id, at, error) VALUES (?,?,?,NULL)`).run(String(page_id), id, Date.now()); return { dataset: id, via: "page" };
-  } catch (e) { db.prepare(`INSERT OR REPLACE INTO capi_datasets (page_id, dataset_id, at, error) VALUES (?,NULL,?,?)`).run(String(page_id), Date.now(), e.message.slice(0, 300)); throw e; }
+  const row = db.prepare(`SELECT * FROM capi_datasets WHERE page_id=?`).get(page_id);
+  if (row?.dataset_id) return { dataset: row.dataset_id, via: row.via || "page" };
+  if (row?.error && Date.now() - row.at < 30 * 60000) throw E(row.error);
+  if (cooling()) throw Object.assign(E(coolMsg(), 429), { cooling: true });   // ما بنسجّل فشل بسبب التهدئة
+  const errs = [], toks = [];
+  try { await pageToken(page_id); if (_pageTok.map[page_id]) toks.push(["مستخدم النظام", _pageTok.map[page_id]]); } catch {}
+  try { const { PAGES } = await import("../bot/brain.js"); const t = PAGES[page_id]?.PAGE_TOKEN; if (t && !toks.some(x => x[1] === t)) toks.push(["البوت", t]); } catch {}
+  const save = (id, via) => { db.prepare(`INSERT OR REPLACE INTO capi_datasets (page_id, dataset_id, at, error, via) VALUES (?,?,?,NULL,?)`).run(page_id, id, Date.now(), via); return { dataset: id, via }; };
+  for (const [lab, tok] of toks) {
+    try { const r = await postWithToken(tok, `${page_id}/dataset`, {}); const id = String(r.id || r.dataset_id || ""); if (/^\d+$/.test(id)) return save(id, "page"); errs.push(lab + ": ما رجع رقم"); }
+    catch (e) { if (e.cooling) throw e; errs.push(`${lab}: ${e.message}`); }
+  }
+  try { return save(await accountDataset(), "account"); }
+  catch (e) { if (e.cooling) throw e; errs.push("حساب الإعلانات: " + e.message); }
+  const msg = (toks.length ? "" : "ما في توكن للصفحة. ") + errs.join(" | ");
+  db.prepare(`INSERT OR REPLACE INTO capi_datasets (page_id, dataset_id, at, error, via) VALUES (?,NULL,?,?,NULL)`).run(page_id, Date.now(), msg.slice(0, 600));
+  throw E(msg);
 }
 export async function enableCapi() {
-  db.prepare(`DELETE FROM capi_datasets WHERE dataset_id IS NULL`).run();   // إعادة محاولة الصفحات اللي فشلت
+  if (cooling()) throw E(coolMsg() + " — جرّب «فعّل تلقائياً» بعدها.", 429);
+  _accDs = null; db.prepare(`DELETE FROM capi_datasets WHERE dataset_id IS NULL`).run();   // إعادة محاولة الصفحات اللي فشلت
   const pages = (await pagesCatalog()).filter(p => /^\d+$/.test(p.page_id)), out = [];
   for (const p of pages) { try { const d = await ensureDataset(p.page_id); out.push({ page: p.name, dataset: d.dataset }); } catch (e) { out.push({ page: p.name, error: e.message }); } }
   return { ok: out.some(x => x.dataset), pages: out };
@@ -1333,7 +1362,7 @@ export async function capiTick(now = Date.now()) {
   for (const [pid, list] of byPage) {
     let ds; try { ds = await ensureDataset(pid); } catch (e) { errors.push(e.message); continue; }
     try { const body = { data: list.map(capiEvent), partner_agent: "mysite-bot" };
-      const r = ds.via === "env" ? await graph(`${ds.dataset}/events`, body, "POST") : await pagePost(pid, `${ds.dataset}/events`, body);
+      const r = ds.via === "page" ? await pagePost(pid, `${ds.dataset}/events`, body) : await graph(`${ds.dataset}/events`, body, "POST");
       const ins = db.prepare(`INSERT OR REPLACE INTO capi_sent (order_id, at, ok, info) VALUES (?,?,1,?)`); for (const o of list) ins.run(o.id, now, String(r.fbtrace_id || "")); sent += list.length;
     } catch (e) { errors.push(e.message); if (/قيمة مش مقبولة|Invalid/.test(e.message)) { const ins = db.prepare(`INSERT OR IGNORE INTO capi_sent (order_id, at, ok, info) VALUES (?,?,0,?)`); for (const o of list) ins.run(o.id, now, e.message.slice(0, 300)); } }
   }
@@ -1341,7 +1370,7 @@ export async function capiTick(now = Date.now()) {
 }
 export function capiStatus() {
   const c = capiCfg(), s2 = db.prepare(`SELECT COUNT(*) n, SUM(ok) good, MAX(at) last FROM capi_sent`).get(), last = db.prepare(`SELECT info FROM capi_sent WHERE ok=0 ORDER BY at DESC LIMIT 1`).get();
-  const ds = db.prepare(`SELECT page_id, dataset_id, error FROM capi_datasets`).all();
+  const ds = db.prepare(`SELECT page_id, dataset_id, error, via FROM capi_datasets`).all();
   const configured = !!c.dataset || ds.some(d => d.dataset_id);
   return { configured, enabled: c.on, dataset: c.dataset || null, datasets: ds, sent: s2.good || 0, failed: (s2.n || 0) - (s2.good || 0), last: s2.last || null, last_error: last?.info || ds.find(d => d.error)?.error || null,
     help: configured ? "" : "اكبس «فعّل تلقائياً» — بنطلب من فيسبوك Dataset لكل صفحة بتوكن الصفحة (ما في داعي تعمل إشي بإيدك). إذا فشل، فعّلها يدوي: Events Manager ← Data sources ← Dataset، وحط رقمه بـ META_DATASET_ID على Render." };
