@@ -110,6 +110,7 @@ export function requireAdmin(req, res, next) {
 // (طريقة + مسار داخلي) اللي لازم تمر على requireAdmin.
 // ═══════════════════════════════════════════════════════════
 const OWNER_ONLY_FEATURE_RULES = {
+  automations:[["POST", /^\/digest/]],
   cash:       [["DELETE", /^\//]],                       // حسابات، حركات، تحويلات، ذمم، تسويات، ديون، شيكات، متكرر
   procure:    [["DELETE", /^\//]],                       // موردين، أسعار، طلبيات شراء، فواتير، دفعات
   finance:    [["DELETE", /^\/(expenses|goals)\//]],     // مصاريف وأهداف مالية

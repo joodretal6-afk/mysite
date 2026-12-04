@@ -383,6 +383,11 @@ export const SESSIONS_KV = {
 // دوال الأوردرات
 // ═══════════════════════════════════════════════════════════
 // نستخدم بارامترات ترتيبية (?) — الأضمن مع Turso/libsql
+// 🔗 ربط ناقل الأحداث (حقن متأخر لتجنّب الاستيراد الدائري مع features/bus.js)
+let _emit = null;
+export function setEmitter(fn) { _emit = typeof fn === "function" ? fn : null; }
+export function busEmit(type, payload) { try { if (_emit) _emit(type, payload); } catch (e) { console.error("busEmit:", e && e.message); } }
+
 const INSERT_ORDER = `INSERT INTO orders (page_id, page_name, sender_id, order_string, total, area, phone, status, messenger_url, created_at, address_score, address_level, source_fingerprint, updated_at, invoice_no, invoice_created_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
@@ -417,6 +422,7 @@ export function saveOrder(o) {
   const id = Number(info.lastInsertRowid);
   const invoiceNo = `INV-${String(id).padStart(8, "0")}`;
   retryDb(() => db.prepare("UPDATE orders SET invoice_no=? WHERE id=?").run(invoiceNo, id));
+  busEmit("order.created", { entity_id: String(id), page_id: pageId, sender_id: senderId, data: { total: Number(o.total) || 0, area: String(o.area || ""), order_string: String(o.order_string || "").slice(0, 300) }, source: "saveOrder", key: "order:" + id });
   console.log(`💾 order saved #${id} invoice=${invoiceNo}: ${o.page_name} | ${o.order_string} | ${o.total}د | ${o.area} | ${o.phone}`);
   return id;
 }
@@ -529,7 +535,9 @@ export function editOrder(id, f) {
 }
 
 export function updateOrderStatus(id, status) {
-  return retryDb(() => db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(String(status), Number(id)));
+  const r = retryDb(() => db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(String(status), Number(id)));
+  if (r && r.changes) busEmit("order.status", { entity_id: String(id), data: { to: String(status) }, source: "updateOrderStatus", key: "order.status|" + id + "|" + status });
+  return r;
 }
 
 export function deleteOrder(id) {
@@ -668,6 +676,7 @@ export function logMessage(m) {
       String(m.body || ""),
       Number(m.created_at) || Date.now()
     ));
+    busEmit(String(m.direction || "in") === "out" ? "message.out" : "message.in", { page_id: String(m.page_id || ""), sender_id: String(m.sender_id || ""), data: null, source: "logMessage" });
   } catch (e) {
     console.error("logMessage failed:", e && e.message);
   }
@@ -1241,6 +1250,7 @@ export function flagHandoff({ page_id, page_name, sender_id, reason, snippet, pa
        paused=MAX(handoffs.paused, excluded.paused), status='open', updated_at=excluded.updated_at`
   ).run(key, String(page_id || ""), String(page_name || ""), String(sender_id || ""),
         String(reason || ""), String(snippet || "").slice(0, 300), pause ? 1 : 0, now, now));
+  busEmit("handoff.opened", { entity_id: key, page_id: String(page_id || ""), sender_id: String(sender_id || ""), data: { reason: String(reason || ""), snippet: String(snippet || "").slice(0, 200), page_name: String(page_name || "") }, source: "flagHandoff" });
   return key;
 }
 export function isBotPaused(page_id, sender_id) {

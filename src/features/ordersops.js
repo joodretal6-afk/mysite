@@ -5,7 +5,7 @@
 // ═══════════════════════════════════════════════════════════
 import { Router } from "express";
 import { jordanNow, jordanDayStart } from "../bot/utils.js";
-import { db, retryDb, listOrders, saveOrder, getOrder } from "../db/database.js";
+import { db, retryDb, listOrders, saveOrder, getOrder, busEmit } from "../db/database.js";
 
 export const slug = "ordersops";
 export const title = "عمليات الطلبات";
@@ -101,7 +101,7 @@ router.post("/bulk-status", (req, res) => {
     let updated = 0;
     for (const id of clean) {
       const info = retryDb(() => db.prepare("UPDATE orders SET status=? WHERE id=?").run(status, id));
-      if (Number(info.changes) > 0) { updated++; logEvent(id, `تغيير الحالة إلى «${status}» (إجراء جماعي)`); }
+      if (Number(info.changes) > 0) { updated++; logEvent(id, `تغيير الحالة إلى «${status}» (إجراء جماعي)`); busEmit("order.status", { entity_id: String(id), data: { to: status }, source: "ordersops", key: "order.status|" + id + "|" + status }); }
     }
     res.json({ ok: true, updated });
   } catch (e) {

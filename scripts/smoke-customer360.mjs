@@ -1,0 +1,38 @@
+import fs from "fs";
+const DBP = "./data/smoke-customer360.db";
+for (const s of ["", "-wal", "-shm"]) try { fs.unlinkSync(DBP + s); } catch {}
+process.env.DB_PATH = DBP;
+const { db } = await import("../src/db/database.js");
+const C = await import("../src/features/customer360.js");
+const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } };
+const now = Date.now(), D = 86400000;
+const ins = db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,area,phone,status,created_at) VALUES (?,?,?,?,?,?,?,?,?)");
+ins.run("P1","صفحة1","S1","جبنة",20,"عمان","0791234567","تم التسليم",now-5*D);
+ins.run("P2","صفحة2","S2","لبنة",15,"اربد","+962 79 123 4567","تم التسليم",now-2*D);
+ins.run("P1","صفحة1","S3","حلوم",10,"الزرقاء","0781111111","ملغي",now-90*D);
+ins.run("P1","صفحة1","S3","حلوم",10,"الزرقاء","0781111111","ملغي",now-80*D);
+db.prepare("INSERT INTO messages (page_id,page_name,sender_id,direction,body,created_at) VALUES (?,?,?,?,?,?)").run("P1","صفحة1","S1","in","مرحبا",now-6*D);
+db.prepare("INSERT INTO messages (page_id,page_name,sender_id,direction,body,created_at) VALUES (?,?,?,?,?,?)").run("P9","صفحة9","S9","in","سؤال",now-D);
+const p = C.customerProfile({ page_id: "P1", sender_id: "S1" });
+assert(p && p.metrics.orders === 2, "merge across pages by phone: " + p?.metrics.orders);
+assert(p.identity.psids.length === 2, "two psids");
+assert(p.metrics.ltv === 35, "ltv " + p.metrics.ltv);
+assert(p.metrics.messages === 1, "messages");
+assert(p.tags.includes("متكرر"), "segment متكرر " + p.tags);
+const p2 = C.customerProfile({ phone: "00962791234567" });
+assert(p2.metrics.orders === 2, "by phone");
+const o = db.prepare("SELECT id FROM orders WHERE sender_id='S3' LIMIT 1").get();
+const s3 = C.customerSummary({ order_id: o.id });
+assert(s3.tags.includes("ملغي كثير") && s3.tags.includes("خامل"), "cancel/idle " + s3.tags);
+assert(typeof s3.text === "string" && s3.next_action, "summary text");
+const L = C.listCustomers360({});
+assert(L.total === 3, "list total " + L.total);
+assert(C.listCustomers360({ q: "0791234567" }).total === 1, "search phone");
+assert(C.listCustomers360({ q: "S9" }).total === 1, "search psid");
+assert(C.listCustomers360({ segment: "ملغي كثير" }).total === 1, "seg filter");
+assert(C.listCustomers360({ q: String(o.id) }).total === 1, "search order id");
+assert(C.customerProfile({}) === null, "empty null");
+assert(C.slug === "customer360" && C.router, "exports");
+db.close();
+for (const s of ["", "-wal", "-shm"]) try { fs.unlinkSync(DBP + s); } catch {}
+console.log("✅ smoke-customer360 OK");

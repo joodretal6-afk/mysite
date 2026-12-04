@@ -1,0 +1,37 @@
+import fs from "fs";
+const DB = "./data/smoke-automations.db";
+for (const f of [DB, DB + "-wal", DB + "-shm"]) try { fs.unlinkSync(f); } catch {}
+process.env.DB_PATH = DB;
+const { db } = await import("../src/db/database.js");
+const bus = await import("../src/features/bus.js");
+const A = await import("../src/features/automations.js");
+let ok = 0, bad = 0; const t = (n, c) => { if (c) ok++; else { bad++; console.error("FAIL", n); } };
+await import("../src/features/stock.js");
+const now = Date.now();
+db.prepare("INSERT INTO stock_items (name,unit,cost,price,reorder_point,active,created_at) VALUES ('زعتر','كيلو',1,2,5,1,?)").run(now);
+db.prepare("INSERT INTO stock_items (name,unit,cost,price,reorder_point,active,created_at) VALUES ('سماق','كيلو',1,2,5,1,?)").run(now);
+const sid = db.prepare("SELECT id FROM stock_items WHERE name='سماق'").get().id;
+db.prepare("INSERT INTO stock_moves (item_id,qty,kind,at) VALUES (?,100,'in',?)").run(sid, now);
+const oid = db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,area,phone,status,created_at) VALUES ('p','صفحة','s','2 زعتر + سماق',20,'عمان','079','جديد',?)").run(now).lastInsertRowid;
+t("start", A.start() === true);
+bus.emit("order.created", { entity_id: String(oid) });
+bus.emit("order.created", { entity_id: String(oid) });
+const cnt = (sig) => db.prepare("SELECT COUNT(*) n FROM hq_chat WHERE sig LIKE ?").get(sig).n;
+t("stock note once (only low item)", cnt("auto|stock|%") === 1);
+t("stock.low emitted once", bus.recent({ type: "stock.low" }).length === 1);
+bus.emit("order.status", { entity_id: String(oid), data: { to: "تم التسليم" } });
+bus.emit("order.status", { entity_id: String(oid), data: { to: "تم التسليم" } });
+bus.emit("order.status", { entity_id: String(oid), data: { to: "تم الشحن" } });
+t("accounting note once", cnt("auto|acc|%") === 1);
+t("accounting thread sami", db.prepare("SELECT thread FROM hq_chat WHERE sig LIKE 'auto|acc|%'").get().thread === "sami");
+bus.emit("handoff.opened", { entity_id: "p_s", data: { reason: "زبون زعلان", snippet: "وين الطلب" } });
+t("handoff note", cnt("auto|handoff|%") === 1);
+const d1 = A.dailyDigest(), d2 = A.dailyDigest();
+t("digest once", d1.wrote && !d2.wrote && /1 طلب/.test(d1.text));
+A.stop(); process.env.AUTOMATIONS = "0";
+t("disabled start", A.start() === false);
+bus.emit("handoff.opened", { entity_id: "x_y", data: { reason: "r" } });
+t("disabled no note", cnt("auto|handoff|%") === 1);
+db.close?.();
+for (const f of [DB, DB + "-wal", DB + "-shm"]) try { fs.unlinkSync(f); } catch {}
+console.log(`smoke-automations: ${ok} ok, ${bad} fail`); process.exit(bad ? 1 : 0);

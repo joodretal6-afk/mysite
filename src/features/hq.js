@@ -9,6 +9,7 @@
 //    والذكاء مقيّد فيها. لو الذكاء مش مربوط بنرجّع الحقائق خام.
 //    لو جدول فاضي أو مش موجود بنقول «ما في بيانات مسجّلة» صراحة.
 // ═══════════════════════════════════════════════════════════
+import { companyBrief, handoffPrompt, customerContext } from "./hq-brain.js";
 import { Router } from "express";
 import express from "express";
 import { db, salesReport, profitReport, topProducts, perPageStats } from "../db/database.js";
@@ -204,6 +205,7 @@ function employeeFacts(emp) {
   const tables = new Set(emp.tables || []);
   for (const m of emp.modules || []) for (const t of moduleTables(m)) tables.add(t);
   for (const t of [...tables].slice(0, 14)) { const sn = tableSnapshot(t, 5); if (sn) parts.push(sn.text); }
+  try { const br = companyBrief(emp.id); if (br) parts.push(br); } catch (e) { console.error("companyBrief:", e && e.message); }
   return parts.join("\n\n") || "لا توجد بيانات مسجّلة لهذا الاختصاص بعد.";
 }
 
@@ -390,14 +392,15 @@ export async function employeeAnswer(empId, question, history = [], mode = "text
     research = await webResearch(`ابحث بالنت (بالعربي والإنجليزي) لصالح ${ctx}\nالسؤال: ${question}\nركّز على المنافسين بالأردن: صفحاتهم، أسعارهم، عروضهم، مناطق التوصيل، تقييمات وشكاوي الزباين، وأي نقطة ضعف. اذكر الروابط.`);
   }
   const st = employeeStatus(emp);
+  const custCtx = await customerContext(question).catch(() => "");
   const adsCtx = hqAds.isAds(emp) ? await hqAds.adsContext(emp) + "\n\n" : "";
-  const facts = adsCtx + (research ? (research.ok ? `نتائج البحث الحقيقي بالنت الآن:\n${research.text.slice(0, 6000)}\nالمصادر: ${research.sources.map(x => x.url).join(" ")}\n\n` : `⚠️ البحث بالنت فشل: ${research.error}\n\n`) : "") + employeeFacts(emp) + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
+  const facts = adsCtx + (research ? (research.ok ? `نتائج البحث الحقيقي بالنت الآن:\n${research.text.slice(0, 6000)}\nالمصادر: ${research.sources.map(x => x.url).join(" ")}\n\n` : `⚠️ البحث بالنت فشل: ${research.error}\n\n`) : "") + employeeFacts(emp) + (custCtx ? "\n\nملف الزبون/الطلب المذكور بالسؤال:\n" + String(custCtx).slice(0, 1500) : "") + (st.items.length ? "\n\nبنود وضع شغلك (مشاكل/شكاوى/طلبات/اقتراحات من النظام):\n" + st.items.map(i => `- [${i.type}] ${i.text}`).join("\n") : "");
   const colleagues = EMPLOYEES.filter(e => e.id !== emp.id).map(e => `${e.name} (${e.role} — ${e.deptName})`).join("، ");
   // note و admin_api موصوفين بقواعدهم ⇒ ما منكرّر حقولهم (توفير توكنات)
   const acts = (emp.actions || []).map(a => ["note", "admin_api"].includes(a) ? `- ${a}: ${ACTIONS[a].title}` : `- ${a}: ${ACTIONS[a].title}. الحقول: ${JSON.stringify(ACTIONS[a].params)}`).join("\n") || "لا يوجد (قراءة وشرح فقط).";
   const withCat = wantsCatalog(emp, question);
   const secRules = (hasAct(emp, "admin_api") ? ADMIN_RULES(withCat ? writableCatalogText() : "") : "") +
-    (hasAct(emp, "stock_purchase") ? PURCHASE_RULES : "") + (hasAct(emp, "note") ? NOTE_RULES() : "") + FILE_RULES(sourcesText()) + (hqAds.isAds(emp) ? hqAds.adsRules(emp, "text") : "");
+    (hasAct(emp, "stock_purchase") ? PURCHASE_RULES : "") + (hasAct(emp, "note") ? NOTE_RULES() : "") + FILE_RULES(sourcesText()) + (hasAct(emp, "team_task") ? (() => { try { return "\n" + String(handoffPrompt()).slice(0, 2500); } catch { return ""; } })() : "") + (hqAds.isAds(emp) ? hqAds.adsRules(emp, "text") : "");
   const hist = (Array.isArray(history) ? history : []).slice(-6)
     .map(h => `${h.role === "me" ? "المدير" : emp.name}: ${String(h.text || "").slice(0, 400)}`).join("\n");
   const prompt =

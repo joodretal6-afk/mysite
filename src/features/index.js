@@ -32,7 +32,9 @@ const SLUGS = [
   // ── EMPIRE GLOBAL SEARCH — البحث الشامل ──
   "empiresearch",
   // ── مقر الشركة ثلاثي الأبعاد (محاكي الشركة، مربوط بالبيانات الحقيقية) ──
-  "hq"
+  "hq",
+  // ── شبكة الترابط: ناقل الأحداث + ملف الزبون 360 + نبض الشركة + الربط التلقائي ──
+  "events", "customer360", "pulse", "automations"
 ];
 
 export async function loadFeatures() {
@@ -48,5 +50,7 @@ export async function loadFeatures() {
       console.error(`⚠️ تعذّر تحميل وحدة ${slug} (تُتخطى بدون تعطيل المنصة):`, e && e.message);
     }
   }
+  // تشغيل ردود الفعل التلقائية بين الأقسام مرة وحدة (AUTOMATIONS=0 للتعطيل)
+  try { (await import("./automations.js")).start(); } catch (e) { console.error("automations:", e && e.message); }
   return loaded;
 }

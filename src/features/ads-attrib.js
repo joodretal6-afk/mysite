@@ -1,6 +1,6 @@
 // 🎯 ربط حقيقي بين الإعلان والطلب: لما زبون يراسل من إعلان (Click-to-Messenger) فيسبوك بيبعت رقم الإعلان (ad_id)
 // بالحدث (referral). منسجله، وبعدين أي طلب من نفس الزبون خلال 7 أيام بينحسب لهالإعلان بالضبط — مش تقدير.
-import { db } from "../db/database.js";
+import { db, busEmit } from "../db/database.js";
 
 try {
   db.exec(`CREATE TABLE IF NOT EXISTS ad_referrals (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id TEXT NOT NULL, sender_id TEXT NOT NULL, ad_id TEXT NOT NULL,
@@ -21,6 +21,7 @@ export function recordReferral(pageId, event, now = Date.now()) {
   const sender = String(event?.sender?.id || ""); if (!sender) return false;
   const at = Number(event?.timestamp) || now;
   db.prepare(`INSERT INTO ad_referrals (page_id, sender_id, ad_id, source, ref, at) VALUES (?,?,?,?,?,?)`).run(String(pageId), sender, ad, String(r.source || ""), String(r.ref || "").slice(0, 200), at);
+  busEmit("ads.referral", { page_id: String(pageId), sender_id: String(sender), data: { ad_id: ad, source: String(r.source || "") }, source: "ads-attrib" });
   return true;
 }
 
