@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>نبض الشركة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f0f2f5; --card:#fff; --ink:#1c1e21; --mut:#65676b; --line:#dadde1; --soft:#f5f6f7; --blue:#0866ff; --blue2:#e7f0ff; --green:#31a24c; --bad:#e41e3f; --amber:#f7b928; --r:10px; --sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04); }
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:var(--blue);text-decoration:none}
+  header{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;gap:12px;align-items:center}
+  header h1{margin:0;font-size:17px;font-weight:700;display:flex;align-items:center;gap:10px}
+  .logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center;box-shadow:0 2px 6px #0866ff55}
+  header .sp{flex:1} button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;cursor:pointer} button.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
+  main{max-width:1280px;margin:0 auto;padding:16px}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .g2{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));margin-top:12px}
+  .card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:14px 16px;min-width:0}
+  .card h2{margin:0 0 10px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .k .lbl{color:var(--mut);font-size:12px} .k .v{font-size:24px;font-weight:700;margin:4px 0} .src{color:var(--mut);font-size:11px;background:var(--soft);border-radius:6px;padding:1px 6px;font-weight:400}
+  .miss{color:#8a5a00;background:#fff7e0;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:8px}
+  table{width:100%;border-collapse:collapse;font-size:13px} th,td{padding:6px 4px;border-bottom:1px solid var(--soft);text-align:right} th{color:var(--mut);font-weight:500}
+  .tabs{display:flex;gap:6px} .tabs button.on{background:var(--blue2);color:var(--blue);border-color:var(--blue2)}
+  .att{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--soft)} .att:last-child{border:0}
+  .dot{width:10px;height:10px;border-radius:50%;flex:0 0 10px} .att .t{flex:1} .pos{color:var(--green)} .neg{color:var(--bad)}
+  .pl td:last-child{text-align:left;font-weight:600} .empty{color:var(--mut);font-size:13px}
+  @media(max-width:480px){.g2{grid-template-columns:1fr} main{padding:12px}}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">💓</span>نبض الشركة</h1><span class="sp"></span><span id="ts" class="src"></span><button class="pri" onclick="load()">تحديث</button></header>
+<main>
+  <div class="card" id="attCard"><h2>شو لازم تشوف هسه <span class="src">مرتّب حسب الأهمية</span></h2><div id="att" class="empty">جاري التحميل…</div></div>
+  <div class="grid" id="kpis" style="margin-top:12px"></div>
+  <div class="g2">
+    <div class="card"><h2>المبيعات حسب الصفحة <span class="tabs" id="tabs"><button data-p="today" class="on">اليوم</button><button data-p="d7">7 أيام</button><button data-p="d30">30 يوم</button></span></h2><div id="pages"></div><div class="src" style="display:inline-block;margin-top:8px">المصدر: orders</div></div>
+    <div class="card"><h2>صافي الربح الحقيقي <span class="src">آخر 30 يوم</span></h2><div id="profit"></div></div>
+    <div class="card"><h2>الكاش والمحاسبة</h2><div id="cash"></div></div>
+    <div class="card"><h2>المخزون <a href="/admin/f/stock" class="src">فتح</a></h2><div id="stock"></div></div>
+    <div class="card"><h2>الزباين <a href="/admin/handoffs" class="src">التحويلات</a></h2><div id="cust"></div></div>
+    <div class="card"><h2>التوصيل <a href="/admin/f/delivery" class="src">فتح</a></h2><div id="deliv"></div></div>
+    <div class="card"><h2>الإعلانات <a href="/admin/f/ads" class="src">فتح</a></h2><div id="ads"></div></div>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f=n=>n==null?"—":Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
+const src=s=>`<span class="src">${esc(s)}</span>`;
+const na=msg=>`<div class="miss">${esc(msg)}</div>`;
+let D=null, P="today";
+function kpi(lbl,v,s,cls=""){return `<div class="card k"><div class="lbl">${lbl}</div><div class="v ${cls}">${v}</div>${src(s)}</div>`}
+function render(){
+  const d=D; $("ts").textContent="آخر تحديث "+new Date(d.generated_at).toLocaleTimeString("ar-JO");
+  $("att").innerHTML=d.attention.length?d.attention.map(a=>`<div class="att"><span class="dot" style="background:${a.score>=80?"var(--bad)":a.score>=60?"var(--amber)":"var(--blue)"}"></span><span class="t">${esc(a.text)}</span>${src(a.source)}<a href="${esc(a.link)}">افتح ←</a></div>`).join(""):'<div class="empty">كل إشي تمام هسه — ما في إشي مستعجل.</div>';
+  const t=d.sales.periods.today.totals, w=d.sales.periods.d7.totals, m=d.sales.periods.d30.totals;
+  $("kpis").innerHTML=kpi("مبيعات اليوم",f(t.revenue)+" د",`orders · ${t.orders} طلب`)+kpi("مبيعات 7 أيام",f(w.revenue)+" د",`orders · ${w.orders} طلب`)+kpi("مبيعات 30 يوم",f(m.revenue)+" د",`orders · ${m.orders} طلب`)
+   +kpi("نسبة الإلغاء (30 يوم)",m.cancel_rate==null?"—":m.cancel_rate+"%","orders.status=ملغي")
+   +kpi("نسبة المرتجع (30 يوم)",d.returns.rate==null?"ناقص":d.returns.rate+"%",d.returns.sources.join(" + ")||"ما في بيانات توصيل")
+   +kpi("صافي الربح (30 يوم)",f(d.profit.net)+" د"+(d.profit.complete?"":" *"),d.profit.complete?"محسوب كامل":"ناقص بيانات — شوف التفاصيل",d.profit.net<0?"neg":"pos");
+  renderPages();
+  const p=d.profit; const row=(l,v,s,sign)=>`<tr><td>${l} ${s?src(s):""}</td><td>${v==null?'<span class="neg">ناقص</span>':sign+f(v)+" د"}</td></tr>`;
+  $("profit").innerHTML=`<table class="pl">${row("الإيراد",p.revenue,p.revenue_src,"")}${row("تكلفة البضاعة"+(p.cogs_coverage!=null&&p.cogs!=null?` (تغطية ${p.cogs_coverage}%)`:""),p.cogs,p.cogs_src,"− ")}${row("التوصيل",p.delivery,p.delivery_src,"− ")}${row("الإعلانات",p.ads,p.ads_src,"− ")}<tr><td><b>الصافي</b></td><td class="${p.net<0?"neg":"pos"}">${f(p.net)} د</td></tr></table>`+(p.missing.length?na("ناقص: "+p.missing.join(" · ")+" — الصافي فوق ما بيشمل البنود الناقصة."):"");
+  const c=d.cash; let h="";
+  if(c.accounts){h+=`<table><tr><th>الحساب</th><th>الرصيد</th></tr>${c.accounts.map(a=>`<tr><td>${esc(a.name)}</td><td class="${a.balance<0?"neg":""}">${f(a.balance)} د</td></tr>`).join("")}<tr><td><b>المجموع</b></td><td><b>${f(c.total)} د</b></td></tr></table>${src("cash_accounts + cash_moves")} <span class="src">30 يوم: داخل ${f(c.period.inflow)} · طالع ${f(c.period.outflow)}</span>`}
+  else h+=na("ما في حسابات كاش مسجلة (cash_accounts)");
+  if(c.statements&&c.statements.length) h+=`<table style="margin-top:8px"><tr><th>كشوف الشركة (30 يوم)</th><th>عدد</th><th>صافي</th></tr>${c.statements.map(s=>`<tr><td>${esc(s.state)}</td><td>${s.n}</td><td>${f(s.net)} د</td></tr>`).join("")}</table>${src("acc_rows")}`;
+  if(c.debts) h+=`<div style="margin-top:8px">ديون مفتوحة: <b>${c.debts.count}</b> بقيمة <b>${f(c.debts.amount)} د</b> ${src("cash_debts")}</div>`;
+  $("cash").innerHTML=h;
+  const s=d.stock;
+  $("stock").innerHTML=!s.available?na("موديول المخزون ما فيه بيانات"):`<div>${s.items} صنف فعّال ${src(s.source)}</div>`+(s.out.length?`<div style="margin-top:8px" class="neg">خالص: ${s.out.map(x=>esc(x.name)).join("، ")}</div>`:"")+(s.low.length?`<table style="margin-top:8px"><tr><th>تحت حد الطلب</th><th>الرصيد</th><th>الحد</th></tr>${s.low.map(x=>`<tr><td>${esc(x.name)}</td><td>${f(x.qty)}</td><td>${f(x.reorder_point)}</td></tr>`).join("")}</table>`:"")+(!s.out.length&&!s.low.length?'<div class="empty" style="margin-top:6px">ما في نقص.</div>':"");
+  const cu=d.customers;
+  $("cust").innerHTML=`<div>تحويلات مفتوحة: <b>${cu.handoffs.length}</b> ${src("handoffs")}</div>`+cu.handoffs.slice(0,6).map(x=>`<div class="att"><span class="t">${esc(x.page_name||x.page_id)} — ${esc(x.reason||"")} <span class="src">${esc((x.snippet||"").slice(0,60))}</span></span><a href="/admin/chats">المحادثة</a></div>`).join("")
+    +(cu.tickets?`<div style="margin-top:8px">تذاكر مفتوحة: <b>${cu.tickets.open}</b> · متأخرة: <b class="${cu.tickets.overdue?"neg":""}">${cu.tickets.overdue}</b> · عاجلة: <b>${cu.tickets.urgent}</b> ${src("service_tickets")}</div>`:"");
+  const dl=d.delivery;
+  $("deliv").innerHTML=`<div>طلبات أكثر من يومين بدون شحن: <b>${dl.unshipped.count}</b> ${src("orders")}</div>`+(dl.stuck?`<div>بوالص عالقة +4 أيام: <b>${dl.stuck.count}</b> ${src("delivery_waybills")}</div>`:"")+(dl.claims?`<div>مطالبات مفتوحة: <b>${dl.claims.open}</b> (${f(dl.claims.amount)} د) ${src("delivery_claims")}</div>`:"")
+    +(d.returns.service_returns?`<div>مرتجعات خدمة العملاء (30 يوم): <b>${d.returns.service_returns.count}</b> · مسترد ${f(d.returns.service_returns.refund)} د ${src("service_returns")}</div>`:"");
+  const a=d.ads;
+  $("ads").innerHTML=!a.available?na("الإعلانات مش متاحة: "+(a.note||"")):`<div class="grid"><div class="k"><div class="lbl">صرف 30 يوم</div><div class="v">${f(a.spend_usd)}$</div>${src("≈ "+f(a.spend_jod)+" د · 1د="+a.jod_usd+"$")}</div><div class="k"><div class="lbl">رسائل</div><div class="v">${f(a.totals?.messages)}</div>${src("Meta Ads API")}</div><div class="k"><div class="lbl">ROAS</div><div class="v">${f(a.totals?.roas)}</div>${src("Meta + سجل البوت")}</div></div>`+(a.alerts.length?a.alerts.map(x=>`<div class="att"><span class="dot" style="background:var(--amber)"></span><span class="t">${esc(x.text)}</span></div>`).join(""):'<div class="empty">ما في تنبيهات إعلانات.</div>');
+}
+function renderPages(){
+  const per=D.sales.periods[P];
+  $("pages").innerHTML=per.by_page.length?`<table><tr><th>الصفحة</th><th>طلبات</th><th>مبيعات</th><th>ملغي</th><th>مُسلّم</th></tr>${per.by_page.map(r=>`<tr><td>${esc(r.page)}</td><td>${r.orders}</td><td>${f(r.revenue)} د</td><td>${r.cancelled}</td><td>${r.delivered}</td></tr>`).join("")}</table>`:'<div class="empty">ما في طلبات بهالفترة.</div>';
+}
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(!b||!D)return;P=b.dataset.p;[...$("tabs").children].forEach(x=>x.classList.toggle("on",x===b));renderPages()};
+async function load(){try{const r=await fetch("/admin/f-api/pulse/data");if(!r.ok)throw new Error("HTTP "+r.status);D=await r.json();render()}catch(e){$("att").innerHTML=na("ما قدرنا نحمّل البيانات: "+e.message)}}
+load(); setInterval(load,120000);
+</script>
+</body>
+</html>

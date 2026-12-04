@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════════════════════
 import { Router } from "express";
 import express from "express";
-import { db } from "../db/database.js";
+import { db, busEmit } from "../db/database.js";
 import { ordersByAd } from "./ads-attrib.js";
 
 export const slug = "ads";
@@ -1258,6 +1258,7 @@ export async function anomalyTick() {
   const day = ymd(Date.now()), list = await anomalies().catch(() => []);
   db.exec(`CREATE TABLE IF NOT EXISTS hq_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, seen INTEGER DEFAULT 0, sig TEXT)`);
   for (const a of list) db.prepare(`INSERT OR IGNORE INTO hq_chat (thread,sender,text,at,seen,sig) VALUES (?,?,?,?,0,?)`).run("mazen", "mazen", a.text, Date.now(), `ads-alert|${day}|${a.key}`);
+  for (const a of list) busEmit("ads.alert", { data: { key: a.key, text: String(a.text || "").slice(0, 300) }, source: "ads", key: `ads.alert|${day}|${a.key}` });
   return list;
 }
 if (process.env.NODE_ENV !== "test") { const t2 = setInterval(() => { anomalyTick().catch(() => {}); }, 60 * 60000); t2.unref && t2.unref(); }

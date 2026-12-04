@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سجل أحداث الشركة</title>
+<style>
+:root{--g:#2e7d32;--bg:#f4f6f8;--card:#fff;--line:#e6e9ec;--mut:#78909c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:var(--bg);color:#263238}
+header{background:var(--g);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:19px}header a{color:#fff;text-decoration:none;background:rgba(255,255,255,.2);padding:7px 13px;border-radius:8px;font-size:13px}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bar select,.bar input,.bar button{padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;font-family:inherit;font-size:13.5px;background:#fff}
+.bar button{background:var(--g);color:#fff;border-color:var(--g);cursor:pointer}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.chip{background:#fff;border:1px solid var(--line);border-radius:16px;padding:5px 11px;font-size:12.5px;cursor:pointer}
+.chip b{color:var(--g)}
+.tl{position:relative;padding-right:18px}.tl:before{content:"";position:absolute;right:6px;top:0;bottom:0;width:2px;background:var(--line)}
+.ev{position:relative;background:var(--card);border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 5px rgba(0,0,0,.05)}
+.ev:before{content:"";position:absolute;right:-17px;top:16px;width:10px;height:10px;border-radius:50%;background:var(--c,#90a4ae)}
+.ev .h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}
+.ev .t{font-weight:bold;color:var(--c)}.ev .m{color:var(--mut);font-size:12px}
+.ev .d{font-size:12.5px;color:#455a64;margin-top:6px;word-break:break-word}
+.new{animation:fl 1.5s}@keyframes fl{from{background:#e8f5e9}to{background:#fff}}
+.empty{text-align:center;color:var(--mut);padding:40px}
+.live{font-size:12px}.live i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#a5d6a7;margin-left:5px}
+</style></head>
+<body>
+<header><h1>🔗 سجل أحداث الشركة</h1><span class="live"><i></i>مباشر — بتحدّث كل 5 ثواني</span><a href="/admin/features">رجوع</a></header>
+<div class="wrap">
+  <div class="bar">
+    <select id="type"><option value="">كل الأحداث</option></select>
+    <input id="eid" placeholder="رقم الطلب / الكيان">
+    <input id="sender" placeholder="معرّف الزبون">
+    <button id="go">فلترة</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="tl" id="list"><div class="empty">جاري التحميل…</div></div>
+</div>
+<script>
+const COL={order:"#2e7d32",message:"#1565c0",handoff:"#c62828",delivery:"#6a1b9a",payment:"#00838f",stock:"#ef6c00",purchase:"#5d4037",ads:"#ad1457",task:"#37474f"};
+let TYPES={},lastId=0,firstLoad=true;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=ms=>new Date(ms).toLocaleString("ar-JO",{hour:"2-digit",minute:"2-digit",day:"numeric",month:"short"});
+function dataTxt(d){if(d==null)return"";if(typeof d!=="object")return esc(d);return Object.entries(d).slice(0,8).map(([k,v])=>`<b>${esc(k)}:</b> ${esc(typeof v==="object"?JSON.stringify(v):v)}`).join(" · ")}
+async function load(){
+  const p=new URLSearchParams({limit:150});
+  if($("type").value)p.set("type",$("type").value);
+  if($("eid").value.trim())p.set("entity_id",$("eid").value.trim());
+  if($("sender").value.trim())p.set("sender",$("sender").value.trim());
+  try{
+    const r=await fetch("/admin/f-api/events/recent?"+p);const j=await r.json();
+    if(firstLoad){TYPES=j.types||{};for(const[k,v]of Object.entries(TYPES))$("type").insertAdjacentHTML("beforeend",`<option value="${k}">${v}</option>`);firstLoad=false}
+    $("chips").innerHTML=(j.counts||[]).map(c=>`<span class="chip" data-t="${esc(c.type)}">${esc(TYPES[c.type]||c.type)} <b>${c.n}</b></span>`).join("")||'<span class="m">ما في أحداث آخر 24 ساعة</span>';
+    const ev=j.events||[];
+    if(!ev.length){$("list").innerHTML='<div class="empty">ما في أحداث مسجّلة لهالفلتر لسا</div>';return}
+    const top=ev[0].id;
+    $("list").innerHTML=ev.map(e=>{const c=COL[e.entity]||COL[e.type.split(".")[0]]||"#90a4ae";
+      return `<div class="ev ${lastId&&e.id>lastId?"new":""}" style="--c:${c}"><div class="h"><span class="t">${esc(TYPES[e.type]||e.type)}${e.entity_id?" #"+esc(e.entity_id):""}</span><span class="m">${fmt(e.at)}${e.source?" · "+esc(e.source):""}</span></div>${e.sender_id||e.page_id?`<div class="m">${e.page_id?"صفحة "+esc(e.page_id)+" ":""}${e.sender_id?"زبون "+esc(e.sender_id):""}</div>`:""}${e.data?`<div class="d">${dataTxt(e.data)}</div>`:""}</div>`}).join("");
+    lastId=Math.max(lastId,top);
+  }catch(e){$("list").innerHTML='<div class="empty">صار خطأ بالتحميل</div>'}
+}
+$("go").onclick=()=>{lastId=0;load()};
+$("chips").onclick=e=>{const t=e.target.closest(".chip");if(t){$("type").value=t.dataset.t;lastId=0;load()}};
+load();setInterval(()=>{if(!document.hidden)load()},5000);
+</script></body></html>

@@ -1,0 +1,27 @@
+process.env.DB_PATH = "./data/smoke-bus.db";
+import fs from "node:fs";
+const wipe = () => ["", "-wal", "-shm"].forEach(x => { try { fs.rmSync(process.env.DB_PATH + x); } catch {} });
+wipe();
+const bus = await import("../src/features/bus.js");
+let fail = 0; const ok = (c, m) => { console.log((c ? "✅ " : "❌ ") + m); if (!c) fail++; };
+let seen = [], all = 0;
+bus.on("order.created", e => seen.push(e));
+bus.on("*", () => all++);
+bus.on("order.created", () => { throw new Error("boom"); });
+bus.on("order.created", async () => { throw new Error("async boom"); });
+const e1 = bus.emit("order.created", { entity_id: 7, sender_id: "s1", page_id: "p1", data: { total: 12 }, source: "test", key: "o7" });
+ok(e1 && e1.id > 0 && e1.entity === "order", "emit logs event");
+ok(seen.length === 1 && all === 1, "subscribers called, errors isolated");
+ok(bus.emit("order.created", { entity_id: 7, key: "o7" }) === null && seen.length === 1, "idempotency dedupe");
+bus.emit("order.status", { entity_id: 7, data: { to: "تم الشحن" } });
+bus.emit("message.in", { sender_id: "s1" });
+ok(bus.recent({ entity_id: "7" }).length === 2, "filter entity_id");
+ok(bus.recent({ sender: "s1" }).length === 2, "filter sender");
+ok(bus.recent({ type: "order" }).length === 2, "filter type prefix");
+ok(bus.recent({ type: "order.created" })[0].data.total === 12, "data JSON parsed");
+ok(bus.emit(null) === null && bus.emit("x", { data: { a: 1n } }) !== undefined, "never throws");
+ok(bus.slug === "events" && typeof bus.router === "function" && Object.keys(bus.EVENT_TYPES).length === 14, "exports");
+ok(fs.existsSync("public/features-events.html"), "page exists");
+wipe();
+if (fail) { console.error("🔴 smoke-bus failed", fail); process.exit(1); }
+console.log("🟢 smoke-bus OK");

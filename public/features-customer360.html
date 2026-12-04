@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🧑‍🤝‍🧑 ملف الزبون 360 — منصة الأجبان</title>
+<style>
+:root{--green:#2e7d32;--green2:#1b5e20;--bg:#f4f6f8;--card:#fff;--line:#e6e9ec;--mut:#78909c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:var(--bg);color:#263238}
+header{background:var(--green);color:#fff;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header h1{font-size:19px}header a{color:#fff;text-decoration:none;background:rgba(255,255,255,.2);padding:8px 14px;border-radius:8px;font-size:13px}
+.wrap{max-width:1200px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.05);padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;color:var(--green2);margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;font-size:14px;font-family:inherit;background:#fff}
+.btn{padding:10px 18px;border:none;border-radius:10px;background:var(--green);color:#fff;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.btn.gray{background:#eceff1;color:#37474f}
+.chip{display:inline-block;padding:4px 10px;border-radius:20px;background:#e8f5e9;color:var(--green2);font-size:12px;margin:2px;cursor:pointer;border:1px solid transparent}
+.chip.on{border-color:var(--green2);font-weight:700}
+.seg-زعلان{background:#ffebee;color:#c62828}.seg-VIP{background:#fff8e1;color:#e65100}.seg-خامل{background:#eceff1;color:#455a64}.seg-ملغي.كثير{background:#fce4ec}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right}
+tr.click{cursor:pointer}tr.click:hover{background:#f1f8e9}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.kpi{background:#f9fbe7;border-radius:10px;padding:10px}.kpi b{display:block;font-size:18px}.kpi span{font-size:12px;color:var(--mut)}
+.tl{max-height:460px;overflow:auto}.tl div{padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}.tl small{color:var(--mut)}
+.nba{background:#e3f2fd;border-radius:10px;padding:12px;font-weight:600}
+.scroll{overflow-x:auto}.empty{color:var(--mut);padding:10px}
+</style>
+</head>
+<body>
+<header><h1>🧑‍🤝‍🧑 ملف الزبون 360</h1><a href="/admin/features">⬅ رجوع</a></header>
+<div class="wrap">
+  <div class="card">
+    <div class="row">
+      <input id="q" placeholder="دوّر: رقم هاتف، PSID، رقم طلب، اسم صفحة" style="flex:1;min-width:220px">
+      <button class="btn" onclick="load()">بحث</button>
+      <button class="btn gray" onclick="seg='';document.getElementById('q').value='';load()">مسح</button>
+    </div>
+    <div id="segs" style="margin-top:10px"></div>
+  </div>
+  <div id="profile"></div>
+  <div class="card"><h2>الزبائن <small id="total" style="color:var(--mut)"></small></h2>
+    <div class="scroll"><table><thead><tr><th>الزبون</th><th>الصفحات</th><th>طلبات</th><th>مسلّم</th><th>ملغي</th><th>القيمة</th><th>آخر تواصل</th><th>التصنيف</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+</div>
+<script>
+const API="/admin/f-api/customer360";let seg="";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dt=t=>t?new Date(t).toLocaleString("ar-JO",{dateStyle:"short",timeStyle:"short"}):"—";
+const SEGS=["جديد","متكرر","VIP","خامل","زعلان","ملغي كثير"];
+async function load(){
+  const q=document.getElementById("q").value.trim();
+  const r=await fetch(`${API}/list?q=${encodeURIComponent(q)}&segment=${encodeURIComponent(seg)}`).then(r=>r.json()).catch(()=>({ok:false}));
+  if(!r.ok){document.getElementById("rows").innerHTML='<tr><td colspan=8 class=empty>صار خطأ بالتحميل</td></tr>';return}
+  document.getElementById("total").textContent=`(${r.total})`;
+  document.getElementById("segs").innerHTML='<span class="chip '+(seg?'':'on')+'" onclick="seg=\'\';load()">الكل</span>'+SEGS.map(s=>`<span class="chip seg-${s.replace(' ','.')} ${seg===s?'on':''}" onclick="seg='${s}';load()">${s} ${r.counts[s]?'('+r.counts[s]+')':''}</span>`).join("");
+  document.getElementById("rows").innerHTML=r.rows.length?r.rows.map(x=>`<tr class=click onclick="openP('${esc(x.key)}')"><td>${esc(x.phone||x.psids[0]||"")}</td><td>${esc(x.pages.join("، "))}</td><td>${x.orders}</td><td>${x.delivered}</td><td>${x.cancelled}</td><td>${x.ltv}</td><td>${dt(x.last_contact)}</td><td>${x.tags.map(t=>`<span class="chip seg-${t.replace(' ','.')}">${t}</span>`).join("")}</td></tr>`).join(""):'<tr><td colspan=8 class=empty>ما في زبائن مطابقين</td></tr>';
+  if(r.rows.length===1)openP(r.rows[0].key);
+}
+async function openP(key){
+  const r=await fetch(`${API}/profile?key=${encodeURIComponent(key)}`).then(r=>r.json()).catch(()=>({ok:false}));
+  const el=document.getElementById("profile");
+  if(!r.ok){el.innerHTML='<div class=card>ما لقينا الملف</div>';return}
+  const p=r.profile,m=p.metrics,id=p.identity;
+  el.innerHTML=`<div class=card><h2>${esc(id.phones.join(" / ")||id.psids.map(x=>x.sender_id).join(" / "))} ${p.tags.map(t=>`<span class="chip seg-${t.replace(' ','.')}">${t}</span>`).join("")}</h2>
+  <div class=nba>💡 الخطوة الجاية: ${esc(p.next_action)}</div><br>
+  <div class=kpis>
+   <div class=kpi><b>${m.orders}</b><span>طلبات</span></div><div class=kpi><b>${m.delivered}</b><span>مسلّمة</span></div>
+   <div class=kpi><b>${m.cancelled}</b><span>ملغية</span></div><div class=kpi><b>${m.ltv}</b><span>القيمة الصافية</span></div>
+   <div class=kpi><b>${m.avg_order}</b><span>متوسط الطلب</span></div><div class=kpi><b>${m.messages}</b><span>رسائل</span></div>
+   <div class=kpi><b>${m.complaints}</b><span>شكاوى/تحويلات</span></div><div class=kpi><b>${dt(m.last_contact)}</b><span>آخر تواصل</span></div>
+  </div><br>
+  <div style="font-size:13px;line-height:1.9">الصفحات: ${esc(id.page_names.join("، ")||"—")}<br>المناطق: ${esc(id.areas.join("، ")||"—")}<br>
+  PSIDs: ${esc(id.psids.map(x=>x.page_id+"/"+x.sender_id).join("، "))}<br>المصدر: ${p.source_ad?"إعلان "+esc(p.source_ad.ad_id)+" ("+dt(p.source_ad.at)+")":"ما في إعلان مسجّل"}</div></div>
+  <div class=card><h2>الطلبات</h2><div class=scroll><table><tr><th>#</th><th>الصفحة</th><th>الطلب</th><th>المجموع</th><th>المنطقة</th><th>الحالة</th><th>التاريخ</th></tr>${p.orders.map(o=>`<tr><td>${o.id}</td><td>${esc(o.page_name)}</td><td>${esc(o.order_string)}</td><td>${esc(o.total)}</td><td>${esc(o.area)}</td><td>${esc(o.status)}</td><td>${dt(o.created_at)}</td></tr>`).join("")||'<tr><td colspan=7 class=empty>ما في طلبات</td></tr>'}</table></div></div>
+  <div class=card><h2>الشحنات والمرتجعات والشكاوى</h2>
+   ${p.shipments.map(s=>`<div>🚚 ${esc(s.tracking)} — ${esc(s.status)} — طلب #${esc(s.order_id)}</div>`).join("")||'<div class=empty>ما في شحنات</div>'}
+   ${p.returns.map(s=>`<div>↩️ ${esc(s.kind)} ${esc(s.item)} — ${esc(s.state)} — استرداد ${esc(s.refund)}</div>`).join("")}
+   ${p.tickets.map(t=>`<div>🎫 #${t.id} ${esc(t.subject||t.reason)} — ${esc(t.status)}</div>`).join("")}
+   ${p.handoffs.map(h=>`<div>🙋 ${esc(h.reason)} — ${esc(h.status)} — ${esc(h.snippet)}</div>`).join("")}</div>
+  <div class=card><h2>الخط الزمني</h2><div class=tl>${p.timeline.map(e=>`<div><small>${dt(e.at)} · ${esc(e.page||"")}</small> ${e.kind==="msg"?(e.dir==="in"?"👤":"🤖"):({order:"🧾",ship:"🚚",ticket:"🎫",handoff:"🙋",ad:"📣"})[e.kind]||""} ${esc(e.text)}</div>`).join("")||'<div class=empty>ما في أحداث</div>'}</div></div>`;
+  el.scrollIntoView({behavior:"smooth"});
+}
+document.getElementById("q").addEventListener("keydown",e=>{if(e.key==="Enter")load()});
+const u=new URLSearchParams(location.search);if(u.get("q"))document.getElementById("q").value=u.get("q");
+load();
+</script>
+</body></html>

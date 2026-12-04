@@ -19,7 +19,7 @@
 // ═══════════════════════════════════════════════════════════
 import { Router } from "express";
 import express from "express";
-import { db } from "../db/database.js";
+import { db, busEmit } from "../db/database.js";
 
 export const slug = "delivery";
 export const title = "شركات التوصيل والبوالص";
@@ -247,6 +247,7 @@ export function createWaybill(input = {}) {
       .run(wid, status, txt(input.actor, 60) || "النظام", shipped_at);
     return wid;
   })();
+  busEmit("delivery.created", { entity_id: String(order_id || ""), data: { waybill_id: id, tracking, status }, source: "delivery" });
   return id;
 }
 
@@ -268,6 +269,7 @@ export function setStatus(id, to, actor = "", note = "", at = Date.now()) {
     db.prepare(`INSERT INTO delivery_events (waybill_id,from_status,to_status,actor,note,at) VALUES (?,?,?,?,?,?)`)
       .run(wb.id, wb.status, next, txt(actor, 60) || "غير معروف", txt(note, 300), Number(at));
   })();
+  busEmit("delivery.status", { entity_id: String(wb.id), data: { to: next, from: wb.status, order_id: wb.order_id || null }, source: "delivery" });
   return { id: wb.id, from: wb.status, to: next };
 }
 

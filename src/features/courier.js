@@ -16,7 +16,7 @@
 import { Router } from "express";
 import express from "express";
 import crypto from "node:crypto";
-import { db, getSetting, setSetting } from "../db/database.js";
+import { db, getSetting, setSetting, busEmit } from "../db/database.js";
 import { addMove } from "./stock.js";
 import * as generic from "./courier-adapters/generic.js";
 
@@ -355,6 +355,7 @@ export async function syncAccount(id) {
           const want = ORDER_STATUS_FOR[status];
           if (o && o.status !== want && (ORDER_RANK[want] ?? 0) > (ORDER_RANK[o.status] ?? 0)) {
             db.prepare("UPDATE orders SET status=?, updated_at=? WHERE id=?").run(want, now, orderId);
+            busEmit("order.status", { entity_id: String(orderId), data: { to: want, from: o.status }, source: "courier", key: "order.status|" + orderId + "|" + want });
             c.status_updates++;
           }
         }
