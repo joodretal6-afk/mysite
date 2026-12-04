@@ -34,7 +34,7 @@
   .toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
   .toolbar .sp { flex:1; }
   .tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin:-14px -14px 12px; padding:0 10px; background:#fff; border-radius:var(--r) var(--r) 0 0; }
-  .tabs button { border:0; background:none; padding:13px 16px; font:inherit; font-weight:600; color:var(--mut); cursor:pointer; border-bottom:3px solid transparent; display:flex; gap:8px; align-items:center; }
+  .tabs button { white-space:nowrap; flex:none; border:0; background:none; padding:13px 16px; font:inherit; font-weight:600; color:var(--mut); cursor:pointer; border-bottom:3px solid transparent; display:flex; gap:8px; align-items:center; }
   .tabs button:hover { color:var(--ink); background:var(--soft); }
   .tabs button.on { color:var(--blue); border-bottom-color:var(--blue); }
   .tabs .n { background:#e4e6eb; color:var(--ink); border-radius:10px; padding:0 7px; font-size:12px; }
@@ -191,8 +191,10 @@
   <div id="vModal" style="display:none;position:fixed;inset:0;background:#000c;z-index:50;align-items:center;justify-content:center" onclick="if(event.target===this)closeV()"><div style="background:#000;border-radius:10px;max-width:92vw;max-height:90vh;position:relative"><button class="b" style="position:absolute;top:6px;left:6px;z-index:2" onclick="closeV()">✕</button><div id="vBody"></div></div></div>
   <div class="card"><div class="tabs" id="lvTabs"><button data-lv="c" class="on">📁 الحملات <span class="n" id="nC">0</span></button><button data-lv="s">🎯 المجموعات الإعلانية <span class="n" id="nS">·</span></button><button data-lv="a">🖼️ الإعلانات <span class="n" id="nA">·</span></button></div><div class="row" style="margin-bottom:10px"><b id="cnt"></b><span style="flex:1"></span><label class="chip"><input type="checkbox" id="showAll"> اعرض المؤرشف والمحذوف</label><input id="cFilter" placeholder="🔎 ابحث باسم الحملة" style="width:200px"></div>
     <div class="tblwrap"><table><thead id="thead"></thead><tbody id="rows"><tr><td colspan="18" class="mut">جاري التحميل…</td></tr></tbody></table></div></div>
-  <div class="card tools"><div class="tabs" id="tTabs" style="overflow-x:auto"><button data-t="rt" class="on">🎯 إعادة الاستهداف</button><button data-t="intel">🧠 خدمات مازن</button><button data-t="rules">🤖 القواعد التلقائية</button><button data-t="brk">📊 التقسيم</button><button data-t="post">📝 نشر بوست</button><button data-t="leads">📋 الليدز</button><button data-t="rep">🗞️ التقارير اليومية</button><button data-t="ab">🧪 اختبارات A/B</button><button data-t="px">🎯 البكسل والأحداث</button><button data-t="exp">🔎 كل خصائص الحساب</button></div>
-    <div class="tpane on" id="t_rt"><div id="rtOut"><span class="mut">جاري…</span></div></div>
+  <div class="card tools"><div class="tabs" id="tTabs" style="overflow-x:auto"><button data-t="plan" class="on">📋 خطة اليوم</button><button data-t="rt">🎯 إعادة الاستهداف</button><button data-t="intel">🧠 خدمات مازن</button><button data-t="rules">🤖 القواعد التلقائية</button><button data-t="brk">📊 التقسيم</button><button data-t="post">📝 نشر بوست</button><button data-t="leads">📋 الليدز</button><button data-t="rep">🗞️ التقارير اليومية</button><button data-t="ab">🧪 اختبارات A/B</button><button data-t="px">🎯 البكسل والأحداث</button><button data-t="exp">🔎 كل خصائص الحساب</button></div>
+    <div class="tpane on" id="t_plan"><div class="row"><b id="planDay"></b><span style="flex:1"></span><button class="b gray" id="planBuild">⚡ جهّز خطة اليوم هلأ</button><button class="b gray" id="weekBtn">🗓️ تقرير الأسبوع</button></div><div id="planOut" style="margin-top:10px"></div>
+      <div class="card" id="capiBox" style="box-shadow:none;margin-top:12px"></div></div>
+    <div class="tpane" id="t_rt"><div id="rtOut"><span class="mut">جاري…</span></div></div>
     <div class="tpane" id="t_intel"><div class="row" id="intelBtns" style="gap:6px">
       <button class="b gray" data-i="profit">💰 الربحية الحقيقية</button><button class="b gray" data-i="creatives">🎨 تقييم الإعلانات</button><button class="b gray" data-i="budget">📈 مستشار الميزانية</button>
       <button class="b gray" data-i="times">⏰ أحسن الأوقات</button><button class="b gray" data-i="geo">🗺️ المناطق</button><button class="b gray" data-i="quality">💬 جودة الرسائل</button>
@@ -649,7 +651,22 @@ $("intelOut").addEventListener("click", async (e) => { const bu = e.target.datas
   if (bu) { if (!confirm(`تطبيق الميزانية الجديدة $${e.target.dataset.v}/يوم؟`)) return; const r = await post(`${API}/campaigns/${bu}/budget`, { daily: +e.target.dataset.v, confirm: true }); toast(r.ok ? "✅ اتطبّقت" : "❌ " + r.error); }
   if (st) { if (!confirm("إيقاف الحملة؟")) return; const r = await post(`${API}/campaigns/${st}/status`, { status: "PAUSED" }); toast(r.ok ? "⏸️ وقفت" : "❌ " + r.error); } });
 $("tTabs").addEventListener("click", (e) => { const t = e.target.closest("[data-t]"); if (t && t.dataset.t === "rt") loadRt(); });
-loadRt();
+
+// ═══ 📋 خطة اليوم + 📡 Conversions API + 🗓️ الأسبوع ═══
+async function loadPlan() { const d = await j(API + "/plan"); $("planDay").textContent = "📋 خطة يوم " + (d.day || "");
+  $("planOut").innerHTML = (d.items || []).length ? d.items.map(i => `<div class="card" style="box-shadow:none;margin-bottom:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;${i.status !== "pending" ? "opacity:.55" : ""}"><div style="flex:1;min-width:240px"><b>${esc(i.title)}</b><div class="mut">${esc(i.why || "")}</div></div>
+    ${i.status === "pending" ? (i.kind === "note" ? `<button class="b gray" data-pl="${i.id}" data-ok="0">تمام، شفته</button>` : `<button class="b primary" data-pl="${i.id}" data-ok="1">✅ وافق ونفّذ</button><button class="b gray" data-pl="${i.id}" data-ok="0">تخطّى</button>`) : `<span class="pill">${i.status === "done" ? "✅ اتنفّذ" : "⏭️ متخطّى"}</span>`}</div>`).join("")
+    : '<div class="mut">لسا ما في خطة لليوم — بتتجهّز لحالها الساعة 9 الصبح، أو اكبس «جهّز خطة اليوم هلأ».</div>';
+  const c = await j(API + "/capi"); $("capiBox").innerHTML = `<b>📡 ربط الطلبات بفيسبوك (Conversions API)</b> ${c.configured ? `<span class="pill" style="background:#d7f2de;color:#1d7a35">مفعّل</span>` : `<span class="pill" style="background:#ffe9c7;color:#8a5a00">مش مفعّل</span>`}
+    <div class="mut" style="margin-top:6px">كل طلب حقيقي من البوت بيرجع لفيسبوك كعملية شراء مربوطة بالزبون ⇒ فيسبوك بيتعلم مين بيشتري (مش بس مين بيراسل) وبيجيبلك ناس شبههم. التلفون بيطلع مشفّر بس.</div>
+    ${c.configured ? `<div style="margin-top:6px">انبعت: <b>${c.sent}</b> طلب${c.failed ? ` · فشل ${c.failed}` : ""}${c.last ? " · آخر إرسال " + esc(new Date(c.last).toLocaleString("en-GB")) : ""} <button class="b gray" id="capiNow">ابعت هلأ</button></div>${c.last_error ? `<div class="warn" style="margin-top:6px">${esc(c.last_error)}</div>` : ""}` : `<div class="warn" style="margin-top:6px">${esc(c.help)}</div>`}`;
+  const cn = $("capiNow"); if (cn) cn.onclick = async () => { const r = await post(API + "/capi/now"); toast(r.ok ? `📡 انبعت ${r.sent} طلب` + (r.error ? " — " + r.error : "") : "❌ " + r.error); loadPlan(); }; }
+$("planOut").addEventListener("click", async (e) => { const id = e.target.dataset.pl; if (!id) return; const okk = e.target.dataset.ok === "1"; if (okk && !confirm("تنفيذ الحركة على فيسبوك؟")) return;
+  const r = await post(`${API}/plan/${id}`, { approve: okk, actor: "owner:page" }); toast(r.ok ? (okk ? "✅ اتنفّذت" : "⏭️ تخطّيت") : "❌ " + r.error); loadPlan(); if (okk) load(); });
+$("planBuild").onclick = async () => { $("planOut").innerHTML = '<span class="mut">مازن عم يحلل الحساب…</span>'; const r = await post(API + "/plan/build"); if (!r.ok) $("planOut").innerHTML = `<div class="warn">${esc(r.error)}</div>`; else loadPlan(); };
+$("weekBtn").onclick = async () => { const r = await j(API + "/weekly"); modal("🗓️ تقرير الأسبوع", r.ok ? `<pre style="white-space:pre-wrap;font:inherit;margin:0">${esc(r.text)}</pre>` : `<div class="warn">${esc(r.error)}</div>`, async () => ({ ok: true, summary: "" }), "تمام"); };
+$("tTabs").addEventListener("click", (e) => { const t = e.target.closest("[data-t]"); if (t && t.dataset.t === "plan") loadPlan(); });
+loadPlan();
 </script>
 </body>
 </html>
