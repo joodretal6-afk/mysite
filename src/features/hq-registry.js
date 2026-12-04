@@ -366,7 +366,7 @@ export const DEPARTMENTS = [
     employees: [
       { id: "rami", name: "رامي", role: "مستشار المشاريع الغذائية", facts: [],
         persona: "بيبني دراسات المشاريع الغذائية الجديدة.",
-        pages: [P("/admin/f/venture", "باني المشاريع الغذائية")], modules: ["venture"] },
+        pages: [P("/admin/f/venture", "باني المشاريع الغذائية"), P("/admin/f/bizdev-plus", "تطوير الأعمال والأرشيف+")], modules: ["venture", "bizdev-plus"] },
       { id: "suha", name: "سهى", role: "أمينة الأرشيف والوثائق", female: true, facts: [],
         persona: "بتحفظ الوثائق والعقود والمستندات وبتعرف وين كل ورقة.",
         pages: [P("/admin/f/docs", "الأرشيف والوثائق")], modules: ["docs"] }

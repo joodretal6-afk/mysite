@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تطوير الأعمال والأرشيف+</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;gap:12px;align-items:center}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit;font-size:13px;white-space:nowrap}.chip.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:12px}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--soft);border-radius:8px;padding:10px}.kpi b{display:block;font-size:20px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th{color:var(--mut);font-weight:600;background:var(--soft)}
+.tag{display:inline-block;border-radius:20px;padding:2px 8px;font-size:12px;font-weight:600}.hi{background:#fde7ea;color:var(--bad)}.md{background:#fff4d6;color:#8a6100}.lo{background:#e6f4ea;color:var(--green)}
+button.b{border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12.5px;background:var(--blue);color:#fff}
+input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:90px}
+.hm{display:grid;grid-template-columns:60px repeat(24,1fr);gap:2px;font-size:10px;min-width:640px}.hm div{height:20px;border-radius:3px;display:grid;place-items:center}
+.empty{padding:20px;text-align:center;color:var(--mut)}
+.draft{background:var(--soft);border-radius:6px;padding:6px 8px;font-size:12px;margin-top:4px}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🚀</span>تطوير الأعمال والأرشيف+</h1><span class="sp"></span><a href="/admin">← لوحة التحكم</a></header>
+<main>
+<div class="mut" style="margin-bottom:10px">10 أدوات لرامي وسهى مبنية على بياناتك الحقيقية (طلبات، رسائل، أرشيف). الناقص بينكتب ناقص، وأي رسالة هون مسودة بس — إنت اللي بتبعتها.</div>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+</main>
+<script>
+const API="/admin/f-api/bizdev-plus";
+const T=[["areas","🗺️ رادار التوسّع"],["gaps","🔎 صيّاد الفرص"],["adoption","🌱 تبنّي الأصناف الجديدة"],["whatif","🧮 لو فتحنا صفحة/منطقة"],["concentration","⚖️ مؤشر الاعتماد الخطر"],["playbook","🏆 دليل الصفحة الأقوى"],["decisions","📝 سجل القرارات"],["archive-month","🗂️ جاهزية الأرشيف الشهري"],["hygiene","🧹 تنظيف الأرشيف"],["deadlines","📅 تقويم المواعيد"]];
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=x=>x==null?'<span class="mut">ناقص</span>':esc(x);
+const kpi=(l,x)=>`<div class="kpi"><span class="mut">${l}</span><b>${v(x)}</b></div>`;
+const tbl=(h,rows)=>rows.length?`<div class="tw"><table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`:'<div class="empty">ما في بيانات كافية لهون لسا</div>';
+const card=(t,d,b)=>`<div class="card"><h2>${t}</h2><div class="mut">${d}</div>${b}</div>`;
+const tag=(t,c)=>`<span class="tag ${c}">${esc(t)}</span>`;
+const miss=d=>d.missing?`<div class="mut" style="margin:8px 0">⚠️ ${esc(d.note)}</div>`:"";
+const copy=t=>{navigator.clipboard?.writeText(t);alert("انسخت ✔ — الصقها وابعتها بنفسك");};
+const R={
+areas:d=>card("🗺️ رادار التوسّع بالمناطق",esc(d.basis||""),miss(d)+tbl(["المنطقة","آخر 30","الـ30 قبلها","نمو %","إلغاء %","مبيعات","الحكم"],d.rows.map(r=>[esc(r.area),r.recent,r.prev,v(r.growth_pct),v(r.cancel_pct),r.revenue,tag(r.verdict,/فرصة|جديدة/.test(r.verdict)?"lo":/نزيف|تبرد/.test(r.verdict)?"hi":"md")]))),
+gaps:d=>card("🔎 صيّاد الفرص",esc(d.basis||""),miss(d)+(d.scanned!=null?`<div class="kpis">${kpi("رسائل انفحصت",d.scanned)}${kpi("أصناف معروفة",d.catalog_size)}</div>`:"")+tbl(["الكلمة","مثال","سألوا (زباين)","مرات","الصفحات","الحكم"],d.rows.map(r=>[esc(r.term),esc(r.sample),r.askers,r.asks,esc(r.pages),tag(r.verdict,r.in_catalog?"md":"lo")]))),
+adoption:d=>card("🌱 منحنى تبنّي الأصناف الجديدة",esc(d.basis||""),miss(d)+tbl(["الصنف","أول ظهور","عمره (يوم)","شاريين","رجعوا","تكرار %","الحكم"],d.rows.map(r=>[esc(r.product),r.first_seen,r.age_days,r.buyers,r.repeat_buyers,v(r.repeat_pct),esc(r.verdict)]))),
+concentration:d=>card("⚖️ مؤشر الاعتماد الخطر",esc(d.basis||""),miss(d)+tbl(["البُعد","HHI","الأكبر","حصته %","عدد","الخطر"],d.dims.map(x=>[esc(x.dim),x.hhi,esc(x.top?.name),v(x.top?.share_pct),x.count,tag(x.risk,x.hhi>5000?"hi":x.hhi>2500?"md":"lo")]))),
+playbook:d=>card("🏆 دليل الصفحة الأقوى",esc(d.basis||""),miss(d)+(d.best?`<div class="kpis">${kpi("الصفحة الأقوى",d.best)}</div>`:"")+tbl(["الصفحة","محادثين","مشترين","تحويل %","إلغاء %","متوسط السلة","مبيعات","أكثر أصناف"],d.pages.map(p=>[esc(p.page),v(p.chatters),p.buyers,v(p.conv_pct),v(p.cancel_pct),v(p.aov),p.revenue,esc(p.top_items.join("، "))]))+d.tips.map(t=>`<div class="draft"><b>${esc(t.page)}</b><ul>${t.tips.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")),
+decisions:d=>card("📝 سجل القرارات بمراجعة","سجّل القرار هلأ — بناخد لقطة من الرقم وبنقارنه يوم المراجعة. "+esc(d.basis||""),`<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><input id="dt" placeholder="القرار" style="width:200px"><input id="dh" placeholder="شو متوقعين؟" style="width:200px"><select id="dm"><option value="revenue">المبيعات</option><option value="orders">عدد الطلبات</option><option value="aov">متوسط السلة</option><option value="cancel_pct">نسبة الإلغاء</option></select><input id="dd" type="number" value="30" title="أيام للمراجعة"><button class="b" onclick="addDec()">سجّل</button></div>`+tbl(["القرار","المؤشر","وقتها","هلأ","تغيّر %","المراجعة","الحالة",""],d.rows.map(r=>[esc(r.title)+(r.hypothesis?`<div class="mut">${esc(r.hypothesis)}</div>`:""),esc(r.metric),v(r.baseline),v(r.current),v(r.change_pct),esc(r.review_at)+(r.due?" "+tag("حان وقتها","hi"):""),r.status==="open"?"مفتوح":"مسكّر"+(r.outcome?`<div class="mut">${esc(r.outcome)}</div>`:""),r.status==="open"?`<button class="b" onclick="closeDec(${r.id})">سكّر</button>`:""]))),
+"archive-month":d=>card("🗂️ جاهزية الأرشيف الشهري",esc(d.basis||""),miss(d)+`<div class="mut">${d.invoice_tracked?"":"⚠️ رقم الفاتورة مش متسجّل بالطلبات — التغطية ناقصة. "}${d.reason_tracked?"":"⚠️ سبب الإلغاء مش متسجّل بالطلبات. "}${d.docs_table?"":"⚠️ جدول الأرشيف مش موجود."}</div>`+tbl(["الشهر","طلبات","مسلّم","مسلّم بلا فاتورة","ملغي","إلغاء بلا سبب","وثائق مؤرشفة","العلامة"],d.rows.map(r=>[r.month,r.orders,r.delivered,r.delivered_no_invoice,r.cancelled,r.cancel_no_reason,r.archived_docs,tag(r.score,r.score>=80?"lo":r.score>=50?"md":"hi")]))),
+hygiene:d=>card("🧹 تنظيف الأرشيف","مكررات، ملفات بلا نص، بلا وسوم، عقود ورخص بلا نسخة، وأنواع مطلوبة ناقصة.",miss(d)+(d.total_files!=null?`<div class="kpis">${kpi("ملفات",d.total_files)}${kpi("علامة النظافة",d.score)}</div>`:"")+tbl(["المشكلة","التفاصيل","المعرّف"],d.items.map(i=>[tag(i.kind,i.priority<=1?"hi":i.priority<=2?"md":"lo"),esc(i.detail),esc(i.ids)]))),
+deadlines:d=>card("📅 تقويم المواعيد (90 يوم)","رخص، عقود (آخر يوم إشعار + الانتهاء)، ومراجعات القرارات.",(d.missing_sources.length?`<div class="mut">⚠️ ناقص: ${d.missing_sources.join("، ")}</div>`:"")+tbl(["التاريخ","النوع","الاسم","باقي (يوم)",""],d.rows.map(r=>[esc(r.date),esc(r.kind),esc(r.name)+(r.party?` <span class="mut">${esc(r.party)}</span>`:""),r.overdue?tag(r.days_left,"hi"):r.days_left<=14?tag(r.days_left,"md"):r.days_left,r.contract_id&&r.kind==="انتهاء عقد"?`<button class="b" onclick="draft(${r.contract_id})">مسودة تجديد</button>`:""]))+'<div id="dr"></div>'),
+};
+async function api(p,b){const r=await fetch(API+p,b?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}:{});return r.json();}
+async function addDec(){const d=await api("/decisions",{title:dt.value,hypothesis:dh.value,metric:dm.value,review_days:+dd.value});if(!d.ok)return alert(d.error);show("decisions");}
+async function closeDec(id){const o=prompt("شو طلعت النتيجة؟")??"";await api(`/decisions/${id}/close`,{outcome:o});show("decisions");}
+async function draft(id){const d=await api("/renewal-draft/"+id);if(!d.ok)return alert(d.error);window._dr=d.draft;dr.innerHTML=`<div class="draft" style="white-space:pre-wrap">${esc(d.draft)}</div><div class="mut">${esc(d.note)}</div><button class="b" onclick="copy(window._dr)">نسخ</button>`;}
+async function whatif(){const q=new URLSearchParams({orders_per_day:opd.value,margin_pct:mg.value,ad_budget_month:ad.value,delivery_cost:dc.value});const d=await api("/whatif?"+q);wo.innerHTML=!d.ok?esc(d.error):miss(d)+`<div class="kpis">${kpi("متوسط السلة الحالي",d.baseline.aov)}${kpi("إلغاء % الحالي",d.baseline.cancel_pct)}${kpi("طلبات/يوم الحالي",d.baseline.per_day)}</div>`+(d.month?`<div class="kpis">${kpi("مسلّم بالشهر",d.month.delivered)}${kpi("مبيعات (د.أ)",d.month.revenue)}${kpi("ربح إجمالي",d.month.gross)}${kpi("صافي بعد الإعلان والتوصيل",d.month.net)}${kpi("نقطة التعادل (طلب/يوم)",d.month.breakeven_orders_per_day)}</div>`:"")+(d.note?`<div class="mut">⚠️ ${esc(d.note)}</div>`:"");}
+async function show(k){document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c.dataset.k===k));try{localStorage.setItem("bd_tab",k)}catch{}
+ if(k==="whatif"){view.innerHTML=card("🧮 لو فتحنا صفحة/منطقة جديدة","بيحسب على متوسط سلتك ونسبة إلغائك الحقيقية آخر 30 يوم. فاضي = 30% من طلباتك اليومية.",`<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0"><label>طلبات/يوم <input id="opd" type="number"></label><label>هامش % <input id="mg" type="number" placeholder="ناقص"></label><label>إعلان/شهر <input id="ad" type="number" value="0"></label><label>توصيل/طلب <input id="dc" type="number" value="0"></label><button class="b" onclick="whatif()">احسب</button></div><div id="wo"></div>`);whatif();return;}
+ view.innerHTML='<div class="card empty">جاري التحميل…</div>';
+ try{const d=await api("/"+k);if(!d.ok)throw new Error(d.error);window._d=d;view.innerHTML=R[k](d);}catch(e){view.innerHTML=`<div class="card empty">صار خطأ: ${esc(e.message)}</div>`}}
+tabs.innerHTML=T.map(([k,l])=>`<button class="chip" data-k="${k}" onclick="show('${k}')">${l}</button>`).join("");
+let s="areas";try{s=localStorage.getItem("bd_tab")||s}catch{}show(T.some(t=>t[0]===s)?s:"areas");
+</script>
+</body>
+</html>
