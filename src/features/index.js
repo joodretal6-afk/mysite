@@ -35,7 +35,7 @@ const SLUGS = [
   "hq",
   // ── شبكة الترابط: ناقل الأحداث + ملف الزبون 360 + نبض الشركة + الربط التلقائي ──
   "events", "customer360", "pulse", "automations",
-  "exec-plus", "meetings-plus", "sales-plus", "service-plus", "crm-plus", "finance-plus", "warehouse-plus", "shipping-plus", "procurement-plus", "ops-plus", "growth-plus", "hr-plus", "tech-plus"
+  "exec-plus", "meetings-plus", "sales-plus", "service-plus", "crm-plus", "finance-plus", "warehouse-plus", "shipping-plus", "procurement-plus", "ops-plus", "growth-plus", "hr-plus", "tech-plus", "bizdev-plus"
 ];
 
 export async function loadFeatures() {
@@ -66,5 +66,6 @@ export async function loadFeatures() {
   try { const m = await import("./growth-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("growth-plus:", e && e.message); }
   try { const m = await import("./hr-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("hr-plus:", e && e.message); }
   try { const m = await import("./tech-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("tech-plus:", e && e.message); }
+  try { const m = await import("./bizdev-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("bizdev-plus:", e && e.message); }
   return loaded;
 }
