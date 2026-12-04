@@ -57,7 +57,7 @@
   .sw span { position:absolute; inset:0; background:#bcc0c4; border-radius:20px; cursor:pointer; transition:.18s; }
   .sw span::before { content:""; position:absolute; width:16px; height:16px; top:2px; right:2px; background:#fff; border-radius:50%; transition:.18s; box-shadow:0 1px 2px #0003; }
   .sw input:checked + span { background:var(--blue); } .sw input:checked + span::before { transform:translateX(-16px); }
-  .rowact { opacity:.0; transition:.12s; } tr:hover .rowact { opacity:1; }
+  .rowact { white-space:nowrap; } .rowact .iconb { font-size:13px; border:1px solid var(--line); background:#fff; margin-inline-start:3px; padding:4px 7px; } .rowact .iconb:hover { background:var(--blue2); border-color:#b9d3ff; color:var(--blue); }
   .iconb { border:0; background:none; cursor:pointer; padding:4px 6px; border-radius:6px; color:var(--mut); font-size:14px; } .iconb:hover { background:#e4e6eb; color:var(--ink); }
   .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11.5px; background:#e4e6eb; color:#444950; }
   .sug { padding:10px 12px; border-radius:8px; background:#fff8e1; border:1px solid #f5e3a3; margin:6px 0; }
@@ -106,13 +106,17 @@
   .modal h3 { margin:0 0 12px; } .modal label { display:block; margin:8px 0; font-size:13px; font-weight:600; } .modal input:not([type=checkbox]), .modal select, .modal textarea { width:100%; margin-top:4px; }
   .tools .tabs { margin-bottom:14px; } .tpane { display:none; } .tpane.on { display:block; }
   .bar { height:8px; border-radius:4px; background:var(--blue); min-width:2px; }
+  td.rowact, thead th:last-child { position:sticky; left:0; z-index:1; background:#fff; box-shadow:4px 0 6px -4px #0002; } thead th:last-child { background:#f7f8fa; z-index:3; } tbody tr:hover td.rowact { background:#f5f9ff; }
+  select { max-width:100%; text-overflow:ellipsis; }
 </style>
 </head>
 <body>
-<header><h1><span class="logo">📣</span>مدير الإعلانات</h1><div class="accbox"><span id="acc" class="mut">جاري…</span></div><span class="sp"></span><a class="back" href="/admin">← اللوحة الرئيسية</a></header>
+<header><h1><span class="logo">📣</span>مدير الإعلانات</h1><div class="accbox" id="accBox" style="cursor:pointer" title="الفوترة وحالة الحساب"><span id="acc" class="mut">جاري…</span> ▾</div><span class="sp"></span><a class="back" href="/admin">← اللوحة الرئيسية</a></header>
 <main>
   <div id="notConnected" class="warn" style="display:none"></div>
-  <div class="toolbar"><button class="b create" id="openNew">＋ إنشاء</button><div class="row" id="ranges"></div><span class="sp"></span><button class="b gray" id="reload">⟳ تحديث</button></div>
+  <div class="toolbar"><button class="b create" id="openNew">＋ إنشاء</button><div class="row" id="ranges"></div><span class="row" style="gap:4px"><input type="date" id="dFrom" title="من"> – <input type="date" id="dTo" title="لـ"><button class="b gray" id="dGo">تطبيق</button></span><span class="sp"></span>
+    <select id="colSet" title="الأعمدة"><option value="perf">📊 أعمدة: الأداء</option><option value="msg">💬 الرسائل والطلبات</option><option value="video">🎬 الفيديو</option><option value="eng">👍 التفاعل</option><option value="lead">📋 الليدز</option><option value="deliv">🚚 التسليم</option></select>
+    <button class="b gray" id="csv">⬇️ تصدير CSV</button><button class="b gray" id="reload">⟳ تحديث</button></div>
   <div class="stats" id="stats"></div>
   <div class="card" id="sugBox" style="display:none"><b>💡 اقتراحات من الأرقام</b><div id="sugs"></div></div>
   <details class="card" id="newBox"><summary>حملة جديدة</summary><div class="dw"><div class="dwh"><h2>إنشاء حملة جديدة · رسائل</h2><nav class="steps"><a href="#sCamp">① الحملة</a><a href="#sSet">② المجموعة الإعلانية</a><a href="#sAud">③ الجماهير</a><a href="#sAd">④ الإعلان</a></nav><button class="iconb" id="closeNew" title="إغلاق" style="font-size:20px">✕</button></div><div class="dwf">
@@ -126,6 +130,10 @@
       <label><input type="radio" name="obj" value="traffic"><b>🔗 زيارات</b><span>رابط موقع/متجر</span></label>
     </div>
     <div class="row" id="objExtra" style="margin:8px 0"><label id="wLink" style="display:none">الرابط<br><input id="nLink" placeholder="https://" style="width:320px"></label><label id="wForm" style="display:none">نموذج الليدز<br><select id="nForm" style="min-width:260px"></select></label><span class="mut" id="objNote"></span></div>
+    <div class="row" style="margin:4px 0 10px"><label>نوع الميزانية<br><select id="nBType"><option value="daily">يومية</option><option value="lifetime">كلية (لكامل المدة)</option></select></label>
+      <label id="wLife" style="display:none">المبلغ الكلي $<br><input id="nLife" type="number" min="1" style="width:110px"></label>
+      <label>استراتيجية العرض<br><select id="nBid"><option value="lowest">أقل تكلفة (تلقائي — بنصح فيه)</option><option value="cost_cap">حد تكلفة النتيجة</option><option value="bid_cap">حد العرض</option></select></label>
+      <label id="wBidAmt" style="display:none">المبلغ $<br><input id="nBidAmt" type="number" step="0.01" style="width:100px"></label></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">
       <label>الصفحة<br><select id="nPage" style="width:100%"></select></label>
       <label>الميزانية اليومية ($)<br><input id="nBudget" type="number" min="1" value="10" style="width:100%"></label>
@@ -138,23 +146,30 @@
       <div>🏙️ مدن/مناطق بنصف قطر: <input id="cityQ" placeholder="اكتب اسم مدينة (مثلاً الرصيفة)" style="width:220px"> <select id="cityRes" style="min-width:180px"><option value="">— نتائج —</option></select> <input id="cityKm" type="number" value="15" style="width:60px"> كم <button class="b gray" id="cityAdd" type="button">➕</button>
         <div id="cityChips" class="row" style="margin-top:6px"></div></div>
       <div style="margin-top:8px">💡 الاهتمامات: <input id="intQ" placeholder="مثلاً: طبخ، جبنة، مطاعم" style="width:220px"> <select id="intRes" style="min-width:220px"><option value="">— نتائج —</option></select> <button class="b gray" id="intAdd" type="button">➕</button>
-        <div id="intChips" class="row" style="margin-top:6px"></div></div>
+        <div id="intChips" class="row" style="margin-top:6px"></div><button class="b gray" id="intEx" type="button" style="margin-top:6px">⛔ استثني الاهتمام المختار</button><div id="exChips" class="row" style="margin-top:6px"></div></div>
+      <div style="margin-top:8px">🗣️ اللغات: <input id="locQ" placeholder="Arabic / English" style="width:180px"> <select id="locRes" style="min-width:160px"><option value="">— نتائج —</option></select> <button class="b gray" id="locAdd" type="button">➕</button><div id="locChips" class="row" style="margin-top:6px"></div></div>
       <div class="row" style="margin-top:8px">
-        <label>📲 أماكن الظهور<br><select id="nPlace"><option value="">تلقائي (Advantage+ — بنصح فيه)</option><option value="facebook">فيسبوك + ماسنجر بس</option><option value="fb_ig">فيسبوك + إنستغرام + ماسنجر</option></select></label>
+        <label>📲 أماكن الظهور<br><select id="nPlace"><option value="">تلقائي (Advantage+ — بنصح فيه)</option><option value="facebook">فيسبوك + ماسنجر بس</option><option value="fb_ig">فيسبوك + إنستغرام + ماسنجر</option><option value="manual">يدوي (أختار الأماكن)</option></select></label>
+        <label>📸 حساب إنستغرام<br><select id="nIg"><option value="">— تلقائي/الصفحة —</option></select></label>
         <label class="chip" title="فيسبوك بيوسّع الجمهور لحاله إذا لقى ناس أحسن"><input type="checkbox" id="nAdv" checked> Advantage+ جمهور</label>
         <label>🗓️ البداية<br><input type="datetime-local" id="nStart"></label><label>النهاية (اختياري)<br><input type="datetime-local" id="nEnd"></label>
         <label class="chip"><input type="checkbox" id="nCbo"> الميزانية على مستوى الحملة (CBO)</label>
       </div>
+      <div id="posBox" style="display:none;margin-top:8px;border:1px dashed var(--line);border-radius:8px;padding:8px"><b>أماكن الظهور اليدوية</b>
+        <div class="row" style="margin-top:6px"><label class="chip"><input type="checkbox" class="pos" value="facebook:feed" checked> فيسبوك فيد</label><label class="chip"><input type="checkbox" class="pos" value="facebook:story" checked> ستوري فيسبوك</label><label class="chip"><input type="checkbox" class="pos" value="facebook:facebook_reels"> ريلز فيسبوك</label><label class="chip"><input type="checkbox" class="pos" value="facebook:marketplace"> ماركت بليس</label><label class="chip"><input type="checkbox" class="pos" value="facebook:video_feeds"> فيديو فيد</label><label class="chip"><input type="checkbox" class="pos" value="facebook:right_hand_column"> العمود اليمين</label><label class="chip"><input type="checkbox" class="pos" value="facebook:search"> نتائج البحث</label><label class="chip"><input type="checkbox" class="pos" value="instagram:stream" checked> إنستغرام فيد</label><label class="chip"><input type="checkbox" class="pos" value="instagram:story" checked> ستوري إنستغرام</label><label class="chip"><input type="checkbox" class="pos" value="instagram:reels" checked> ريلز إنستغرام</label><label class="chip"><input type="checkbox" class="pos" value="instagram:explore"> إكسبلور</label><label class="chip"><input type="checkbox" class="pos" value="messenger:messenger_home"> ماسنجر</label><label class="chip"><input type="checkbox" class="pos" value="messenger:story"> ستوري ماسنجر</label></div></div>
     </div></section>
     <section id="sAud"><h3>③ الجماهير <small>· مخصص، مشابه، استثناء</small></h3>
       <div class="row"><div style="flex:1;min-width:240px">✅ استهدف هالجماهير:<div id="audInc" class="audl"></div></div><div style="flex:1;min-width:240px">⛔ استثني هالجماهير (مثلاً اللي اشتروا):<div id="audExc" class="audl"></div></div></div>
       <details style="margin-top:8px"><summary style="cursor:pointer">➕ جمهور مخصص جديد</summary><div class="row" style="margin-top:6px">
-        <select id="caKind"><option value="engagement:messaged">اللي راسلوا الصفحة</option><option value="engagement:engaged">اللي تفاعلوا مع الصفحة</option><option value="engagement:visited">اللي زاروا الصفحة</option><option value="engagement:saved">اللي حفظوا بوست</option><option value="engagement:cta">اللي كبسوا زر الصفحة</option><option value="buyers">المشترين الحقيقيين (أرقام طلبات البوت مشفّرة)</option></select>
+        <select id="caKind"><option value="engagement:messaged">اللي راسلوا الصفحة</option><option value="engagement:engaged">اللي تفاعلوا مع الصفحة</option><option value="engagement:visited">اللي زاروا الصفحة</option><option value="engagement:saved">اللي حفظوا بوست</option><option value="engagement:cta">اللي كبسوا زر الصفحة</option><option value="buyers">المشترين الحقيقيين (أرقام طلبات البوت مشفّرة)</option><option value="video:3s">شافوا فيديو 3 ثواني</option><option value="video:thruplay">شافوا فيديو ThruPlay</option><option value="video:50">شافوا 50% من فيديو</option><option value="video:95">شافوا 95% من فيديو</option><option value="instagram:all">تفاعلوا مع إنستغرام</option><option value="instagram:messaged">راسلوا إنستغرام</option></select>
+        <select id="caVids" multiple style="display:none;min-width:240px;height:80px"></select>
         <label>آخر <input id="caDays" type="number" value="180" style="width:70px"> يوم</label><label class="chip"><input type="checkbox" id="caAllPages"> كل الصفحات (للمشترين)</label><button class="b" id="caGo" type="button">أنشئ الجمهور</button></div></details>
       <details style="margin-top:8px"><summary style="cursor:pointer">🧬 جمهور مشابه (Lookalike) جديد</summary><div class="row" style="margin-top:6px">
         <label>من الجمهور<br><select id="laSrc" style="min-width:220px"></select></label><label>النسبة<br><select id="laPct"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select>% الأردن</label><button class="b" id="laGo" type="button">أنشئ المشابه</button></div></details>
       <div class="mut" id="audNote"></div>
     </section><section id="sAd"><h3>④ الإعلان <small>· النص والفيديو/الصورة</small></h3>
+    <div class="row" style="margin-bottom:8px"><label class="chip"><input type="radio" name="fmt" value="single" checked> صورة/فيديو واحد</label><label class="chip"><input type="radio" name="fmt" value="carousel"> 🎠 كاروسيل (2–10 كروت)</label><span class="mut" id="carNote"></span></div>
+    <div id="carBox" style="display:none;margin-bottom:10px"><div class="mut">اكبس على الصور/الفيديوهات من المكتبة تحت لتنضاف ككروت بالترتيب، واكتب عنوان كل كرت.</div><div id="cards" class="row" style="margin-top:6px;align-items:flex-start"></div></div>
     <label style="display:block;margin-top:10px">نص الإعلان<br><textarea id="nText" rows="4" style="width:100%" placeholder="مثلاً: جبنة بلدية طازة 🧀 نصيتين بـ30 دينار شامل التوصيل — ابعتلنا رسالة وبنوصلك لباب البيت"></textarea></label>
     <label style="display:block;margin-top:6px">العنوان (اختياري)<br><input id="nHead" style="width:100%"></label>
     <div style="margin-top:8px">🎬 اختار الوسائط (اختياري — إذا ما اخترت: فيديو/صورة آخر إعلان للصفحة) <span class="mut" id="nMediaNote"></span>
@@ -176,7 +191,7 @@
   <div id="vModal" style="display:none;position:fixed;inset:0;background:#000c;z-index:50;align-items:center;justify-content:center" onclick="if(event.target===this)closeV()"><div style="background:#000;border-radius:10px;max-width:92vw;max-height:90vh;position:relative"><button class="b" style="position:absolute;top:6px;left:6px;z-index:2" onclick="closeV()">✕</button><div id="vBody"></div></div></div>
   <div class="card"><div class="tabs" id="lvTabs"><button data-lv="c" class="on">📁 الحملات <span class="n" id="nC">0</span></button><button data-lv="s">🎯 المجموعات الإعلانية <span class="n" id="nS">·</span></button><button data-lv="a">🖼️ الإعلانات <span class="n" id="nA">·</span></button></div><div class="row" style="margin-bottom:10px"><b id="cnt"></b><span style="flex:1"></span><label class="chip"><input type="checkbox" id="showAll"> اعرض المؤرشف والمحذوف</label><input id="cFilter" placeholder="🔎 ابحث باسم الحملة" style="width:200px"></div>
     <div class="tblwrap"><table><thead id="thead"></thead><tbody id="rows"><tr><td colspan="18" class="mut">جاري التحميل…</td></tr></tbody></table></div></div>
-  <div class="card tools"><div class="tabs" id="tTabs"><button data-t="rules" class="on">🤖 القواعد التلقائية</button><button data-t="brk">📊 التقسيم</button><button data-t="post">📝 نشر بوست</button><button data-t="leads">📋 الليدز</button><button data-t="rep">🗞️ التقارير اليومية</button></div>
+  <div class="card tools"><div class="tabs" id="tTabs"><button data-t="rules" class="on">🤖 القواعد التلقائية</button><button data-t="brk">📊 التقسيم</button><button data-t="post">📝 نشر بوست</button><button data-t="leads">📋 الليدز</button><button data-t="rep">🗞️ التقارير اليومية</button><button data-t="ab">🧪 اختبارات A/B</button><button data-t="px">🎯 البكسل والأحداث</button><button data-t="exp">🔎 كل خصائص الحساب</button></div>
     <div class="tpane on" id="t_rules"><div class="row"><select id="rT"><option value="stop_no_results">وقّف المجموعة إذا صرفت بدون نتيجة</option><option value="stop_expensive">وقّف المجموعة إذا تكلفة النتيجة غالية</option><option value="stop_fatigue">وقّف المجموعة إذا التكرار عالي (تعب الجمهور)</option><option value="notify_low_ctr">نبّهني إذا CTR نزل</option></select>
       <label>صرف أكثر من $<input id="rSpend" type="number" value="5" style="width:70px"></label><label>تكلفة النتيجة > $<input id="rCpr" type="number" step="0.1" value="1.5" style="width:70px"></label><label>تكرار > <input id="rFreq" type="number" step="0.1" value="3" style="width:60px"></label><label>CTR < <input id="rCtr" type="number" step="0.1" value="0.8" style="width:60px">%</label><button class="b primary" id="rGo">＋ أضف القاعدة</button></div>
       <div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>القاعدة</th><th>الإجراء</th><th>الحالة</th><th></th></tr></thead><tbody id="rRows"></tbody></table></div></div>
@@ -185,6 +200,9 @@
       <label style="display:block;margin-top:8px">صورة (اختياري)<br><input type="file" id="pImg" accept="image/*"></label><div class="row" style="margin-top:10px"><button class="b primary" id="pGo">📝 انشر على الصفحة</button><span class="mut" id="pNote"></span></div></div>
       <div style="width:340px"><div class="fbpost"><div class="hd"><div class="av" id="ppAv">ص</div><div><div class="nm" id="ppName">الصفحة</div><div class="sp2">الآن · 🌐</div></div></div><div class="tx" id="ppText">…</div><div class="md" id="ppMedia" style="aspect-ratio:auto;min-height:60px">📷</div></div></div></div></div>
     <div class="tpane" id="t_leads"><div class="row"><select id="lPage"></select><button class="b primary" id="lGo">اعرض النماذج</button></div><div id="lOut" style="margin-top:10px"></div></div>
+    <div class="tpane" id="t_ab"><div class="row"><input id="abA" placeholder="رقم المجموعة A" style="width:180px"><input id="abB" placeholder="رقم المجموعة B" style="width:180px"><button class="b primary" id="abGo">قارن</button><span class="mut">بتعمل اختبار جديد من زر 🧪 جنب أي مجموعة بتبويب المجموعات</span></div><div id="abOut" style="margin-top:10px"></div></div>
+    <div class="tpane" id="t_px"><div id="pxOut"><span class="mut">جاري…</span></div></div>
+    <div class="tpane" id="t_exp"><div id="expHere"></div></div>
     <div class="tpane" id="t_rep"><div class="row"><button class="b primary" id="repNow">⚡ تقرير مبارح هلأ</button><span class="mut">التقرير بيوصل لحاله كل يوم الساعة 9 الصبح بمحادثة مازن</span></div><div id="repOut" style="margin-top:10px"></div></div>
   </div>
   <p class="mut">💸 ولا قرش بينصرف بدونك: التشغيل وتغيير الميزانية بيسألوك أول، والنسخ الجديدة بتنعمل موقوفة. الطلبات مربوطة بطلبات البوت الحقيقية لنفس الصفحة (موزّعة حسب الصرف إذا الصفحة إلها أكثر من حملة).</p>
@@ -199,7 +217,7 @@ async function init() {
   if (!s.connected) { $("notConnected").style.display = "block"; $("notConnected").innerHTML = s.ok ? `الإعلانات مش مربوطة. لازم تنحط بإعدادات السيرفر (Render ← Environment): <b>${(s.missing || []).join("، ")}</b>` : esc(s.error); $("rows").innerHTML = ""; return; }
   maxDaily = s.max_daily; $("acc").textContent = `${s.account.business || s.account.name} · ${s.account.status} · ${s.account.currency}`; load();
 }
-async function load() {
+let load = async function () {
   document.querySelectorAll("#ranges .chip").forEach(b => b.classList.toggle("on", b.dataset.r === range));
   $("rows").innerHTML = `<tr><td colspan="18" class="mut">جاري قراءة كل الحساب…</td></tr>`;
   const d = await j(API + "/campaigns?range=" + range + ($("showAll").checked ? "&all=1" : "")); if (!d.ok) { $("rows").innerHTML = `<tr><td colspan="18" style="color:#c0392b">${esc(d.error)}</td></tr>`; return; }
@@ -215,6 +233,8 @@ const head = (cols, numFrom = 5) => { $("thead").innerHTML = "<tr>" + cols.map((
 const dotOf = (c) => c.active ? "" : /مرفوض|مشكلة|ناقص/.test(c.status) ? "bad-dot" : /مراجعة|مجدولة/.test(c.status) ? "warn-dot" : "off-dot";
 const fmt = (n) => n == null ? "—" : Number(n).toLocaleString("en-US");
 let LEVEL = "c";
+const STAR = { ACTIVE: "شغّال", PAUSED: "موقوف", CAMPAIGN_PAUSED: "الحملة موقوفة", ADSET_PAUSED: "المجموعة موقوفة", PENDING_REVIEW: "قيد المراجعة", IN_PROCESS: "قيد المعالجة", DISAPPROVED: "مرفوض", WITH_ISSUES: "فيه مشاكل", ARCHIVED: "مؤرشف", DELETED: "محذوف", PREAPPROVED: "موافق مبدئياً", PENDING_BILLING_INFO: "ناقص معلومات الدفع" };
+const OPT_AR = { CONVERSATIONS: "محادثات", THRUPLAY: "ThruPlay", POST_ENGAGEMENT: "تفاعل", LINK_CLICKS: "نقرات", LEAD_GENERATION: "ليدز", OFFSITE_CONVERSIONS: "مبيعات", REACH: "وصول", IMPRESSIONS: "ظهور" };
 function drawRows() {
   if (LEVEL !== "c") return drawLevel();
   head(HC); const q = $("cFilter").value.trim(); $("nC").textContent = CAMPS.length;
@@ -236,9 +256,9 @@ let drawLevel = async function () {
   const ins = new Map((I.rows || []).map(r => [isS ? r.adset_id : r.ad_id, r])), cn = new Map(CAMPS.map(c => [c.id, c.name]));
   $(isS ? "nS" : "nA").textContent = L.rows.length;
   head(isS ? ["", "المجموعة", "الحملة", "الحالة", "الميزانية", "التحسين", "الصرف", "الوصول", "الظهور", "CTR", "رسائل", "تكلفة الرسالة"] : ["", "الإعلان", "الحملة", "الحالة", "النص", "الصرف", "الوصول", "الظهور", "CTR", "رسائل", "تكلفة الرسالة"], isS ? 6 : 5);
-  $("rows").innerHTML = L.rows.filter(x => !q || (x.name || "").includes(q)).map(x => { const i = ins.get(x.id) || {}; const st = `<span class="on-dot ${x.status === "ACTIVE" ? "" : /DISAPPROVED|ISSUES/.test(x.status) ? "bad-dot" : /REVIEW|PROCESS/.test(x.status) ? "warn-dot" : "off-dot"}"></span>${esc(x.status)}`;
+  $("rows").innerHTML = L.rows.filter(x => !q || (x.name || "").includes(q)).map(x => { const i = ins.get(x.id) || {}; const st = `<span class="on-dot ${x.status === "ACTIVE" ? "" : /DISAPPROVED|ISSUES/.test(x.status) ? "bad-dot" : /REVIEW|PROCESS/.test(x.status) ? "warn-dot" : "off-dot"}"></span>${esc(STAR[x.status] || x.status)}`;
     const perf = `<td class="num"><b>$${i.spend || 0}</b></td><td class="num">${fmt(i.reach || 0)}</td><td class="num">${fmt(i.impressions || 0)}</td><td class="num">${i.ctr || 0}%</td><td class="num"><b>${i.messages || 0}</b></td><td class="num">${money(i.cost_per_message)}</td>`;
-    return isS ? `<tr><td></td><td><b>${esc(x.name)}</b></td><td class="mut">${esc(cn.get(x.campaign_id) || x.campaign_id)}</td><td>${st}</td><td>${x.daily_budget != null ? "$" + x.daily_budget : "—"}</td><td><span class="pill">${esc(x.optimization || "")}</span></td>${perf}</tr>`
+    return isS ? `<tr><td></td><td><b>${esc(x.name)}</b></td><td class="mut">${esc(cn.get(x.campaign_id) || x.campaign_id)}</td><td>${st}</td><td>${x.daily_budget != null ? "$" + x.daily_budget : "—"}</td><td><span class="pill">${esc(OPT_AR[x.optimization] || x.optimization || "")}</span></td>${perf}</tr>`
       : `<tr><td>${x.thumb ? `<img src="${esc(x.thumb)}" style="width:44px;height:44px;object-fit:cover;border-radius:6px">` : "📝"}</td><td><b>${esc(x.name)}</b></td><td class="mut">${esc(cn.get(x.campaign_id) || x.campaign_id)}</td><td>${st}</td><td style="max-width:280px;white-space:normal" class="mut">${esc((x.text || "").slice(0, 110))}</td>${perf}</tr>`; }).join("") || `<tr><td colspan="18" class="mut" style="text-align:center;padding:40px">ما في عناصر</td></tr>`;
 }
 $("lvTabs").onclick = (e) => { const t = e.target.closest("[data-lv]"); if (!t) return; LEVEL = t.dataset.lv; document.querySelectorAll("#lvTabs button").forEach(b => b.classList.toggle("on", b === t)); drawRows(); };
@@ -254,7 +274,7 @@ function livePv() { const pn = $("nPage").selectedOptions[0]?.textContent || "ا
   const v = $("nMedia").value, x = MEDIA.find(m => m.id === v);
   $("pvMedia").innerHTML = imgB64 ? `<img src="${imgB64}">` : x ? `<img src="${esc(x.thumb || API + "/video/" + x.id.slice(2) + "/thumb")}">` : `<span style="font-size:13px;padding:20px;text-align:center">تلقائي: فيديو/صورة آخر إعلان للصفحة</span>`; }
 ["nText", "nHead"].forEach(id => $(id).addEventListener("input", livePv)); $("nPage").addEventListener("change", livePv); $("gal").addEventListener("click", () => setTimeout(livePv, 50)); $("nImg").addEventListener("change", () => setTimeout(livePv, 400));
-$("showAll").onchange = load; $("cFilter").oninput = drawRows;
+$("showAll").onchange = () => load(); $("cFilter").oninput = () => drawRows();
 async function showTree(id) {
   const tr = $("tr" + id), td = tr.firstElementChild; if (tr.style.display !== "none") { tr.style.display = "none"; return; }
   tr.style.display = ""; td.innerHTML = '<span class="mut">جاري…</span>'; const d = await j(`${API}/campaigns/${id}/tree`);
@@ -436,6 +456,150 @@ async function loadReps() { const d = await j(API + "/reports"); $("repOut").inn
 $("repNow").onclick = async () => { $("repOut").innerHTML = '<span class="mut">جاري…</span>'; const r = await post(API + "/reports/now"); $("repOut").innerHTML = r.ok ? `<div class="card" style="box-shadow:none"><pre style="white-space:pre-wrap;font:inherit;margin:0">${esc(r.text)}</pre></div>` : `<div class="warn">${esc(r.error)}</div>`; };
 j(API + "/pages").then(d => { const o = (d.pages || []).map(p => `<option value="${esc(p.page_id)}">${esc(p.name)}</option>`).join(""); $("pPage").innerHTML = o; $("lPage").innerHTML = o; ppv(); });
 loadRules();
+
+// ═══════════ الجزء الأخير: كل اللي بمدير الإعلانات ═══════════
+// — الأعمدة (مجموعات مثل مدير الإعلانات) + الجدول
+const COLS = {
+  perf: [["spend", "الصرف", "$"], ["reach", "الوصول"], ["impressions", "الظهور"], ["frequency", "التكرار"], ["link_clicks", "نقرات الرابط"], ["ctr", "CTR", "%"], ["cpm", "CPM", "$"], ["cpc", "CPC", "$"], ["messages", "رسائل"], ["cost_per_message", "تكلفة الرسالة", "$"], ["orders", "طلبات"], ["cost_per_order", "تكلفة الطلب", "$"]],
+  msg: [["spend", "الصرف", "$"], ["messages", "رسائل"], ["cost_per_message", "تكلفة الرسالة", "$"], ["orders", "طلبات البوت"], ["revenue", "المبيعات (د)"], ["cost_per_order", "تكلفة الطلب", "$"]],
+  video: [["spend", "الصرف", "$"], ["impressions", "الظهور"], ["video_3s", "مشاهدات 3ث"], ["hook_rate", "نسبة الجذب", "%"], ["thruplay", "ThruPlay"], ["video_50", "شافوا 50%"], ["video_95", "شافوا 95%"]],
+  eng: [["spend", "الصرف", "$"], ["reach", "الوصول"], ["engagement", "التفاعل"], ["clicks", "كل النقرات"], ["link_clicks", "نقرات الرابط"], ["ctr", "CTR", "%"]],
+  lead: [["spend", "الصرف", "$"], ["leads", "ليدز"], ["cost_per_lead", "تكلفة الليد", "$"], ["link_clicks", "نقرات"], ["ctr", "CTR", "%"]],
+  deliv: [["spend", "الصرف", "$"], ["reach", "الوصول"], ["impressions", "الظهور"], ["frequency", "التكرار"], ["cpm", "CPM", "$"]]
+};
+let COLSET = "perf"; try { COLSET = localStorage.getItem("adsCols") || "perf"; } catch {} $("colSet").value = COLSET;
+$("colSet").onchange = () => { COLSET = $("colSet").value; try { localStorage.setItem("adsCols", COLSET); } catch {} drawRows(); };
+const cell = (v, u) => v == null ? "—" : u === "$" ? "$" + v : u === "%" ? v + "%" : fmt(v);
+drawRows = function () {
+  if (LEVEL !== "c") return drawLevel();
+  const C = COLS[COLSET] || COLS.perf, q = $("cFilter").value.trim(); $("nC").textContent = CAMPS.length;
+  $("thead").innerHTML = `<tr><th></th><th>تشغيل</th><th>الحملة</th><th>التسليم</th><th>الميزانية</th>${C.map(c => `<th class="num">${c[1]}</th>`).join("")}<th>إجراءات</th></tr>`;
+  $("rows").innerHTML = CAMPS.filter(c => !q || c.name.includes(q)).map(c => { const on = c.configured === "شغّال"; return `<tr>
+    <td><button class="iconb" data-a="tree" data-id="${c.id}" title="المجموعات والإعلانات">▸</button></td>
+    <td><label class="sw" title="${on ? "وقّف" : "شغّل"}"><input type="checkbox" data-tog="${c.id}" ${on ? "checked" : ""}><span></span></label></td>
+    <td><span class="cname" data-a="tree" data-id="${c.id}">${esc(c.name)}</span><div class="mut">${esc(c.page_name || c.page_id || "")} · ${esc(c.objective || "")} · ${c.adsets} مجموعة · ${c.ads_active}/${c.ads} إعلان${c.issues.length ? ` · <span style="color:var(--bad)">⚠️ ${esc(c.issues.join(" · "))}</span>` : ""}</div></td>
+    <td><span class="on-dot ${dotOf(c)}"></span>${esc(c.status)}<div class="mut">المضبوط: ${esc(c.configured)}</div></td>
+    <td>${c.daily_budget != null ? "$" + c.daily_budget + " <span class=mut>يومي</span>" : c.lifetime_budget != null ? "$" + c.lifetime_budget + " <span class=mut>كلي</span>" : "—"}<div class="mut">${c.budget_level === "campaign" ? "ميزانية الحملة" : "ميزانية المجموعات"}${c.bid_strategy && c.bid_strategy !== "LOWEST_COST_WITHOUT_CAP" ? " · " + esc(c.bid_strategy) : ""}</div></td>
+    ${C.map(k => `<td class="num">${k[0] === "spend" || k[0] === "messages" ? "<b>" + cell(c[k[0]], k[2]) + "</b>" : cell(c[k[0]], k[2])}</td>`).join("")}
+    <td class="rowact"><button class="iconb" data-x="addset" data-id="${c.id}" data-n="${esc(c.name)}" title="مجموعة جديدة بهالحملة">＋ مجموعة</button><button class="iconb" data-a="budget" data-id="${c.id}" data-b="${c.daily_budget ?? ""}" title="الميزانية">💵</button><button class="iconb" data-x="cedit" data-id="${c.id}" data-n="${esc(c.name)}" title="تعديل">✏️</button><button class="iconb" data-a="dup" data-id="${c.id}" title="نسخة">⧉</button></td></tr><tr id="tr${c.id}" style="display:none"><td colspan="30" style="background:#f7f8fa"></td></tr>`; }).join("") || `<tr><td colspan="30" class="mut" style="text-align:center;padding:40px">ما في حملات بهالفترة</td></tr>`;
+};
+$("rows").addEventListener("click", (e) => { const b = e.target.closest("[data-x]"); if (!b) return; const id = b.dataset.id, n = b.dataset.n;
+  if (b.dataset.x === "addset") openDrawer({ type: "adset", id, name: n });
+  if (b.dataset.x === "addad") openDrawer({ type: "ad", id, name: n });
+  if (b.dataset.x === "cedit") modal(`✏️ تعديل الحملة «${esc(n)}»`, `<label>الاسم<input id="cN" value="${esc(n)}"></label><label>تاريخ الإيقاف (اختياري)<input id="cStop" type="datetime-local"></label><label>سقف صرف الحملة $ (اختياري، 0 = بدون)<input id="cCap" type="number" min="0"></label>`,
+    async (m) => { const patch = {}; const nn = m.querySelector("#cN").value.trim(); if (nn && nn !== n) patch.name = nn; if (m.querySelector("#cStop").value) patch.stop_time = m.querySelector("#cStop").value; if (m.querySelector("#cCap").value !== "") patch.spend_cap = +m.querySelector("#cCap").value;
+      if (!Object.keys(patch).length) return { ok: false, error: "ما غيّرت إشي" }; if (!confirm("تأكيد تعديل الحملة على فيسبوك؟")) return { ok: false, error: "انلغى" };
+      const r = await post(`${API}/campaigns/${id}/edit`, { patch, confirm: true, actor: "owner:page" }); if (r.ok) load(); return r; });
+  if (b.dataset.x === "ab") abModal(id, n);
+  if (b.dataset.x === "prev") previewModal(id, n);
+  if (b.dataset.x === "ren") modal("🏷️ إعادة تسمية", `<label>الاسم الجديد<input id="rnN" value="${esc(n)}"></label>`, async (m) => { const nn = m.querySelector("#rnN").value.trim(); if (!nn || nn === n) return { ok: false, error: "ما تغيّر" };
+    const r = await post(`${API}/objects/${id}/rename`, { name: nn, confirm: true, actor: "owner:page" }); if (r.ok) drawRows(); return r; });
+});
+// أزرار إضافية بمستوى المجموعات والإعلانات
+const _dl2 = drawLevel;
+drawLevel = async () => { await _dl2(); const isS = LEVEL === "s";
+  $("rows").querySelectorAll("[data-ed]").forEach(btn => { const tr = btn.closest("tr"), nm = tr.querySelector("td:nth-child(3) b")?.textContent || "", id = btn.dataset.id;
+    btn.insertAdjacentHTML("beforebegin", isS ? `<button class="iconb" data-x="addad" data-id="${id}" data-n="${esc(nm)}">＋ إعلان</button><button class="iconb" data-x="ab" data-id="${id}" data-n="${esc(nm)}" title="اختبار A/B">🧪 A/B</button>`
+      : `<button class="iconb" data-x="prev" data-id="${id}" data-n="${esc(nm)}" title="معاينات فيسبوك">👁️ معاينة</button>`);
+    btn.insertAdjacentHTML("afterend", `<button class="iconb" data-x="ren" data-id="${id}" data-n="${esc(nm)}" title="إعادة تسمية">🏷️</button>`); }); };
+
+// — فترة مخصصة + مقارنة بالفترة السابقة
+let CUSTOM = null;
+$("dGo").onclick = () => { if (!$("dFrom").value || !$("dTo").value) return alert("اختار من ولـ"); if ($("dFrom").value > $("dTo").value) return alert("البداية لازم قبل النهاية"); CUSTOM = { since: $("dFrom").value, until: $("dTo").value }; document.querySelectorAll("#ranges .chip").forEach(b => b.classList.remove("on")); load(); };
+$("ranges").addEventListener("click", () => { CUSTOM = null; $("dFrom").value = $("dTo").value = ""; }, true);
+const _fetch0 = window.fetch; window.fetch = (u, o) => { if (CUSTOM && typeof u === "string" && (u.startsWith(API + "/campaigns?") || u.startsWith(API + "/insights?") || u.startsWith(API + "/breakdown?"))) u += `&since=${CUSTOM.since}&until=${CUSTOM.until}`; return _fetch0(u, o); };
+const _load0 = load;
+load = async function () { await _load0(); const q = CUSTOM ? `since=${CUSTOM.since}&until=${CUSTOM.until}` : `range=${range}`; const c = await j(`${API}/compare?${q}`); if (!c.ok) return;
+  const map = { "الصرف": "spend", "الوصول": "reach", "الظهور": "impressions", "رسائل": "messages", "تكلفة الرسالة": "cost_per_message" }, good = { spend: 0, reach: 1, impressions: 1, messages: 1, cost_per_message: -1 };
+  $("stats").querySelectorAll(".stat").forEach(st => { const k = map[st.querySelector("span").textContent]; if (!k) return; const d = c.delta[k]; if (d == null) return; const g = good[k] * d;
+    st.insertAdjacentHTML("beforeend", `<div style="font-size:12px;margin-top:2px;color:${g > 0 ? "var(--green)" : g < 0 ? "var(--bad)" : "var(--mut)"}">${d > 0 ? "▲" : d < 0 ? "▼" : "•"} ${Math.abs(d)}% <span class="mut">عن الفترة السابقة</span></div>`); }); };
+
+// — تصدير CSV للجدول الحالي (بالعربي على إكسل)
+$("csv").onclick = () => { const rows = [...document.querySelectorAll("#thead tr, #rows > tr")].filter(tr => tr.style.display !== "none" && !tr.id);
+  const csv = rows.map(tr => [...tr.children].map(td => '"' + td.innerText.replace(/\s+/g, " ").trim().replace(/"/g, '""') + '"').join(",")).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" })); a.download = `ads-${LEVEL}-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); };
+
+// — الفوترة وحالة الحساب
+$("accBox").onclick = async () => { const b = await j(API + "/billing"); modal("💳 الحساب والفوترة", b.ok ? `<table class="kv">${[["الحساب", b.name], ["البزنس", b.business], ["الحالة", b.status + (b.disable_reason ? " — " + b.disable_reason : "")], ["المصروف الكلي", b.spent + " " + b.currency], ["سقف الحساب", b.spend_cap != null ? b.spend_cap + " " + b.currency + ` (باقي ${b.remaining})` : "بدون سقف"], ["الرصيد المستحق", b.balance], ["طريقة الدفع", b.funding || "—"], ["مسبق الدفع", b.prepaid ? "آه" : "لا"], ["أقل ميزانية يومية", b.min_daily], ["المنطقة الزمنية", b.timezone]].map(([k, v]) => `<tr><td>${k}</td><td>${esc(v ?? "—")}</td></tr>`).join("")}</table>` : `<div class="warn">${esc(b.error)}</div>`, async () => ({ ok: true, summary: "" }), "تمام"); };
+
+// — الدرج: 3 أوضاع (حملة جديدة / مجموعة بحملة موجودة / إعلان بمجموعة موجودة)
+let DMODE = { type: "new" };
+function openDrawer(m) { DMODE = m; const t = m.type; $("newBox").open = true;
+  document.querySelector(".dwh h2").textContent = t === "new" ? "إنشاء حملة جديدة" : t === "adset" ? `＋ مجموعة جديدة بالحملة «${m.name}»` : `＋ إعلان جديد بالمجموعة «${m.name}»`;
+  $("nObj").style.display = t === "ad" ? "none" : ""; $("sSet").style.display = $("sAud").style.display = t === "ad" ? "none" : "";
+  $("nBudget").closest("label").style.display = t === "ad" ? "none" : ""; $("nGo").textContent = t === "new" ? "✅ أنشئ الحملة (موقوفة)" : t === "adset" ? "✅ أضف المجموعة (موقوفة)" : "✅ أضف الإعلان (موقوف)"; livePv(); }
+$("openNew").onclick = () => openDrawer({ type: "new" });
+const _goNew = $("nGo").onclick;
+$("nGo").onclick = async () => { if (DMODE.type === "new") return _goNew(); const spec = nSpec(); const pr = await post(API + "/plan/campaign", { spec: { ...spec, daily_budget: spec.daily_budget || 1 } }); if (!pr.ok) return alert("❌ " + pr.error);
+  if (!confirm(pr.details + "\n\nتأكيد الإضافة؟ (بتنعمل موقوفة)")) return; $("nGo").disabled = true; $("nOut").textContent = "⏳ جاري…";
+  const r = await post(DMODE.type === "adset" ? `${API}/campaigns/${DMODE.id}/adsets` : `${API}/adsets/${DMODE.id}/ads`, { spec, confirm: true, actor: "owner:page" }); $("nGo").disabled = false;
+  $("nOut").textContent = r.ok ? `✅ ${r.summary}` : "❌ " + r.error; if (r.ok) { toast("✅ انضافت (موقوفة)"); load(); } };
+
+// — ميزانية/عرض/لغات/استثناء/أماكن/إنستغرام/كاروسيل ⇒ بالمواصفات
+$("nBType").onchange = () => { $("wLife").style.display = $("nBType").value === "lifetime" ? "" : "none"; if ($("nBType").value === "lifetime" && !$("nEnd").value) $("objNote").textContent = "⚠️ الميزانية الكلية بدها تاريخ نهاية (بقسم المجموعة)"; };
+$("nBid").onchange = () => { $("wBidAmt").style.display = $("nBid").value === "lowest" ? "none" : ""; };
+$("nPlace").addEventListener("change", () => { $("posBox").style.display = $("nPlace").value === "manual" ? "" : "none"; });
+let LOCS = [], EXI = [], CARDS = [];
+$("locQ").oninput = (() => { let t; return () => { clearTimeout(t); t = setTimeout(async () => { const q = $("locQ").value.trim(); if (q.length < 2) return; const d = await j(`${API}/locales?q=${encodeURIComponent(q)}`); $("locRes").innerHTML = d.ok && d.rows.length ? d.rows.map(r => `<option value="${esc(JSON.stringify(r))}">${esc(r.name)}</option>`).join("") : `<option value="">${d.ok ? "ما في نتائج" : esc(d.error)}</option>`; }, 350); }; })();
+$("locAdd").onclick = () => { const v = $("locRes").value; if (!v) return; const r = JSON.parse(v); if (!LOCS.some(x => x.key === r.key)) LOCS.push(r); chips(LOCS, "locChips", x => x.name); };
+$("intEx").onclick = () => { const v = $("intRes").value; if (!v) return alert("ابحث عن اهتمام واختاره أول"); const r = JSON.parse(v); if (!EXI.some(i => i.id === r.id)) EXI.push({ id: r.id, name: r.name }); chips(EXI, "exChips", i => "⛔ " + i.name); };
+j(API + "/instagram").then(d => { if (d.ok) $("nIg").innerHTML += d.rows.map(r => `<option value="${r.id}">@${esc(r.username || r.id)}</option>`).join(""); });
+document.querySelectorAll('input[name="fmt"]').forEach(r => r.onchange = () => { const car = document.querySelector('input[name="fmt"]:checked').value === "carousel"; $("carBox").style.display = car ? "" : "none"; $("carNote").textContent = car ? `${CARDS.length} كروت` : ""; });
+const isCar = () => document.querySelector('input[name="fmt"]:checked')?.value === "carousel";
+$("gal").addEventListener("click", (e) => { if (!isCar() || e.target.closest("[data-play]")) return; const c = e.target.closest(".mi"); if (!c) return; e.stopImmediatePropagation();
+  const x = MEDIA.find(m => m.id === c.dataset.id); if (x.k === "p") return alert("الكاروسيل بياخد صور وفيديوهات بس"); if (CARDS.length >= 10) return alert("أقصى إشي 10 كروت"); CARDS.push({ ...x, headline: "" }); drawCards(); }, true);
+function drawCards() { $("carNote").textContent = `${CARDS.length} كروت${CARDS.length < 2 ? " (لازم 2 على الأقل)" : ""}`;
+  $("cards").innerHTML = CARDS.map((c, i) => `<div style="width:150px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff"><img src="${esc(c.thumb || API + "/video/" + c.id.slice(2) + "/thumb")}" style="width:100%;aspect-ratio:1;object-fit:cover"><input data-ci="${i}" placeholder="عنوان الكرت ${i + 1}" value="${esc(c.headline)}" style="width:100%;border:0;border-top:1px solid var(--line);border-radius:0"><button class="iconb" data-cdel="${i}" style="width:100%">✕ شيل</button></div>`).join("");
+  $("cards").oninput = (e) => { const i = e.target.dataset.ci; if (i != null) CARDS[i].headline = e.target.value; }; $("cards").onclick = (e) => { const i = e.target.dataset.cdel; if (i != null) { CARDS.splice(+i, 1); drawCards(); } };
+  if (CARDS.length) $("pvMedia").innerHTML = `<div style="display:flex;gap:6px;overflow:auto;padding:6px;width:100%">${CARDS.map(c => `<img src="${esc(c.thumb || "")}" style="width:70%;flex:none;aspect-ratio:1;object-fit:cover;border-radius:6px">`).join("")}</div>`; }
+const _nSpec2 = nSpec;
+nSpec = () => { const s = _nSpec2(); const t = s.targeting || {};
+  if ($("nBType").value === "lifetime") { s.budget_type = "lifetime"; s.lifetime_budget = Number($("nLife").value) || undefined; }
+  if ($("nBid").value !== "lowest") { s.bid_strategy = $("nBid").value; s.bid_amount = Number($("nBidAmt").value); }
+  if (LOCS.length) t.locales = LOCS.map(l => l.key); if (EXI.length) t.exclude_interests = EXI;
+  if ($("nPlace").value === "manual") { delete t.placements; const P = {}; document.querySelectorAll(".pos:checked").forEach(c => { const [k, v] = c.value.split(":"); (P[k] = P[k] || []).push(v); }); t.positions = P; }
+  if ($("nIg").value) s.instagram_id = $("nIg").value;
+  if (isCar()) { s.cards = CARDS.map(c => c.k === "v" ? { video_id: c.id.slice(2), headline: c.headline } : { image_hash: c.id.slice(2), headline: c.headline }); delete s.image_base64; delete s.video_id; delete s.image_hash; delete s.post_id; }
+  s.targeting = t; return s; };
+
+// — جماهير الفيديو وإنستغرام
+$("caKind").addEventListener("change", () => { const v = $("caKind").value.startsWith("video"); $("caVids").style.display = v ? "" : "none";
+  if (v) $("caVids").innerHTML = MEDIA.filter(m => m.k === "v").map(m => `<option value="${m.id.slice(2)}">${esc(m.cap.slice(0, 50))}</option>`).join("") || "<option disabled>ما في فيديوهات بالمكتبة</option>"; });
+const _caGo = $("caGo").onclick;
+$("caGo").onclick = async () => { const [kind, ev] = $("caKind").value.split(":"); if (kind !== "video" && kind !== "instagram") return _caGo();
+  const spec = { kind, days: Number($("caDays").value) || 180 };
+  if (kind === "video") { spec.watched = ev; spec.video_ids = [...$("caVids").selectedOptions].map(o => o.value); if (!spec.video_ids.length) return alert("اختار فيديو واحد على الأقل (Ctrl للأكثر)"); }
+  else { spec.event = ev; spec.instagram_id = $("nIg").value || [...$("nIg").options].find(o => o.value)?.value; if (!spec.instagram_id) return alert("ما لقيت حساب إنستغرام مربوط بالحساب الإعلاني"); }
+  if (!confirm("إنشاء الجمهور؟")) return; $("audNote").textContent = "⏳…"; const r = await post(API + "/create/audience", { spec, confirm: true, actor: "owner:page" }); $("audNote").textContent = r.ok ? "✅ " + r.summary : "❌ " + r.error; if (r.ok) loadAuds(); };
+
+// — معاينات فيسبوك الحقيقية
+async function previewModal(id, n) { const m = modal(`👁️ معاينات «${esc(n)}»`, `<div id="pvW" class="mut">جاري جلب المعاينات من فيسبوك…</div>`, async () => ({ ok: true, summary: "" }), "سكّر"); m.firstElementChild.style.width = "min(1100px,96vw)";
+  const d = await j(`${API}/ads/${id}/previews`); const w = m.querySelector("#pvW");
+  w.outerHTML = d.ok ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px">${d.rows.map(p => `<div><b>${esc(p.label)}</b><div style="margin-top:6px;background:#f0f2f5;border-radius:8px;min-height:120px;overflow:hidden">${p.error ? `<div class="mut" style="padding:10px">${esc(p.error)}</div>` : p.html.replace(/width="\d+"/, 'width="100%"')}</div></div>`).join("")}</div>` : `<div class="warn">${esc(d.error)}</div>`; }
+
+// — A/B
+function abModal(id, n) { modal(`🧪 اختبار A/B على «${esc(n)}»`, `<div class="mut">بعمل نسخة B من المجموعة (موقوفة) ومتغيّر واحد مختلف، وبتشغّلهم مع بعض وبنقارن.</div>
+  <label>شو بدك تختبر؟<select id="abV"><option value="creative">الإعلان (نص أو فيديو)</option><option value="audience">الجمهور</option><option value="placement">أماكن الظهور</option></select></label>
+  <div id="abF"></div>`, async (m) => { const v = m.querySelector("#abV").value, spec = { variable: v };
+    if (v === "creative") { spec.primary_text = m.querySelector("#abT").value.trim() || undefined; const md = m.querySelector("#abM").value; if (md.startsWith("v:")) spec.video_id = md.slice(2); if (md.startsWith("i:")) spec.image_hash = md.slice(2); }
+    if (v === "audience") spec.targeting = { regions: [...m.querySelectorAll(".abR:checked")].map(i => i.value), age_min: +m.querySelector("#abA1").value, age_max: +m.querySelector("#abA2").value, ...(m.querySelector("#abG").value ? { gender: m.querySelector("#abG").value } : {}) };
+    if (v === "placement") spec.placements = m.querySelector("#abP").value;
+    if (!confirm("أعمل النسخة B؟ (موقوفة)")) return { ok: false, error: "انلغى" }; const r = await post(`${API}/adsets/${id}/abtest`, { spec, confirm: true, actor: "owner:page" });
+    if (r.ok) { $("abA").value = r.a; $("abB").value = r.b; } return r; }, "اعمل النسخة B");
+  const f = () => { const v = document.querySelector("#abV").value, box = document.querySelector("#abF");
+    box.innerHTML = v === "creative" ? `<label>نص النسخة B<textarea id="abT" rows="4"></textarea></label><label>فيديو/صورة B (اختياري)<select id="abM"><option value="">— نفسه —</option>${MEDIA.filter(x => x.k !== "p").map(x => `<option value="${esc(x.id)}">${esc(x.badge + " " + x.cap.slice(0, 40))}</option>`).join("")}</select></label>`
+      : v === "audience" ? `<div class="row">${REGS.map(r => `<label class="chip" style="margin:0"><input type="checkbox" class="abR" value="${r}"> ${r}</label>`).join("")}</div><div class="row"><label style="flex:1">العمر من<input id="abA1" type="number" value="25"></label><label style="flex:1">لـ<input id="abA2" type="number" value="55"></label><label style="flex:1">الجنس<select id="abG"><option value="">الجنسين</option><option>إناث</option><option>ذكور</option></select></label></div>`
+      : `<label>أماكن B<select id="abP"><option value="facebook">فيسبوك + ماسنجر بس</option><option value="fb_ig">فيسبوك + إنستغرام + ماسنجر</option></select></label>`; };
+  setTimeout(() => { f(); document.querySelector("#abV").onchange = f; }, 0); }
+$("abGo").onclick = async () => { const a = $("abA").value.trim(), b = $("abB").value.trim(); if (!a || !b) return alert("حط رقم المجموعتين"); $("abOut").innerHTML = '<span class="mut">جاري…</span>';
+  const d = await j(`${API}/abtest?a=${a}&b=${b}&range=${range}`); if (!d.ok) { $("abOut").innerHTML = `<div class="warn">${esc(d.error)}</div>`; return; }
+  const col = (x, w) => `<div class="card" style="flex:1;min-width:220px;${d.winner === w ? "border-color:var(--green);box-shadow:0 0 0 3px #31a24c22" : ""}"><b>${w} ${d.winner === w ? "🏆" : ""}</b> <span class="mut">${x.id}</span><table class="kv"><tr><td>الصرف</td><td>$${x.spend}</td></tr><tr><td>الظهور</td><td>${fmt(x.impressions)}</td></tr><tr><td>CTR</td><td>${x.ctr}%</td></tr><tr><td>رسائل</td><td><b>${x.messages}</b></td></tr><tr><td>تكلفة الرسالة</td><td><b>${money(x.cost_per_message)}</b></td></tr></table></div>`;
+  $("abOut").innerHTML = `<div class="row" style="align-items:stretch">${col(d.a, "A")}${col(d.b, "B")}</div><div class="sug">${esc(d.note)}</div>`; };
+
+// — البكسل + المستكشف داخل الأدوات
+async function loadPx() { const d = await j(API + "/pixels"); $("pxOut").innerHTML = d.ok ? (d.rows.map(p => `<div class="card" style="box-shadow:none"><div class="row"><span class="on-dot ${p.active ? "" : "off-dot"}"></span><b>${esc(p.name)}</b><span class="mut">${p.id}</span><span class="mut">آخر تشغيل: ${p.last_fired ? esc(new Date(p.last_fired).toLocaleString("en-GB")) : "ما اشتغل"}</span></div>${p.events.length ? `<div class="row" style="margin-top:6px">${p.events.map(e => `<span class="pill">${esc(e.event)}: ${fmt(e.count)}</span>`).join("")}</div>` : ""}</div>`).join("") || '<span class="mut">ما في بكسل بالحساب — مش ضروري لحملات الرسائل.</span>') : `<div class="warn">${esc(d.error)}</div>`; }
+$("tTabs").addEventListener("click", (e) => { const t = e.target.closest("[data-t]"); if (!t) return; if (t.dataset.t === "px") loadPx(); });
+{ const ex = $("expBox"); if (ex) { ex.open = true; ex.querySelector("summary").style.display = "none"; ex.style.boxShadow = "none"; ex.style.border = "0"; ex.style.padding = "0"; $("expHere").appendChild(ex); } }
 </script>
 </body>
 </html>

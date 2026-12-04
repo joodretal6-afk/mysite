@@ -9,7 +9,7 @@ import * as A from "./ads.js";
 import { ACTIONS } from "./hq-registry.js";
 
 export const isAds = (emp) => !!emp && !!emp.ads;
-export const ADS_ACTIONS = new Set(["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post"]);
+export const ADS_ACTIONS = new Set(["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post", "ads_add_adset", "ads_add_ad", "ads_edit_campaign", "ads_rename", "ads_abtest"]);
 const J = (x, n = 7000) => { const s = JSON.stringify(x); return s.length > n ? s.slice(0, n) + "…(مقصوص)" : s; };
 export const MARKET_HINT = /منافس|المنافسين|سوق|السوق|competitor|مكتبة الإعلانات|ad library|أسعارهم|عروضهم|غزو|نسحب/i;
 
@@ -37,6 +37,12 @@ export const READ_TOOLS = {
   leadforms: { d: "{page_id} نماذج الليدز بالصفحة (لحملة leads)", run: (a) => A.leadForms(a.page_id) },
   leads: { d: "{form_id, page_id} الليدز اللي وصلت من نموذج", run: (a) => A.formLeads(a.form_id, a.page_id) },
   report: { d: "تقرير مبارح الكامل + آخر التقارير اليومية", run: async () => ({ now: await A.dailyReport(), history: A.reports(7) }) },
+  previews: { d: "{ad_id, formats?} معاينات فيسبوك الحقيقية للإعلان (فيد، ستوري، ريلز، إنستغرام، ماسنجر)", run: async (a) => (await A.adPreviews(a.ad_id || a.id, a.formats)).map(x => ({ format: x.label, ok: !x.error, error: x.error })) },
+  compare: { d: "{range | since, until} مقارنة الفترة الحالية بالسابقة (نسبة التغيّر)", run: (a) => A.compare(a.range || "7d", a) },
+  abcompare: { d: "{a, b, range} نتيجة اختبار A/B بين مجموعتين", run: (a) => A.abCompare(a.a, a.b, a.range || "7d") },
+  pixels: { d: "البكسلات وآخر تشغيل وعدد الأحداث", run: () => A.pixels() },
+  billing: { d: "الفوترة: المصروف، سقف الحساب، الرصيد، طريقة الدفع، سبب الإيقاف", run: () => A.billing() },
+  instagram: { d: "حسابات إنستغرام المربوطة (instagram_id للإعلانات والجماهير)", run: async () => ({ rows: await A.graphAll(`${A.cfg().account}/instagram_accounts`, { fields: "id,username" }) }) },
   object: { d: "{id, fields?} كل خصائص أي حملة/مجموعة/إعلان/كرييتيف/فيديو برقمه (حالة، مشاكل، مراجعة، توصيات، استهداف…)", run: (a) => A.objectRead(a.id, a.fields) },
   account: { d: "{edge, params} أي خاصية بالحساب (قراءة): " + Object.keys(A.ACCOUNT_EDGES).join("/"), run: (a) => A.accountRead(a.edge || "info", a.params || {}) },
   log: { d: "آخر عمليات الإعلانات المسجّلة", run: () => A.actionsLog(15) }
@@ -63,6 +69,8 @@ export function adsRules(emp, mode = "text") {
     `5.7) الحالة: «status» بالبيانات هو التسليم الفعلي مثل مدير الإعلانات. ما تقول عن حملة «شغّالة» إلا إذا active=true، وإذا لا اشرح السبب (مجموعات موقوفة، إعلانات مرفوضة/قيد المراجعة، مشكلة دفع…). لتفاصيل حملة استعمل tree.\n` +
     `5.8) لما تقترح فيديو/صورة/بوست اكتب سطر لكل واحد: [[video:ID]] أو [[image:URL]] أو [[post:ID]] — الصفحة بتعرضه للمدير كصورة/فيديو بيشغّله، ما تكتب روابط خام.\n` +
     `5.9) بتقدر كمان: تعدّل إعلان شغّال (ads_edit_ad) أو استهداف/ميزانية مجموعة (ads_edit_adset)، توقّف/تشغّل مجموعة أو إعلان (ads_object_status)، تعمل قاعدة تلقائية تحمي الميزانية (ads_rule)، وتنشر بوست على الصفحة (ads_post). كلها ببطاقة موافقة. الأهداف: messages، whatsapp، traffic، video_views، engagement، leads، sales.\n` +
+    `5.10) كمان: تضيف مجموعة لحملة موجودة (ads_add_adset) أو إعلان لمجموعة موجودة (ads_add_ad)، كاروسيل (cards من 2 لـ10)، ميزانية كلية (budget_type: lifetime + end_time)، استراتيجية عرض (bid_strategy: lowest|cost_cap|bid_cap + bid_amount)، أماكن يدوية (positions)، لغات (locales)، استثناء اهتمامات، حساب إنستغرام (instagram_id)، تعيد تسمية (ads_rename)، تعدّل حملة (ads_edit_campaign)، اختبار A/B (ads_abtest)، جماهير مشاهدي الفيديو/إنستغرام.\n` +
+    `5.11) ممنوع منعاً باتاً تحذف أو تأرشف أي حملة/مجموعة/إعلان — ما في عندك أداة لهيك، أقصى إشي إيقاف.\n` +
     `6) النص الإعلاني بلهجة أردنية: هوك بأول سطر، العرض والسعر الحقيقي من pages، دعوة «ابعتلنا رسالة». ما تذكر منافس بالاسم.\n`;
 }
 
@@ -106,6 +114,13 @@ export function validateAds(emp, name, p) {
       const what = name === "ads_edit_ad" ? "الإعلان" : "المجموعة";
       const det = Object.entries(pt).map(([k, v]) => k === "targeting" ? "الجمهور ← " + A.targetingAr(A.buildTargeting(v)) : `${k} ← ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ");
       return card(`✏️ تعديل ${what} ${p.id}: ${det}${name === "ads_edit_ad" ? " (بيرجع لمراجعة فيسبوك)" : ""}`, { patch: pt }, def.path.replace("{id}", String(p.id))); }
+    const P2 = def.path.replace("{id}", String(p.id));
+    if (name === "ads_add_adset" || name === "ads_add_ad") { const sp = spec(p.spec) || {}; if (name === "ads_add_adset") A.planCampaign({ ...sp, page_id: sp.page_id || "1" });
+      return card(`${name === "ads_add_adset" ? "＋ مجموعة جديدة بالحملة" : "＋ إعلان جديد بالمجموعة"} ${p.id} (موقوف)${sp.primary_text ? ": «" + String(sp.primary_text).slice(0, 60) + "»" : ""}${sp.cards ? " — كاروسيل " + sp.cards.length + " كروت" : ""}`, { spec: sp }, P2); }
+    if (name === "ads_edit_campaign") { const pt = spec(p.patch) || {}; return card(`✏️ تعديل الحملة ${p.id}: ${Object.entries(pt).map(([k, v]) => k + " ← " + v).join(" · ")}`, { patch: pt }, P2); }
+    if (name === "ads_rename") { if (!String(p.name || "").trim()) return { ok: false, error: "اكتب الاسم" }; return card(`🏷️ اسم ${p.id} ← ${p.name}`, { name: String(p.name) }, P2); }
+    if (name === "ads_abtest") { const sp = spec(p.spec) || {}; if (!["audience", "creative", "placement"].includes(sp.variable)) return { ok: false, error: "variable: audience|creative|placement" };
+      return card(`🧪 اختبار A/B على المجموعة ${p.id} — المتغيّر ${sp.variable} (النسخة B موقوفة)`, { spec: sp }, P2); }
     if (name === "ads_object_status") { const st = String(p.status || "").toUpperCase(); if (!["ACTIVE", "PAUSED"].includes(st)) return { ok: false, error: "الحالة ACTIVE أو PAUSED" };
       return card(st === "ACTIVE" ? `▶️ تشغيل ${p.id} — بيصرف فلوس حقيقية` : `⏸️ إيقاف ${p.id}`, { status: st }, def.path.replace("{id}", String(p.id))); }
     const path = def.path.replace("{id}", String(p.id));
