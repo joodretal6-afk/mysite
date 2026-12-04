@@ -286,4 +286,15 @@ const ymd2 = (ms) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10);
   const ds = await A.ensureDataset("555"); ok(ds.dataset === "9090" && ds.via === "page", "Dataset الصفحة بينطلب تلقائياً بتوكنها (بدون META_DATASET_ID)");
   const T = Date.now(); db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,status,created_at) VALUES (?,?,?,?,?,?,?)").run("555", "صفحة", "psidZ", "غنم", 17, "جديد", T - 3600000);
   const r = await A.capiTick(T); ok(r.sent >= 1 && A.capiStatus().configured, "الطلبات بتروح لـ Dataset صفحتها والربط صار مفعّل"); }
+// ── CAPI: بديل حساب الإعلانات + ما بنسجّل فشل التهدئة
+{ const H = { get: () => null }; db.prepare("DELETE FROM capi_datasets").run();
+  A._setFetch(async (u, o) => { const p = new URL(u).pathname.split("/v21.0/")[1];
+    if (p === "me/accounts") return { ok: true, status: 200, headers: H, json: async () => ({ data: [{ id: "666", access_token: "T6" }] }) };
+    if (p === "666/dataset") return { ok: false, status: 400, headers: H, json: async () => ({ error: { code: 200, message: "Permissions error" } }) };
+    if (p === "act_123/adspixels" && o?.method !== "POST") return { ok: true, status: 200, headers: H, json: async () => ({ data: [{ id: "4242", name: "px" }] }) };
+    return { ok: true, status: 200, headers: H, json: async () => ({ events_received: 1 }) }; });
+  const d = await A.ensureDataset("666"); ok(d.dataset === "4242" && d.via === "account", "الصفحة ما سمحت ⇒ بنستعمل Dataset حساب الإعلانات تلقائياً");
+  db.prepare("DELETE FROM capi_datasets").run(); A.rate.until = Date.now() + 300000;
+  let ce; try { await A.ensureDataset("777"); } catch (e) { ce = e; } ok(ce && ce.cooling && !db.prepare("SELECT 1 FROM capi_datasets WHERE page_id='777'").get(), "وقت التهدئة ما بنسجّل فشل (بتنجح لما تخلص)");
+  A.rate.until = 0; }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);
