@@ -696,7 +696,7 @@ export async function competitorPlan(o = {}) {
 router.get("/insights", (req, res) => send(res, insights(req.query).then(rows => ({ rows }))));
 router.get("/adsets", (req, res) => send(res, adsets(req.query).then(rows => ({ rows }))));
 router.get("/ads", (req, res) => send(res, adsList(req.query).then(rows => ({ rows }))));
-router.get("/audiences", (req, res) => send(res, audiences().then(rows => ({ rows }))));
+router.get("/audiences", (req, res) => soft(res, audiences().then(rows => ({ rows }))));
 router.get("/targeting", (req, res) => send(res, targetingSearch(req.query.q, req.query.type).then(rows => ({ rows }))));
 router.get("/orders", (req, res) => res.json({ ok: true, ...pageOrders(String(req.query.range || "30d")) }));
 router.get("/audit", (req, res) => send(res, audit(String(req.query.range || "30d"))));
