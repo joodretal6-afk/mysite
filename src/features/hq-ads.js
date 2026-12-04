@@ -9,7 +9,7 @@ import * as A from "./ads.js";
 import { ACTIONS } from "./hq-registry.js";
 
 export const isAds = (emp) => !!emp && !!emp.ads;
-export const ADS_ACTIONS = new Set(["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate"]);
+export const ADS_ACTIONS = new Set(["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post"]);
 const J = (x, n = 7000) => { const s = JSON.stringify(x); return s.length > n ? s.slice(0, n) + "…(مقصوص)" : s; };
 export const MARKET_HINT = /منافس|المنافسين|سوق|السوق|competitor|مكتبة الإعلانات|ad library|أسعارهم|عروضهم|غزو|نسحب/i;
 
@@ -32,6 +32,11 @@ export const READ_TOOLS = {
   tree: { d: "{campaign_id} الحملة كاملة: مجموعاتها (استهداف، ميزانية، تعلّم) وإعلاناتها (نص، فيديو/صورة، مراجعة، مشاكل)", run: (a) => A.campaignTree(a.campaign_id || a.id) },
   campaigns: { d: "{range: today|7d|14d|30d|90d|month|max, all: true لتشمل المؤرشف/المحذوف} كل الحملات بالحساب مع التسليم الفعلي وكل الأعمدة", run: (a) => A.campaigns(a.range || "7d", { all: !!a.all }) },
   video: { d: "{id} تفاصيل فيديو (عنوان، مدة، صورة مصغّرة، رابط تشغيل)", run: (a) => A.videoInfo(a.id) },
+  rules: { d: "القواعد التلقائية الموجودة بالحساب", run: () => A.listRules() },
+  breakdown: { d: "{by: age|gender|age_gender|region|placement|device, range, id?} توزيع الصرف والرسائل (مين بيجيب أرخص رسائل)", run: (a) => A.breakdown(a) },
+  leadforms: { d: "{page_id} نماذج الليدز بالصفحة (لحملة leads)", run: (a) => A.leadForms(a.page_id) },
+  leads: { d: "{form_id, page_id} الليدز اللي وصلت من نموذج", run: (a) => A.formLeads(a.form_id, a.page_id) },
+  report: { d: "تقرير مبارح الكامل + آخر التقارير اليومية", run: async () => ({ now: await A.dailyReport(), history: A.reports(7) }) },
   object: { d: "{id, fields?} كل خصائص أي حملة/مجموعة/إعلان/كرييتيف/فيديو برقمه (حالة، مشاكل، مراجعة، توصيات، استهداف…)", run: (a) => A.objectRead(a.id, a.fields) },
   account: { d: "{edge, params} أي خاصية بالحساب (قراءة): " + Object.keys(A.ACCOUNT_EDGES).join("/"), run: (a) => A.accountRead(a.edge || "info", a.params || {}) },
   log: { d: "آخر عمليات الإعلانات المسجّلة", run: () => A.actionsLog(15) }
@@ -57,6 +62,7 @@ export function adsRules(emp, mode = "text") {
     `5.5) الوسائط: اسأل المدير أي فيديو/بوست/صورة بدّه، أو اقترح من posts/videos/media (الأقوى تفاعلاً). بالمسودة حط video_id (فيديو + نصك الجديد) أو post_id (ترويج بوست كما هو) أو image_hash؛ وإذا ما في إشي بنستعمل تلقائياً فيديو/صورة آخر إعلان للصفحة. المناطق بالاسم عادي (عمان، الزرقاء، إربد…) وبتتحول لحالها.\n` +
     `5.7) الحالة: «status» بالبيانات هو التسليم الفعلي مثل مدير الإعلانات. ما تقول عن حملة «شغّالة» إلا إذا active=true، وإذا لا اشرح السبب (مجموعات موقوفة، إعلانات مرفوضة/قيد المراجعة، مشكلة دفع…). لتفاصيل حملة استعمل tree.\n` +
     `5.8) لما تقترح فيديو/صورة/بوست اكتب سطر لكل واحد: [[video:ID]] أو [[image:URL]] أو [[post:ID]] — الصفحة بتعرضه للمدير كصورة/فيديو بيشغّله، ما تكتب روابط خام.\n` +
+    `5.9) بتقدر كمان: تعدّل إعلان شغّال (ads_edit_ad) أو استهداف/ميزانية مجموعة (ads_edit_adset)، توقّف/تشغّل مجموعة أو إعلان (ads_object_status)، تعمل قاعدة تلقائية تحمي الميزانية (ads_rule)، وتنشر بوست على الصفحة (ads_post). كلها ببطاقة موافقة. الأهداف: messages، whatsapp، traffic، video_views، engagement، leads، sales.\n` +
     `6) النص الإعلاني بلهجة أردنية: هوك بأول سطر، العرض والسعر الحقيقي من pages، دعوة «ابعتلنا رسالة». ما تذكر منافس بالاسم.\n`;
 }
 
@@ -91,7 +97,17 @@ export function validateAds(emp, name, p) {
       return { ok: true, action: { name, title: def.title, method: "POST", path: def.path, body: { spec: s, confirm: true, actor }, actorField: null, sensitive: true, summary: pl.summary, details: pl.details, ads: true } }; }
     if (name === "ads_lookalike") { const s = spec(p.spec) || {}; const pl = A.planLookalike(s);
       return { ok: true, action: { name, title: def.title, method: "POST", path: def.path, body: { spec: s, confirm: true, actor }, actorField: null, sensitive: true, summary: pl.summary, details: pl.details, ads: true } }; }
-    if (!/^\d+$/.test(String(p.id || ""))) return { ok: false, error: "رقم الحملة لازم يكون رقم" };
+    const card = (summary, body, path = def.path) => ({ ok: true, action: { name, title: def.title, method: "POST", path, body: { ...body, confirm: true, actor }, actorField: null, sensitive: true, ads: true, summary } });
+    if (name === "ads_rule") { const s = spec(p.spec) || {}; const pl = A.planRule(s); return card("🤖 " + pl.summary, { spec: s }); }
+    if (name === "ads_post") { const s = spec(p.spec) || {}; if (!/^\d+$/.test(String(s.page_id || "")) || !String(s.message || "").trim()) return { ok: false, error: "البوست بده page_id و message" };
+      return card(`📝 نشر بوست على الصفحة ${s.page_id}: «${String(s.message).slice(0, 80)}»${s.image_url ? " + صورة" : ""}`, { spec: s }); }
+    if (!/^\d+$/.test(String(p.id || ""))) return { ok: false, error: "الرقم (id) لازم يكون رقم" };
+    if (name === "ads_edit_ad" || name === "ads_edit_adset") { const pt = spec(p.patch) || {}; if (!Object.keys(pt).length) return { ok: false, error: "ما في تعديل (patch فاضي)" };
+      const what = name === "ads_edit_ad" ? "الإعلان" : "المجموعة";
+      const det = Object.entries(pt).map(([k, v]) => k === "targeting" ? "الجمهور ← " + A.targetingAr(A.buildTargeting(v)) : `${k} ← ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ");
+      return card(`✏️ تعديل ${what} ${p.id}: ${det}${name === "ads_edit_ad" ? " (بيرجع لمراجعة فيسبوك)" : ""}`, { patch: pt }, def.path.replace("{id}", String(p.id))); }
+    if (name === "ads_object_status") { const st = String(p.status || "").toUpperCase(); if (!["ACTIVE", "PAUSED"].includes(st)) return { ok: false, error: "الحالة ACTIVE أو PAUSED" };
+      return card(st === "ACTIVE" ? `▶️ تشغيل ${p.id} — بيصرف فلوس حقيقية` : `⏸️ إيقاف ${p.id}`, { status: st }, def.path.replace("{id}", String(p.id))); }
     const path = def.path.replace("{id}", String(p.id));
     if (name === "ads_status") { const st = String(p.status || "").toUpperCase(); if (!["ACTIVE", "PAUSED"].includes(st)) return { ok: false, error: "الحالة ACTIVE أو PAUSED" };
       return { ok: true, action: { name, title: def.title, method: "POST", path, body: { status: st, confirm: true, actor }, actorField: null, sensitive: true, ads: true,

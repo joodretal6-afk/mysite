@@ -98,6 +98,14 @@
   .kv { border-collapse:collapse; width:100% } .kv td { border-bottom:1px solid var(--line); padding:4px 6px; vertical-align:top; font-size:13px } .kv td:first-child { color:var(--mut); white-space:nowrap }
   .audl { max-height:160px; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:4px; margin-top:4px; background:#fff } .audl label { display:block; font-size:13px; padding:2px 4px }
   #nSel img, #nSel video { max-width:260px; max-height:200px; border-radius:10px }
+  .objs { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; margin-bottom:12px; }
+  .objs label { border:1.5px solid var(--line); border-radius:10px; padding:10px 12px; cursor:pointer; display:flex; flex-direction:column; gap:3px; transition:.12s; background:#fff; }
+  .objs label:hover { border-color:#b9d3ff; } .objs input { display:none; } .objs label:has(input:checked) { border-color:var(--blue); background:var(--blue2); box-shadow:0 0 0 3px #0866ff1f; }
+  .objs b { font-size:14px; } .objs span { font-size:12px; color:var(--mut); font-weight:400; }
+  .modal { position:fixed; inset:0; background:#0007; z-index:80; display:grid; place-items:center; } .modal > div { background:#fff; border-radius:12px; width:min(560px,94vw); max-height:90vh; overflow:auto; padding:18px; box-shadow:0 20px 60px #0005; }
+  .modal h3 { margin:0 0 12px; } .modal label { display:block; margin:8px 0; font-size:13px; font-weight:600; } .modal input:not([type=checkbox]), .modal select, .modal textarea { width:100%; margin-top:4px; }
+  .tools .tabs { margin-bottom:14px; } .tpane { display:none; } .tpane.on { display:block; }
+  .bar { height:8px; border-radius:4px; background:var(--blue); min-width:2px; }
 </style>
 </head>
 <body>
@@ -108,7 +116,16 @@
   <div class="stats" id="stats"></div>
   <div class="card" id="sugBox" style="display:none"><b>💡 اقتراحات من الأرقام</b><div id="sugs"></div></div>
   <details class="card" id="newBox"><summary>حملة جديدة</summary><div class="dw"><div class="dwh"><h2>إنشاء حملة جديدة · رسائل</h2><nav class="steps"><a href="#sCamp">① الحملة</a><a href="#sSet">② المجموعة الإعلانية</a><a href="#sAud">③ الجماهير</a><a href="#sAd">④ الإعلان</a></nav><button class="iconb" id="closeNew" title="إغلاق" style="font-size:20px">✕</button></div><div class="dwf">
-    <section id="sCamp"><h3>① الحملة <small>· الصفحة والميزانية</small></h3>
+    <section id="sCamp"><h3>① الحملة <small>· الهدف والصفحة والميزانية</small></h3>
+    <div class="objs" id="nObj">
+      <label><input type="radio" name="obj" value="messages" checked><b>💬 رسائل ماسنجر</b><span>طلبات بالماسنجر — الأنسب إلنا</span></label>
+      <label><input type="radio" name="obj" value="whatsapp"><b>🟢 واتساب</b><span>محادثات واتساب بزنس</span></label>
+      <label><input type="radio" name="obj" value="engagement"><b>👍 تفاعل</b><span>ترويج بوست موجود</span></label>
+      <label><input type="radio" name="obj" value="video_views"><b>▶️ مشاهدات فيديو</b><span>ThruPlay + جمهور للإعادة</span></label>
+      <label><input type="radio" name="obj" value="leads"><b>📋 ليدز</b><span>نموذج اسم + رقم</span></label>
+      <label><input type="radio" name="obj" value="traffic"><b>🔗 زيارات</b><span>رابط موقع/متجر</span></label>
+    </div>
+    <div class="row" id="objExtra" style="margin:8px 0"><label id="wLink" style="display:none">الرابط<br><input id="nLink" placeholder="https://" style="width:320px"></label><label id="wForm" style="display:none">نموذج الليدز<br><select id="nForm" style="min-width:260px"></select></label><span class="mut" id="objNote"></span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">
       <label>الصفحة<br><select id="nPage" style="width:100%"></select></label>
       <label>الميزانية اليومية ($)<br><input id="nBudget" type="number" min="1" value="10" style="width:100%"></label>
@@ -159,6 +176,17 @@
   <div id="vModal" style="display:none;position:fixed;inset:0;background:#000c;z-index:50;align-items:center;justify-content:center" onclick="if(event.target===this)closeV()"><div style="background:#000;border-radius:10px;max-width:92vw;max-height:90vh;position:relative"><button class="b" style="position:absolute;top:6px;left:6px;z-index:2" onclick="closeV()">✕</button><div id="vBody"></div></div></div>
   <div class="card"><div class="tabs" id="lvTabs"><button data-lv="c" class="on">📁 الحملات <span class="n" id="nC">0</span></button><button data-lv="s">🎯 المجموعات الإعلانية <span class="n" id="nS">·</span></button><button data-lv="a">🖼️ الإعلانات <span class="n" id="nA">·</span></button></div><div class="row" style="margin-bottom:10px"><b id="cnt"></b><span style="flex:1"></span><label class="chip"><input type="checkbox" id="showAll"> اعرض المؤرشف والمحذوف</label><input id="cFilter" placeholder="🔎 ابحث باسم الحملة" style="width:200px"></div>
     <div class="tblwrap"><table><thead id="thead"></thead><tbody id="rows"><tr><td colspan="18" class="mut">جاري التحميل…</td></tr></tbody></table></div></div>
+  <div class="card tools"><div class="tabs" id="tTabs"><button data-t="rules" class="on">🤖 القواعد التلقائية</button><button data-t="brk">📊 التقسيم</button><button data-t="post">📝 نشر بوست</button><button data-t="leads">📋 الليدز</button><button data-t="rep">🗞️ التقارير اليومية</button></div>
+    <div class="tpane on" id="t_rules"><div class="row"><select id="rT"><option value="stop_no_results">وقّف المجموعة إذا صرفت بدون نتيجة</option><option value="stop_expensive">وقّف المجموعة إذا تكلفة النتيجة غالية</option><option value="stop_fatigue">وقّف المجموعة إذا التكرار عالي (تعب الجمهور)</option><option value="notify_low_ctr">نبّهني إذا CTR نزل</option></select>
+      <label>صرف أكثر من $<input id="rSpend" type="number" value="5" style="width:70px"></label><label>تكلفة النتيجة > $<input id="rCpr" type="number" step="0.1" value="1.5" style="width:70px"></label><label>تكرار > <input id="rFreq" type="number" step="0.1" value="3" style="width:60px"></label><label>CTR < <input id="rCtr" type="number" step="0.1" value="0.8" style="width:60px">%</label><button class="b primary" id="rGo">＋ أضف القاعدة</button></div>
+      <div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>القاعدة</th><th>الإجراء</th><th>الحالة</th><th></th></tr></thead><tbody id="rRows"></tbody></table></div></div>
+    <div class="tpane" id="t_brk"><div class="row"><select id="bBy"><option value="age_gender">العمر والجنس</option><option value="age">العمر</option><option value="gender">الجنس</option><option value="region">المحافظة</option><option value="placement">مكان الظهور</option><option value="device">الجهاز</option></select><button class="b primary" id="bGo">اعرض</button><span class="mut">للفترة المختارة فوق</span></div><div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>الشريحة</th><th class="num">الصرف</th><th style="width:30%"></th><th class="num">الظهور</th><th class="num">CTR</th><th class="num">رسائل</th><th class="num">تكلفة الرسالة</th></tr></thead><tbody id="bRows"></tbody></table></div></div>
+    <div class="tpane" id="t_post"><div class="row" style="align-items:flex-start"><div style="flex:1;min-width:280px"><label>الصفحة<br><select id="pPage" style="width:100%"></select></label><label style="display:block;margin-top:8px">نص البوست<br><textarea id="pMsg" rows="5" style="width:100%"></textarea></label>
+      <label style="display:block;margin-top:8px">صورة (اختياري)<br><input type="file" id="pImg" accept="image/*"></label><div class="row" style="margin-top:10px"><button class="b primary" id="pGo">📝 انشر على الصفحة</button><span class="mut" id="pNote"></span></div></div>
+      <div style="width:340px"><div class="fbpost"><div class="hd"><div class="av" id="ppAv">ص</div><div><div class="nm" id="ppName">الصفحة</div><div class="sp2">الآن · 🌐</div></div></div><div class="tx" id="ppText">…</div><div class="md" id="ppMedia" style="aspect-ratio:auto;min-height:60px">📷</div></div></div></div></div>
+    <div class="tpane" id="t_leads"><div class="row"><select id="lPage"></select><button class="b primary" id="lGo">اعرض النماذج</button></div><div id="lOut" style="margin-top:10px"></div></div>
+    <div class="tpane" id="t_rep"><div class="row"><button class="b primary" id="repNow">⚡ تقرير مبارح هلأ</button><span class="mut">التقرير بيوصل لحاله كل يوم الساعة 9 الصبح بمحادثة مازن</span></div><div id="repOut" style="margin-top:10px"></div></div>
+  </div>
   <p class="mut">💸 ولا قرش بينصرف بدونك: التشغيل وتغيير الميزانية بيسألوك أول، والنسخ الجديدة بتنعمل موقوفة. الطلبات مربوطة بطلبات البوت الحقيقية لنفس الصفحة (موزّعة حسب الصرف إذا الصفحة إلها أكثر من حملة).</p>
 </main>
 <script>
@@ -200,7 +228,7 @@ function drawRows() {
     <td class="rowact"><button class="iconb" data-a="budget" data-id="${c.id}" data-b="${c.daily_budget ?? ""}" title="الميزانية">💵</button><button class="iconb" data-a="dup" data-id="${c.id}" title="نسخة">⧉</button></td></tr><tr id="tr${c.id}" style="display:none"><td colspan="18" style="background:#f7f8fa"></td></tr>`; }).join("") || `<tr><td colspan="18" class="mut" style="text-align:center;padding:40px">ما في حملات بهالفترة</td></tr>`;
 }
 // 🎯/🖼️ مستوى المجموعات والإعلانات (مع أداء نفس الفترة)
-async function drawLevel() {
+let drawLevel = async function () {
   const q = $("cFilter").value.trim(), isS = LEVEL === "s";
   $("rows").innerHTML = `<tr><td colspan="18" class="mut" style="text-align:center;padding:30px">جاري…</td></tr>`;
   const [L, I] = await Promise.all([j(API + (isS ? "/adsets" : "/ads")), j(`${API}/insights?level=${isS ? "adset" : "ad"}&range=${range}`)]);
@@ -319,7 +347,7 @@ $("caGo").onclick = async () => { const [kind, event] = $("caKind").value.split(
   $("audNote").textContent = r.ok ? "✅ " + r.summary : "❌ " + r.error; if (r.ok) loadAuds(); };
 $("laGo").onclick = async () => { const src = $("laSrc").value; if (!src) return alert("اختار جمهور أصل"); if (!confirm("إنشاء جمهور مشابه؟")) return; $("audNote").textContent = "⏳…";
   const r = await post(API + "/create/lookalike", { spec: { origin_audience_id: src, percent: Number($("laPct").value) }, confirm: true, actor: "owner:page" }); $("audNote").textContent = r.ok ? "✅ " + r.summary : "❌ " + r.error; if (r.ok) loadAuds(); };
-const nSpec = () => ({ page_id: $("nPage").value, daily_budget: Number($("nBudget").value), primary_text: $("nText").value.trim(), headline: $("nHead").value.trim(), ...(imgB64 ? { image_base64: imgB64 } : mediaSpec()),
+let nSpec = () => ({ page_id: $("nPage").value, daily_budget: Number($("nBudget").value), primary_text: $("nText").value.trim(), headline: $("nHead").value.trim(), ...(imgB64 ? { image_base64: imgB64 } : mediaSpec()),
   name: `${$("nPage").selectedOptions[0]?.textContent || "حملة"} — ${new Date().toISOString().slice(0, 10)}`,
   ...($("nCbo").checked ? { budget_level: "campaign" } : {}), ...($("nStart").value ? { start_time: $("nStart").value } : {}), ...($("nEnd").value ? { end_time: $("nEnd").value } : {}),
   targeting: { regions: [...document.querySelectorAll("#nRegions input:checked")].map(i => i.value), cities: CITIES.map(c => ({ key: c.key, radius: c.radius })), interests: INTS, age_min: Number($("nAge1").value), age_max: Number($("nAge2").value), ...($("nGender").value ? { gender: $("nGender").value } : {}),
@@ -330,6 +358,84 @@ $("nGo").onclick = async () => { const spec = nSpec(); const pr = await post(API
   const r = await post(API + "/create/campaign", { spec, confirm: true, actor: "owner:page" }); $("nGo").disabled = false;
   $("nOut").textContent = r.ok ? `✅ انعملت الحملة (موقوفة) — رقمها ${r.id}. شغّلها من الجدول تحت لما تكون جاهز.` : "❌ " + r.error; load(); };
 init();
+
+// ═══ الهدف ═══
+const objVal = () => document.querySelector('input[name="obj"]:checked')?.value || "messages";
+const OBJ_NOTE = { messages: "", whatsapp: "لازم الصفحة مربوطة برقم واتساب بزنس", engagement: "اختار بوست من «بوستات الصفحة» تحت", video_views: "اختار فيديو من المكتبة تحت", leads: "", traffic: "" };
+async function onObj() { const o = objVal(); $("wLink").style.display = o === "traffic" ? "" : "none"; $("wForm").style.display = o === "leads" ? "" : "none"; $("objNote").textContent = OBJ_NOTE[o] || "";
+  document.querySelector(".dwh h2").textContent = "إنشاء حملة جديدة · " + (document.querySelector('input[name="obj"]:checked').parentElement.querySelector("b").textContent);
+  $("pvHead").parentElement.querySelector(".cta").textContent = { messages: "إرسال رسالة", whatsapp: "واتساب", engagement: "أعجبني", video_views: "إرسال رسالة", leads: "سجّل", traffic: "اعرف أكثر" }[o];
+  if (o === "leads") { $("nForm").innerHTML = "<option>جاري…</option>"; const d = await j(`${API}/leadforms?page_id=${$("nPage").value}`); $("nForm").innerHTML = d.ok && d.rows.length ? d.rows.map(f => `<option value="${f.id}">${esc(f.name)} (${f.leads} ليد)</option>`).join("") : `<option value="">${d.ok ? "ما في نماذج — اعمل نموذج من Meta Business Suite" : esc(d.error)}</option>`; } }
+$("nObj").onchange = onObj; $("nPage").addEventListener("change", () => { if (objVal() === "leads") onObj(); });
+const _nSpecOld = nSpec;
+nSpec = () => { const s = _nSpecOld(), o = objVal(); s.objective = o; if (o === "traffic") s.link = $("nLink").value.trim(); if (o === "leads") s.lead_form_id = $("nForm").value; return s; };
+
+// ═══ مودال صغير ═══
+function modal(title, html, onOk, okText = "حفظ") { const m = document.createElement("div"); m.className = "modal"; m.innerHTML = `<div><h3>${title}</h3>${html}<div class="row" style="margin-top:14px;justify-content:flex-start"><button class="b primary" data-ok>${okText}</button><button class="b gray" data-x>إلغاء</button><span class="mut" data-msg></span></div></div>`;
+  document.body.appendChild(m); m.onclick = async (e) => { if (e.target === m || e.target.dataset.x !== undefined) m.remove(); if (e.target.dataset.ok !== undefined) { const msg = m.querySelector("[data-msg]"); msg.textContent = "⏳…"; const r = await onOk(m); if (r && r.ok) { m.remove(); toast("✅ " + (r.summary || "تم")); } else msg.textContent = "❌ " + ((r && r.error) || "ما زبطت"); } }; return m; }
+function toast(t) { const d = document.createElement("div"); d.textContent = t; d.style.cssText = "position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1c2b33;color:#fff;padding:10px 18px;border-radius:8px;z-index:99;box-shadow:0 6px 20px #0004"; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
+const REGS = ["عمان", "الزرقاء", "إربد", "البلقاء", "مادبا", "الكرك", "الطفيلة", "معان", "العقبة", "جرش", "عجلون", "المفرق"];
+function editAdsetModal(id, name, budget) {
+  modal(`✏️ تعديل المجموعة «${esc(name)}»`, `<label>الميزانية اليومية $ (فاضي = بدون تغيير)<input id="eB" type="number" value="${budget ?? ""}"></label><label>تاريخ النهاية (اختياري)<input id="eEnd" type="datetime-local"></label>
+    <label><input type="checkbox" id="eT"> غيّر الجمهور كمان</label><div id="eTW" style="display:none;border:1px solid var(--line);border-radius:8px;padding:8px"><div class="row">${REGS.map(r => `<label class="chip" style="margin:0"><input type="checkbox" class="eR" value="${r}"> ${r}</label>`).join("")}</div>
+    <div class="row"><label style="flex:1">العمر من<input id="eA1" type="number" value="18"></label><label style="flex:1">لـ<input id="eA2" type="number" value="65"></label><label style="flex:1">الجنس<select id="eG"><option value="">الجنسين</option><option>إناث</option><option>ذكور</option></select></label></div></div>`,
+    async (m) => { const patch = {}; const b = m.querySelector("#eB").value; if (b !== "" && Number(b) !== Number(budget)) patch.daily_budget = Number(b); if (m.querySelector("#eEnd").value) patch.end_time = m.querySelector("#eEnd").value;
+      if (m.querySelector("#eT").checked) patch.targeting = { regions: [...m.querySelectorAll(".eR:checked")].map(i => i.value), age_min: +m.querySelector("#eA1").value, age_max: +m.querySelector("#eA2").value, ...(m.querySelector("#eG").value ? { gender: m.querySelector("#eG").value } : {}) };
+      if (!Object.keys(patch).length) return { ok: false, error: "ما غيّرت إشي" }; if (!confirm("تأكيد التعديل على فيسبوك؟")) return { ok: false, error: "انلغى" };
+      const r = await post(`${API}/adsets/${id}/edit`, { patch, confirm: true, actor: "owner:page" }); if (r.ok) drawRows(); return r; });
+  setTimeout(() => { const t = document.querySelector("#eT"); if (t) t.onchange = () => { document.querySelector("#eTW").style.display = t.checked ? "" : "none"; }; }, 0);
+}
+function editAdModal(id, name, text) {
+  const vids = MEDIA.filter(x => x.k === "v" || x.k === "i");
+  modal(`✏️ تعديل الإعلان «${esc(name)}»`, `<label>النص<textarea id="eTx" rows="5">${esc(text || "")}</textarea></label><label>العنوان (اختياري)<input id="eHd"></label>
+    <label>فيديو/صورة جديدة (اختياري)<select id="eMd"><option value="">— بدون تغيير —</option>${vids.map(x => `<option value="${esc(x.id)}">${esc(x.badge + " " + x.cap.slice(0, 50))}</option>`).join("")}</select></label><div class="mut">⚠️ أي تعديل بيرجّع الإعلان لمراجعة فيسبوك (عادة دقائق لساعات).</div>`,
+    async (m) => { const patch = {}, tx = m.querySelector("#eTx").value.trim(), hd = m.querySelector("#eHd").value.trim(), md = m.querySelector("#eMd").value;
+      if (tx && tx !== (text || "")) patch.primary_text = tx; if (hd) patch.headline = hd; if (md.startsWith("v:")) patch.video_id = md.slice(2); if (md.startsWith("i:")) patch.image_hash = md.slice(2);
+      if (!Object.keys(patch).length) return { ok: false, error: "ما غيّرت إشي" }; if (!confirm("تأكيد تعديل الإعلان؟ (بيرجع للمراجعة)")) return { ok: false, error: "انلغى" };
+      const r = await post(`${API}/ads/${id}/edit`, { patch, confirm: true, actor: "owner:page" }); if (r.ok) drawRows(); return r; });
+}
+// أزرار المجموعات/الإعلانات (تشغيل + تعديل) — بنحقنها بجدول المستوى
+const _drawLevelOld = drawLevel;
+drawLevel = async () => { await _drawLevelOld(); const isS = LEVEL === "s", L = await j(API + (isS ? "/adsets" : "/ads")); if (!L.ok) return;
+  const byName = new Map(L.rows.map(x => [x.name, x])); const trs = [...$("rows").querySelectorAll("tr")];
+  $("thead").querySelector("tr").insertAdjacentHTML("afterbegin", "<th>تشغيل</th>"); $("thead").querySelector("tr").insertAdjacentHTML("beforeend", "<th></th>");
+  trs.forEach(tr => { const nm = tr.querySelector("td:nth-child(2) b")?.textContent, x = nm && byName.get(nm); if (!x) { tr.insertAdjacentHTML("afterbegin", "<td></td>"); return; }
+    const on = x.status === "ACTIVE" || x.status === "CAMPAIGN_PAUSED" || x.status === "ADSET_PAUSED";
+    tr.insertAdjacentHTML("afterbegin", `<td><label class="sw"><input type="checkbox" data-otog="${x.id}" ${on ? "checked" : ""}><span></span></label></td>`);
+    tr.insertAdjacentHTML("beforeend", `<td class="rowact"><button class="iconb" data-ed="${isS ? "s" : "a"}" data-id="${x.id}" title="تعديل">✏️</button></td>`);
+    tr.querySelector("[data-ed]").onclick = () => isS ? editAdsetModal(x.id, x.name, x.daily_budget) : editAdModal(x.id, x.name, x.text); }); };
+$("rows").addEventListener("change", async (e) => { const id = e.target.dataset.otog; if (!id) return; const on = e.target.checked;
+  if (on && !confirm("تشغيل رح يصرف فلوس. متأكد؟")) { e.target.checked = false; return; }
+  const r = await post(`${API}/objects/${id}/status`, { status: on ? "ACTIVE" : "PAUSED", confirm: true, actor: "owner:page" }); if (!r.ok) { alert("❌ " + r.error); e.target.checked = !on; } else toast(on ? "▶️ اشتغل" : "⏸️ وقف"); });
+
+// ═══ أدوات: قواعد، تقسيم، نشر، ليدز، تقارير ═══
+$("tTabs").onclick = (e) => { const t = e.target.closest("[data-t]"); if (!t) return; document.querySelectorAll("#tTabs button").forEach(b => b.classList.toggle("on", b === t)); document.querySelectorAll(".tpane").forEach(p => p.classList.toggle("on", p.id === "t_" + t.dataset.t));
+  if (t.dataset.t === "rules") loadRules(); if (t.dataset.t === "rep") loadReps(); };
+async function loadRules() { const d = await j(API + "/rules"); $("rRows").innerHTML = d.ok ? (d.rows.map(r => `<tr><td>${esc(r.name)}</td><td><span class="pill">${r.action === "PAUSE" ? "إيقاف" : r.action === "NOTIFICATION" ? "تنبيه" : esc(r.action || "")}</span></td><td><label class="sw"><input type="checkbox" data-rule="${r.id}" ${r.status === "ENABLED" ? "checked" : ""}><span></span></label></td><td><button class="iconb" data-rdel="${r.id}" title="حذف">🗑️</button></td></tr>`).join("") || `<tr><td colspan="4" class="mut" style="text-align:center;padding:20px">ما في قواعد لسا — بنصحك بقاعدة «وقّف إذا صرفت بدون نتيجة»</td></tr>`) : `<tr><td colspan="4" style="color:var(--bad)">${esc(d.error)}</td></tr>`; }
+$("rRows").addEventListener("change", async (e) => { const id = e.target.dataset.rule; if (!id) return; const r = await post(`${API}/rules/${id}`, { status: e.target.checked ? "ENABLED" : "DISABLED", confirm: true, actor: "owner:page" }); if (!r.ok) { alert("❌ " + r.error); e.target.checked = !e.target.checked; } });
+$("rRows").addEventListener("click", async (e) => { const id = e.target.dataset.rdel; if (!id || !confirm("حذف القاعدة؟")) return; const r = await post(`${API}/rules/${id}`, { status: "DELETED", confirm: true, actor: "owner:page" }); r.ok ? loadRules() : alert("❌ " + r.error); });
+$("rGo").onclick = async () => { const spec = { template: $("rT").value, spend: +$("rSpend").value, cpr: +$("rCpr").value, frequency: +$("rFreq").value, ctr: +$("rCtr").value };
+  if (!confirm("إضافة القاعدة على الحساب؟")) return; const r = await post(API + "/rules", { spec, confirm: true, actor: "owner:page" }); r.ok ? (toast("✅ " + r.summary), loadRules()) : alert("❌ " + r.error); };
+$("bGo").onclick = async () => { $("bRows").innerHTML = `<tr><td colspan="7" class="mut">جاري…</td></tr>`; const d = await j(`${API}/breakdown?by=${$("bBy").value}&range=${range}`);
+  if (!d.ok) { $("bRows").innerHTML = `<tr><td colspan="7" style="color:var(--bad)">${esc(d.error)}</td></tr>`; return; } const mx = Math.max(1, ...d.rows.map(r => r.spend));
+  const best = d.rows.filter(r => r.cost_per_message != null && r.messages >= 2).sort((a, b) => a.cost_per_message - b.cost_per_message)[0];
+  $("bRows").innerHTML = d.rows.map(r => `<tr${best && r === best ? ' style="background:#eefaf1"' : ""}><td><b>${esc(r.key)}</b>${best && r === best ? ' <span class="pill" style="background:#d7f2de;color:#1d7a35">🏆 الأرخص</span>' : ""}</td><td class="num">$${r.spend}</td><td><div class="bar" style="width:${Math.round(r.spend / mx * 100)}%"></div></td><td class="num">${fmt(r.impressions)}</td><td class="num">${r.ctr}%</td><td class="num"><b>${r.messages}</b></td><td class="num">${money(r.cost_per_message)}</td></tr>`).join("") || `<tr><td colspan="7" class="mut">ما في بيانات</td></tr>`; };
+let pB64 = null; $("pImg").onchange = (e) => { const f = e.target.files[0]; if (!f) { pB64 = null; ppv(); return; } const img = new Image(); img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); pB64 = c.toDataURL("image/jpeg", .88); ppv(); }; img.src = URL.createObjectURL(f); };
+function ppv() { const pn = $("pPage").selectedOptions[0]?.textContent || "الصفحة"; $("ppName").textContent = pn; $("ppAv").textContent = pn.trim()[0]; $("ppText").textContent = $("pMsg").value || "…"; $("ppMedia").innerHTML = pB64 ? `<img src="${pB64}" style="width:100%">` : ""; }
+$("pMsg").oninput = ppv; $("pPage").onchange = ppv;
+$("pGo").onclick = async () => { const spec = { page_id: $("pPage").value, message: $("pMsg").value.trim(), ...(pB64 ? { image_base64: pB64 } : {}) }; if (!spec.message) return alert("اكتب نص البوست");
+  if (!confirm("نشر البوست على الصفحة فعلياً؟ (بيظهر للناس فوراً)")) return; $("pNote").textContent = "⏳…"; const r = await post(API + "/posts", { spec, confirm: true, actor: "owner:page" });
+  $("pNote").textContent = r.ok ? `✅ انتشر — رقمه ${r.post_id}` : "❌ " + r.error; if (r.ok) { $("pMsg").value = ""; pB64 = null; $("pImg").value = ""; ppv(); loadMedia(); } };
+$("lGo").onclick = async () => { const pid = $("lPage").value; $("lOut").innerHTML = '<span class="mut">جاري…</span>'; const d = await j(`${API}/leadforms?page_id=${pid}`);
+  if (!d.ok) { $("lOut").innerHTML = `<div class="warn">${esc(d.error)}</div>`; return; }
+  $("lOut").innerHTML = d.rows.map(f => `<div class="card" style="box-shadow:none"><div class="row"><b>📋 ${esc(f.name)}</b><span class="pill">${esc(f.status)}</span><span class="mut">${f.leads} ليد</span><span style="flex:1"></span><button class="b gray" data-form="${f.id}">اعرض الليدز</button></div><div id="lf${f.id}"></div></div>`).join("") || '<span class="mut">ما في نماذج ليدز بهالصفحة</span>';
+  $("lOut").querySelectorAll("[data-form]").forEach(b => b.onclick = async () => { const box = $("lf" + b.dataset.form); box.innerHTML = '<span class="mut">جاري…</span>'; const L = await j(`${API}/leads?form_id=${b.dataset.form}&page_id=${pid}`);
+    if (!L.ok) { box.innerHTML = `<span style="color:var(--bad)">${esc(L.error)}</span>`; return; } const keys = [...new Set(L.rows.flatMap(r => Object.keys(r.fields)))];
+    box.innerHTML = `<div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>الوقت</th>${keys.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>${L.rows.map(r => `<tr><td>${esc(new Date(r.at).toLocaleString("en-GB"))}</td>${keys.map(k => `<td>${esc(r.fields[k] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`; }); };
+async function loadReps() { const d = await j(API + "/reports"); $("repOut").innerHTML = (d.rows || []).map(r => `<div class="card" style="box-shadow:none"><b>${esc(r.day)}</b><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${esc(r.text)}</pre></div>`).join("") || '<span class="mut">لسا ما في تقارير محفوظة — أول واحد بيوصل بكرة 9 الصبح، أو اكبس «تقرير مبارح هلأ».</span>'; }
+$("repNow").onclick = async () => { $("repOut").innerHTML = '<span class="mut">جاري…</span>'; const r = await post(API + "/reports/now"); $("repOut").innerHTML = r.ok ? `<div class="card" style="box-shadow:none"><pre style="white-space:pre-wrap;font:inherit;margin:0">${esc(r.text)}</pre></div>` : `<div class="warn">${esc(r.error)}</div>`; };
+j(API + "/pages").then(d => { const o = (d.pages || []).map(p => `<option value="${esc(p.page_id)}">${esc(p.name)}</option>`).join(""); $("pPage").innerHTML = o; $("lPage").innerHTML = o; ppv(); });
+loadRules();
 </script>
 </body>
 </html>

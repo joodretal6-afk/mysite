@@ -92,7 +92,7 @@ export const ACTIONS = {
   // 📣 الإعلانات والأداء (مازن): كل إنشاء على Meta بطاقة موافقة — موقوف دايماً، تحت السقف، ومسجّل بـ ads_actions_log
   ads_draft: {
     title: "تحديث مسودة الحملة (بدون إرسال)", method: "POST", path: "(داخلي)",
-    params: { patch: "كائن بحقول الحملة اللي اتفقنا عليها: page_id, name, daily_budget, objective (messages|sales), budget_level (adset|campaign), targeting {regions[], cities[], custom_locations[{latitude,longitude,radius}], age_min, age_max, gender (ذكور|إناث), interests[{id,name}], include_audiences[], exclude_audiences[], advantage, placements}, primary_text, headline, description, image_url | post_id. null بيمسح حقل", reset: "true لمسودة جديدة" },
+    params: { patch: "كائن بحقول الحملة اللي اتفقنا عليها: page_id, name, daily_budget, objective (messages|whatsapp|traffic|video_views|engagement|leads|sales), link, lead_form_id, start_time, end_time, budget_level (adset|campaign), targeting {regions[], cities[], custom_locations[{latitude,longitude,radius}], age_min, age_max, gender (ذكور|إناث), interests[{id,name}], include_audiences[], exclude_audiences[], advantage, placements}, primary_text, headline, description, image_url | post_id. null بيمسح حقل", reset: "true لمسودة جديدة" },
     required: [], body: ["patch", "reset"]
   },
   ads_campaign: {
@@ -114,6 +114,26 @@ export const ACTIONS = {
   ads_budget: {
     title: "تغيير ميزانية حملة", method: "POST", path: "/admin/f-api/ads/campaigns/{id}/budget",
     params: { id: "رقم الحملة", daily: "الميزانية اليومية الجديدة" }, required: ["id", "daily"], body: ["daily"], sensitive: true
+  },
+  ads_edit_ad: {
+    title: "تعديل إعلان (نص/عنوان/فيديو/صورة)", method: "POST", path: "/admin/f-api/ads/ads/{id}/edit",
+    params: { id: "رقم الإعلان", patch: "{primary_text, headline, video_id, image_hash, post_id, name}" }, required: ["id", "patch"], body: [], sensitive: true
+  },
+  ads_edit_adset: {
+    title: "تعديل مجموعة إعلانية (استهداف/ميزانية/نهاية)", method: "POST", path: "/admin/f-api/ads/adsets/{id}/edit",
+    params: { id: "رقم المجموعة", patch: "{targeting {نفس حقول المسودة}, daily_budget, end_time, name}" }, required: ["id", "patch"], body: [], sensitive: true
+  },
+  ads_object_status: {
+    title: "تشغيل/إيقاف مجموعة أو إعلان", method: "POST", path: "/admin/f-api/ads/objects/{id}/status",
+    params: { id: "رقم المجموعة/الإعلان", status: "ACTIVE | PAUSED" }, enums: { status: ["ACTIVE", "PAUSED"] }, required: ["id", "status"], body: [], sensitive: true
+  },
+  ads_rule: {
+    title: "قاعدة تلقائية لحماية الميزانية", method: "POST", path: "/admin/f-api/ads/rules",
+    params: { spec: "{template: stop_no_results{spend} | stop_expensive{cpr, spend} | stop_fatigue{frequency} | notify_low_ctr{ctr}}" }, required: ["spec"], body: [], sensitive: true
+  },
+  ads_post: {
+    title: "نشر بوست على الصفحة", method: "POST", path: "/admin/f-api/ads/posts",
+    params: { spec: "{page_id, message, image_url?, link?}" }, required: ["spec"], body: [], sensitive: true
   },
   ads_duplicate: {
     title: "نسخ حملة (موقوفة)", method: "POST", path: "/admin/f-api/ads/campaigns/{id}/duplicate",
@@ -285,7 +305,7 @@ export const DEPARTMENTS = [
           "بيستشير المدير وبيناقشه: بيسأل أسئلة توضيحية، بيقترح بدائل (جمهور/نص/ميزانية)، وبيعدّل حسب رأيه — وما بيخترع ولا رقم: كل رقم من أدوات الحساب أو قاعدة الطلبات.",
         pages: [P("/admin/f/ads", "إعلانات فيسبوك"), P("/admin/f/radar", "رادار السوق والمنافسين"), P("/admin/market", "دراسة السوق")],
         modules: ["ads"], tables: ["ads_actions_log"],
-        actions: ["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "team_task"] }
+        actions: ["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post", "team_task"] }
     ] },
 
   { id: "hr", name: "الموارد البشرية", kind: "office",

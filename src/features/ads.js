@@ -389,14 +389,29 @@ export function targetingAr(t) {
     ` · Advantage+ جمهور: ${t.targeting_automation.advantage_audience ? "شغّال" : "مطفي"}` + (t.publisher_platforms ? ` · أماكن: ${t.publisher_platforms.join("/")}` : " · أماكن تلقائية (Advantage+)");
 }
 const MSGR_LINK = "https://fb.com/messenger_doesnt_redirect";
+/** كل أهداف مدير الإعلانات اللي بنستعملها: نوع الحملة + التحسين + الوجهة + الزر */
+export const OBJECTIVES = {
+  messages: { ar: "رسائل ماسنجر (طلبات دفع عند الاستلام) — تحسين على المحادثات", campaign: "OUTCOME_ENGAGEMENT", opt: "CONVERSATIONS", dest: "MESSENGER", page: true, cta: () => ({ type: "MESSAGE_PAGE", value: { app_destination: "MESSENGER" } }), link: () => MSGR_LINK },
+  whatsapp: { ar: "رسائل واتساب — تحسين على المحادثات (لازم الصفحة مربوطة برقم واتساب بزنس)", campaign: "OUTCOME_ENGAGEMENT", opt: "CONVERSATIONS", dest: "WHATSAPP", page: true, cta: () => ({ type: "WHATSAPP_MESSAGE", value: { app_destination: "WHATSAPP" } }), link: () => "https://api.whatsapp.com/send" },
+  traffic: { ar: "زيارات لرابط — تحسين على نقرات الرابط", campaign: "OUTCOME_TRAFFIC", opt: "LINK_CLICKS", dest: "WEBSITE", page: false, cta: (s) => ({ type: "LEARN_MORE", value: { link: s.link } }), link: (s) => s.link },
+  video_views: { ar: "مشاهدات فيديو (ThruPlay) — بناء جمهور لإعادة الاستهداف", campaign: "OUTCOME_ENGAGEMENT", opt: "THRUPLAY", dest: "ON_VIDEO", page: true, cta: () => ({ type: "MESSAGE_PAGE", value: { app_destination: "MESSENGER" } }), link: () => MSGR_LINK },
+  engagement: { ar: "تفاعل على بوست (لايكات، تعليقات، مشاركات)", campaign: "OUTCOME_ENGAGEMENT", opt: "POST_ENGAGEMENT", dest: "ON_POST", page: true, cta: () => null, link: () => MSGR_LINK },
+  leads: { ar: "ليدز (نموذج جوّا فيسبوك: اسم + رقم)", campaign: "OUTCOME_LEADS", opt: "LEAD_GENERATION", dest: "ON_AD", page: true, cta: (s) => ({ type: "SIGN_UP", value: { lead_gen_form_id: String(s.lead_form_id) } }), link: () => "http://fb.me/" },
+  sales: { ar: "مبيعات موقع", campaign: "OUTCOME_SALES", opt: "OFFSITE_CONVERSIONS", dest: "WEBSITE", page: false, cta: (s) => ({ type: "SHOP_NOW", value: { link: s.link } }), link: (s) => s.link }
+};
 /** خطة حملة كاملة (بدون أي نداء لفيسبوك): الحمولات بالضبط + ملخص عربي للبطاقة */
 export function planCampaign(spec = {}) {
   const { maxDaily } = cfg(); const s = spec || {};
   const page_id = String(s.page_id || "").trim(); if (!/^\d+$/.test(page_id)) throw E("ناقص رقم الصفحة (page_id) اللي رح يروح الإعلان إلها");
   const budget = Number(s.daily_budget); if (!(budget >= 1)) throw E("ناقص الميزانية اليومية (رقم، أقل إشي 1)");
   if (budget > maxDaily) throw E(`الميزانية ${budget} أعلى من السقف اليومي ${maxDaily} — ما بنعدّيه إلا إذا المدير غيّر META_ADS_MAX_DAILY`);
-  const objective = s.objective === "sales" ? "OUTCOME_SALES" : "OUTCOME_ENGAGEMENT";
-  if (objective === "OUTCOME_SALES" && !(/^\d+$/.test(String(s.pixel_id || "")) && /^https?:\/\//.test(String(s.link || "")))) throw E("حملة المبيعات (موقع) بدها pixel_id ورابط link — للطلب عالماسنجر استعمل objective=messages");
+  const OBJ = OBJECTIVES[s.objective || "messages"]; if (!OBJ) throw E("الهدف لازم واحد من: " + Object.keys(OBJECTIVES).join("، "));
+  const objective = OBJ.campaign, kind = s.objective || "messages";
+  if (kind === "sales" && !(/^\d+$/.test(String(s.pixel_id || "")) && /^https?:\/\//.test(String(s.link || "")))) throw E("حملة المبيعات (موقع) بدها pixel_id ورابط link — للطلب عالماسنجر استعمل objective=messages");
+  if (kind === "traffic" && !/^https?:\/\//.test(String(s.link || ""))) throw E("حملة الزيارات بدها رابط (link) يبدأ بـ https://");
+  if (kind === "video_views" && !s.video_id) throw E("حملة مشاهدات الفيديو بدها فيديو (video_id)");
+  if (kind === "engagement" && !s.post_id) throw E("حملة التفاعل بدها بوست (post_id) من الصفحة");
+  if (kind === "leads" && !/^\d+$/.test(String(s.lead_form_id || ""))) throw E("حملة الليدز بدها نموذج (lead_form_id) — اختاره من نماذج الصفحة");
   const primary = String(s.primary_text || "").trim(), headline = String(s.headline || "").trim();
   if (!s.post_id && !primary) throw E("ناقص نص الإعلان (primary_text)");
   // الصورة: رابط، أو صورة مرفوعة من الصفحة (base64)، أو تلقائياً صورة آخر إعلان لنفس الصفحة بالحساب
@@ -405,26 +420,26 @@ export function planCampaign(spec = {}) {
   const campaign = { name, objective, status: "PAUSED", special_ad_categories: [], buying_type: "AUCTION",
     ...(cbo ? { daily_budget: cents, bid_strategy: "LOWEST_COST_WITHOUT_CAP" } : { is_adset_budget_sharing_enabled: false }) };
   const targeting = buildTargeting(s.targeting || {});
-  const msgr = objective === "OUTCOME_ENGAGEMENT";
+  const msgr = kind === "messages";
   const sched = {}; if (s.start_time && !isNaN(Date.parse(s.start_time))) sched.start_time = new Date(s.start_time).toISOString(); if (s.end_time && !isNaN(Date.parse(s.end_time))) { if (sched.start_time && Date.parse(s.end_time) <= Date.parse(sched.start_time)) throw E("وقت النهاية لازم بعد البداية"); sched.end_time = new Date(s.end_time).toISOString(); }
+  const po = kind === "sales" ? { pixel_id: String(s.pixel_id), custom_event_type: "PURCHASE" } : OBJ.page ? { page_id } : null;
   const adset = { name: name + " — مجموعة", status: "PAUSED", billing_event: "IMPRESSIONS", targeting, ...sched,
     ...(cbo ? {} : { daily_budget: cents, bid_strategy: "LOWEST_COST_WITHOUT_CAP" }),
-    ...(msgr ? { optimization_goal: "CONVERSATIONS", destination_type: "MESSENGER", promoted_object: { page_id } }
-             : { optimization_goal: "OFFSITE_CONVERSIONS", destination_type: "WEBSITE", promoted_object: { pixel_id: String(s.pixel_id), custom_event_type: "PURCHASE" } }) };
-  const cta = msgr ? { type: "MESSAGE_PAGE", value: { app_destination: "MESSENGER" } } : { type: "SHOP_NOW", value: { link: s.link } };
-  const ld = { message: primary, link: msgr ? MSGR_LINK : s.link, call_to_action: cta, image_hash: s.image_hash || (s.image_url || s.image_base64 ? "{{image_hash}}" : s.video_id ? "{{video}}" : "{{auto_image}}") };
+    optimization_goal: OBJ.opt, ...(OBJ.dest ? { destination_type: OBJ.dest } : {}), ...(po ? { promoted_object: po } : {}) };
+  const cta = OBJ.cta(s);
+  const ld = { message: primary, link: OBJ.link(s), call_to_action: cta, image_hash: s.image_hash || (s.image_url || s.image_base64 ? "{{image_hash}}" : s.video_id ? "{{video}}" : "{{auto_image}}") };
   if (headline) ld.name = headline; if (s.description) ld.description = String(s.description);
   const creative = s.post_id ? { name: name + " — بوست", object_story_id: /_/.test(String(s.post_id)) ? String(s.post_id) : `${page_id}_${s.post_id}` }
     : { name: name + " — تصميم", object_story_spec: { page_id, link_data: ld } };
   const ad = { name: name + " — إعلان", status: "PAUSED" };
   const lines = [
     `📣 حملة جديدة «${name}» — بتنعمل موقوفة (PAUSED)، ولا قرش بينصرف لحد ما تشغّلها بتأكيد ثاني`,
-    `🎯 الهدف: ${msgr ? "رسائل ماسنجر (طلبات دفع عند الاستلام) — تحسين على المحادثات" : "مبيعات موقع (Pixel " + s.pixel_id + ")"} · الصفحة ${page_id}`,
+    `🎯 الهدف: ${OBJ.ar}${kind === "sales" ? " (Pixel " + s.pixel_id + ")" : ""} · الصفحة ${page_id}`,
     `💰 الميزانية: ${budget}/يوم ${cbo ? "(مستوى الحملة CBO)" : "(مستوى المجموعة ABO)"} — السقف ${maxDaily}`,
     `👥 الجمهور: ${targetingAr(targeting)}`,
     `📍 الظهور: ${targeting.publisher_platforms ? targeting.publisher_platforms.join(" + ") : "تلقائي (Advantage+ placements)"} · Advantage+ جمهور: ${targeting.targeting_automation?.advantage_audience ? "شغّال" : "مطفي"}`,
     ...(sched.start_time || sched.end_time ? [`🗓️ الجدولة: ${sched.start_time ? "من " + sched.start_time.slice(0, 16).replace("T", " ") : "من لما تشغّلها"}${sched.end_time ? " لـ " + sched.end_time.slice(0, 16).replace("T", " ") : " (بدون نهاية)"}`] : []),
-    s.post_id ? `🖼️ الإعلان: بوست موجود ${creative.object_story_id}` : `✍️ النص: «${primary}»${headline ? `\n🔤 العنوان: «${headline}»` : ""}\n🖼️ الصورة: ${s.video_id ? "فيديو " + s.video_id : s.image_url ? s.image_url : s.image_base64 ? "صورة مرفوعة" : s.image_hash ? "hash " + s.image_hash : "تلقائياً: صورة آخر إعلان لنفس الصفحة"}\n🔘 الزر: ${msgr ? "أرسل رسالة" : "تسوّق الآن"}`
+    s.post_id ? `🖼️ الإعلان: بوست موجود ${creative.object_story_id}` : `✍️ النص: «${primary}»${headline ? `\n🔤 العنوان: «${headline}»` : ""}\n🖼️ الصورة: ${s.video_id ? "فيديو " + s.video_id : s.image_url ? s.image_url : s.image_base64 ? "صورة مرفوعة" : s.image_hash ? "hash " + s.image_hash : "تلقائياً: صورة آخر إعلان لنفس الصفحة"}\n🔘 الزر: ${{ messages: "أرسل رسالة", whatsapp: "أرسل رسالة واتساب", traffic: "اعرف أكثر", video_views: "أرسل رسالة", engagement: "بدون زر (البوست نفسه)", leads: "سجّل", sales: "تسوّق الآن" }[kind]}`
   ];
   return { summary: `إنشاء حملة «${name}» موقوفة بميزانية ${budget}/يوم`, details: lines.join("\n"), payload: { campaign, adset, creative, ad, image_url: s.image_url || null, image_base64: s.image_base64 || null, page_id, video_id: s.video_id ? String(s.video_id) : null, video_thumb: s.video_thumb || null } };
 }
@@ -453,7 +468,8 @@ export async function autoImage(page_id) { const m = await autoMedia(page_id); i
 let _pageTok = { at: 0, map: {} };
 async function pageToken(page_id) {
   if (Date.now() - _pageTok.at > 30 * 60000) { _pageTok = { at: Date.now(), map: {} }; try { const j = await graph("me/accounts", { fields: "id,name,access_token", limit: 100 }); for (const p of j.data || []) _pageTok.map[p.id] = p.access_token; } catch {} }
-  return _pageTok.map[String(page_id)] || null;
+  if (_pageTok.map[String(page_id)]) return _pageTok.map[String(page_id)];
+  try { const { PAGES } = await import("../bot/brain.js"); return PAGES[String(page_id)]?.PAGE_TOKEN || null; } catch { return null; }   // توكن صفحة البوت
 }
 export const PAGE_ACCESS_HELP = "ما عندي وصول لبوستات/فيديوهات هالصفحة — لازم تضيف الصفحات لمستخدم النظام (تحكم كامل) وتطلّع مفتاح جديد فيه pages_read_engagement و pages_show_list";
 async function pageGraph(page_id, path, params) {
@@ -715,3 +731,164 @@ router.get("/pages", (req, res) => pagesCatalog().then(p => res.json({ ok: true,
 router.post("/create/campaign", express.json({ limit: "12mb" }), (req, res) => send(res, createCampaign(req.body?.spec, req.body?.confirm === true, req.body?.actor).then(r => { if (req.body?.draft_owner) clearDraft(req.body.draft_owner); return r; })));
 router.post("/create/audience", (req, res) => send(res, createAudience(req.body?.spec, req.body?.confirm === true, req.body?.actor)));
 router.post("/create/lookalike", (req, res) => send(res, createLookalike(req.body?.spec, req.body?.confirm === true, req.body?.actor)));
+
+// ═══════════ ✏️ تعديل الموجود (مجموعة/إعلان) — كل تعديل بتأكيد صريح ومسجّل ═══════════
+const idOk = (id, what = "الرقم") => { if (!/^\d+$/.test(String(id || ""))) throw E(`${what} مش صحيح`); return String(id); };
+/** تعديل مجموعة إعلانية: الاستهداف (نفس حقول الفورم) / الميزانية / النهاية / الاسم */
+export async function editAdset(id, patch = {}, confirm, actor = "owner") {
+  id = idOk(id, "رقم المجموعة"); const { maxDaily } = cfg(); const body = {}, lines = [];
+  if (patch.name) { body.name = String(patch.name).slice(0, 120); lines.push("الاسم ← " + body.name); }
+  if (patch.daily_budget != null) { const v = Number(patch.daily_budget); if (!(v >= 1) || v > maxDaily) throw E(`الميزانية بين 1 و ${maxDaily}`); body.daily_budget = Math.round(v * 100); lines.push(`الميزانية ← ${v}/يوم`); }
+  if (patch.end_time !== undefined) { if (patch.end_time && isNaN(Date.parse(patch.end_time))) throw E("وقت النهاية غلط"); body.end_time = patch.end_time ? new Date(patch.end_time).toISOString() : 0; lines.push("النهاية ← " + (patch.end_time || "بدون نهاية")); }
+  if (patch.targeting) { body.targeting = buildTargeting(patch.targeting); lines.push("الجمهور ← " + targetingAr(body.targeting)); }
+  if (!lines.length) throw E("ما في إشي للتعديل");
+  const summary = `تعديل المجموعة ${id}: ${lines.join(" · ")}`;
+  if (confirm !== true) throw needConfirm("تعديل المجموعة");
+  return serial(async () => { try {
+    if (body.targeting) body.targeting = await resolveGeo(body.targeting);
+    await graph(id, body, "POST"); const out = { ok: true, id, summary }; logAction(actor, "edit_adset", summary, body, out, true); return out;
+  } catch (e) { logAction(actor, "edit_adset", summary, body, { error: e.message }, false); throw e; } });
+}
+/** تعديل إعلان: نص/عنوان/فيديو/صورة ⇒ كرييتيف جديد بنفس الإعدادات (الإعلان بيرجع للمراجعة) */
+export async function editAd(id, patch = {}, confirm, actor = "owner") {
+  id = idOk(id, "رقم الإعلان");
+  if (!patch.primary_text && !patch.headline && !patch.video_id && !patch.image_hash && !patch.image_base64 && !patch.post_id && !patch.name) throw E("ما في إشي للتعديل");
+  const summary = `تعديل الإعلان ${id}: ${[patch.primary_text && "نص جديد", patch.headline && "عنوان جديد", patch.video_id && "فيديو " + patch.video_id, (patch.image_hash || patch.image_base64) && "صورة جديدة", patch.post_id && "بوست " + patch.post_id, patch.name && "اسم"].filter(Boolean).join(" · ")} — الإعلان بيرجع لمراجعة فيسبوك`;
+  if (confirm !== true) throw needConfirm("تعديل الإعلان");
+  return serial(async () => { try {
+    const ad = await graph(id, { fields: "id,name,creative{id,name,object_story_spec,effective_object_story_id}" });
+    const body = {}; if (patch.name) body.name = String(patch.name).slice(0, 120);
+    if (patch.primary_text || patch.headline || patch.video_id || patch.image_hash || patch.image_base64 || patch.post_id) {
+      let cr;
+      if (patch.post_id) cr = { name: (ad.creative?.name || "إعلان") + " — بوست", object_story_id: String(patch.post_id) };
+      else {
+        const oss = JSON.parse(JSON.stringify(ad.creative?.object_story_spec || {})); if (!oss.page_id) throw E("الإعلان الحالي مبني على بوست — اختار بوست جديد (post_id) أو أنشئ إعلان جديد");
+        const ld = oss.link_data, vd = oss.video_data, img = patch.image_base64 ? await uploadBytes(patch.image_base64) : patch.image_hash;
+        if (patch.video_id) { const base = vd || {}; oss.video_data = { ...base, video_id: String(patch.video_id), message: patch.primary_text || base.message || ld?.message || "", call_to_action: base.call_to_action || ld?.call_to_action };
+          const v = await videoInfo(patch.video_id).catch(() => ({})); delete oss.video_data.image_hash; oss.video_data.image_url = v.thumb || base.image_url; if (patch.headline) oss.video_data.title = patch.headline; delete oss.link_data; }
+        else if (vd) { if (patch.primary_text) vd.message = patch.primary_text; if (patch.headline) vd.title = patch.headline; if (img) { vd.image_hash = img; delete vd.image_url; } }
+        else if (ld) { if (patch.primary_text) ld.message = patch.primary_text; if (patch.headline) ld.name = patch.headline; if (img) { ld.image_hash = img; delete ld.picture; } }
+        cr = { name: (ad.creative?.name || "إعلان") + " — معدّل", object_story_spec: oss };
+      }
+      body.creative = { creative_id: (await graph(`${acct()}/adcreatives`, cr, "POST")).id };
+    }
+    await graph(id, body, "POST"); const out = { ok: true, id, summary, creative_id: body.creative?.creative_id || null }; logAction(actor, "edit_ad", summary, body, out, true); return out;
+  } catch (e) { logAction(actor, "edit_ad", summary, patch, { error: e.message }, false); throw e; } });
+}
+/** تشغيل/إيقاف أي مستوى (حملة/مجموعة/إعلان) + إعادة تسمية */
+export async function setAnyStatus(id, status, confirm, actor = "owner") { const r = await setStatus(id, status, confirm); logAction(actor, "status", `${id} ← ${status}`, { id, status }, r, true); return r; }
+
+// ═══════════ 🤖 القواعد التلقائية (Automated Rules) — حماية الفلوس وأنت نايم ═══════════
+export const RULE_TEMPLATES = {
+  stop_no_results: { ar: (p) => `وقّف أي مجموعة صرفت أكثر من ${p.spend}$ آخر 3 أيام بدون ولا نتيجة`, need: ["spend"],
+    spec: (p) => ({ execution_type: "PAUSE", filters: [{ field: "spent", value: Math.round(p.spend * 100), operator: "GREATER_THAN" }, { field: "results", value: 1, operator: "LESS_THAN" }], preset: "LAST_3_DAYS" }) },
+  stop_expensive: { ar: (p) => `وقّف أي مجموعة تكلفة النتيجة فيها أكثر من ${p.cpr}$ (بعد ما تصرف ${p.spend}$) آخر 3 أيام`, need: ["cpr", "spend"],
+    spec: (p) => ({ execution_type: "PAUSE", filters: [{ field: "cost_per_result", value: Math.round(p.cpr * 100), operator: "GREATER_THAN" }, { field: "spent", value: Math.round(p.spend * 100), operator: "GREATER_THAN" }], preset: "LAST_3_DAYS" }) },
+  stop_fatigue: { ar: (p) => `وقّف أي مجموعة التكرار فيها أكثر من ${p.frequency} آخر 7 أيام (الجمهور تعب من الإعلان)`, need: ["frequency"],
+    spec: (p) => ({ execution_type: "PAUSE", filters: [{ field: "frequency", value: Number(p.frequency), operator: "GREATER_THAN" }], preset: "LAST_7_DAYS" }) },
+  notify_low_ctr: { ar: (p) => `نبّهني إذا CTR أي مجموعة نزل تحت ${p.ctr}% آخر 3 أيام`, need: ["ctr"],
+    spec: (p) => ({ execution_type: "NOTIFICATION", filters: [{ field: "ctr", value: Number(p.ctr), operator: "LESS_THAN" }, { field: "impressions", value: 1000, operator: "GREATER_THAN" }], preset: "LAST_3_DAYS" }) }
+};
+export function planRule(spec = {}) {
+  const t = RULE_TEMPLATES[spec.template]; if (!t) throw E("نوع القاعدة لازم: " + Object.keys(RULE_TEMPLATES).join("، "));
+  for (const k of t.need) if (!(Number(spec[k]) > 0)) throw E(`ناقص ${k} للقاعدة`);
+  const sp = t.spec(spec), name = String(spec.name || "مازن — " + t.ar(spec)).slice(0, 100);
+  return { summary: `قاعدة تلقائية: ${t.ar(spec)}`, payload: { name, status: "ENABLED",
+    evaluation_spec: { evaluation_type: "SCHEDULE", filters: [{ field: "entity_type", value: "ADSET", operator: "EQUAL" }, { field: "adset.effective_status", value: ["ACTIVE"], operator: "IN" }, { field: "time_preset", value: sp.preset, operator: "EQUAL" }, ...sp.filters] },
+    execution_spec: { execution_type: sp.execution_type }, schedule_spec: { schedule_type: "SEMI_HOURLY" } } };
+}
+export async function createRule(spec, confirm, actor = "owner") {
+  const pl = planRule(spec); if (confirm !== true) throw needConfirm("إنشاء القاعدة");
+  return serial(async () => { try { const id = (await graph(`${acct()}/adrules_library`, pl.payload, "POST")).id; const out = { ok: true, id, summary: pl.summary }; logAction(actor, "create_rule", pl.summary, pl.payload, out, true); return out; }
+    catch (e) { logAction(actor, "create_rule", pl.summary, pl.payload, { error: e.message }, false); throw e; } });
+}
+export async function listRules() {
+  const rows = await graphAll(`${acct()}/adrules_library`, { fields: "id,name,status,evaluation_spec,execution_spec,created_time" });
+  return rows.map(r => ({ id: r.id, name: r.name, status: r.status, action: r.execution_spec?.execution_type, created: r.created_time }));
+}
+export async function setRule(id, status, confirm, actor = "owner") {
+  id = idOk(id, "رقم القاعدة"); status = String(status || "").toUpperCase();
+  if (!["ENABLED", "DISABLED", "DELETED"].includes(status)) throw E("الحالة ENABLED أو DISABLED أو DELETED"); if (confirm !== true) throw needConfirm("تعديل القاعدة");
+  if (status === "DELETED") await graph(id, {}, "DELETE"); else await graph(id, { status }, "POST");
+  const out = { ok: true, id, status }; logAction(actor, "rule", `${id} ← ${status}`, { id, status }, out, true); return out;
+}
+
+// ═══════════ 📝 النشر على الصفحة + نماذج الليدز ═══════════
+async function pagePost(page_id, path, params) {
+  const tok = await pageToken(page_id); if (!tok) throw E(PAGE_ACCESS_HELP, 403);
+  const body = new URLSearchParams(); for (const [k, v] of Object.entries(params || {})) body.set(k, typeof v === "object" ? JSON.stringify(v) : String(v)); body.set("access_token", tok);
+  const r = await _fetch(`https://graph.facebook.com/${GV}/${path}`, { method: "POST", body }); const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw E(metaErrorAr(j.error, r.status), 502); return j;
+}
+/** بوست جديد على الصفحة (نص + صورة رابط/مرفوعة) — بعدين بنقدر نعمله إعلان */
+export async function publishPost(spec = {}, confirm, actor = "owner") {
+  const page_id = idOk(spec.page_id, "رقم الصفحة"), message = String(spec.message || "").trim(); if (!message) throw E("اكتب نص البوست");
+  if (spec.image_url && !/^https:\/\//.test(String(spec.image_url))) throw E("رابط الصورة لازم https");
+  const summary = `نشر بوست على الصفحة ${page_id}${spec.image_url || spec.image_base64 ? " مع صورة" : ""}: «${message.slice(0, 60)}»`;
+  if (confirm !== true) throw needConfirm("نشر البوست");
+  try {
+    let r;
+    if (spec.image_base64) { const tok = await pageToken(page_id); if (!tok) throw E(PAGE_ACCESS_HELP, 403);
+      const fd = new FormData(); const raw = Buffer.from(String(spec.image_base64).replace(/^data:image\/\w+;base64,/, ""), "base64");
+      fd.set("source", new Blob([raw], { type: "image/jpeg" }), "post.jpg"); fd.set("caption", message); fd.set("access_token", tok);
+      const x = await _fetch(`https://graph.facebook.com/${GV}/${page_id}/photos`, { method: "POST", body: fd }); r = await x.json().catch(() => ({})); if (!x.ok || r.error) throw E(metaErrorAr(r.error, x.status), 502); }
+    else if (spec.image_url) r = await pagePost(page_id, `${page_id}/photos`, { url: spec.image_url, caption: message });
+    else r = await pagePost(page_id, `${page_id}/feed`, { message, ...(spec.link ? { link: spec.link } : {}) });
+    const out = { ok: true, post_id: r.post_id || r.id, summary }; logAction(actor, "publish_post", summary, { page_id, message }, out, true); return out;
+  } catch (e) { logAction(actor, "publish_post", summary, { page_id }, { error: e.message }, false); throw e; }
+}
+export async function leadForms(page_id) {
+  page_id = idOk(page_id, "رقم الصفحة");
+  const j = await pageGraph(page_id, `${page_id}/leadgen_forms`, { fields: "id,name,status,leads_count,created_time", limit: 50 });
+  return (j.data || []).map(f => ({ id: f.id, name: f.name, status: f.status, leads: f.leads_count || 0, created: f.created_time }));
+}
+export async function formLeads(form_id, page_id, limit = 50) {
+  form_id = idOk(form_id, "رقم النموذج"); page_id = idOk(page_id, "رقم الصفحة");
+  const j = await pageGraph(page_id, `${form_id}/leads`, { fields: "id,created_time,field_data", limit: Math.min(200, Number(limit) || 50) });
+  return (j.data || []).map(l => ({ id: l.id, at: l.created_time, fields: Object.fromEntries((l.field_data || []).map(f => [f.name, (f.values || []).join(", ")])) }));
+}
+
+// ═══════════ 📊 التقسيمات + التقرير اليومي ═══════════
+export async function breakdown(o = {}) {
+  const rows = await insights({ level: "account", range: o.range || "7d", breakdown: o.by || "age_gender", id: o.id });
+  return rows.map(r => ({ key: [r.age, r.gender, r.region, r.platform, r.position, r.device].filter(Boolean).join(" · ") || "الكل", spend: r.spend, impressions: r.impressions, reach: r.reach, ctr: r.ctr, cpm: r.cpm, messages: r.messages, cost_per_message: r.cost_per_message }))
+    .sort((a, b) => b.spend - a.spend);
+}
+export async function dailyReport() {
+  const d = await campaigns("yesterday"), w = await campaigns("7d").catch(() => null), t = d.totals, L = [];
+  L.push(`📊 تقرير الإعلانات لمبارح — الحساب: ${d.account_status}`);
+  L.push(`💸 الصرف ${t.spend}$ · 💬 ${t.messages} رسالة${t.cost_per_message != null ? ` (${t.cost_per_message}$ للرسالة)` : ""} · 🛒 ${t.orders} طلب · 💰 ${t.revenue} د${t.cost_per_order != null ? ` · تكلفة الطلب ${t.cost_per_order}$` : ""}`);
+  L.push(`📁 ${d.counts.total} حملة، شغّالة فعلياً ${d.counts.delivering}`);
+  const best = d.campaigns.filter(c => c.cost_per_message != null && c.messages >= 3).sort((a, b) => a.cost_per_message - b.cost_per_message)[0];
+  if (best) L.push(`🏆 الأحسن: «${best.name}» ${best.messages} رسالة بـ ${best.cost_per_message}$`);
+  for (const c of d.campaigns) if (c.configured === "شغّال" && !c.active) L.push(`⚠️ «${c.name}» مضبوطة شغّالة بس مش عم تسلّم: ${c.status}`);
+  for (const s of suggest(d)) L.push("💡 " + s.text);
+  if (w) L.push(`📅 آخر 7 أيام: ${w.totals.spend}$ · ${w.totals.messages} رسالة · ${w.totals.orders} طلب`);
+  return { text: L.join("\n"), totals: t };
+}
+let _repDay = "";
+export async function reportTick(now = Date.now()) {
+  const c = cfg(); if (!c.token || !c.account) return null;
+  const local = new Date(now + 3 * 3600000), day = local.toISOString().slice(0, 10);
+  if (local.getUTCHours() < 9 || _repDay === day) return null; _repDay = day;
+  try { const r = await dailyReport();
+    db.exec(`CREATE TABLE IF NOT EXISTS hq_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, seen INTEGER DEFAULT 0, sig TEXT)`);
+    db.prepare(`INSERT OR IGNORE INTO hq_chat (thread,sender,text,at,seen,sig) VALUES (?,?,?,?,0,?)`).run("mazen", "mazen", r.text, Date.now(), "ads-report|" + day);
+    db.prepare(`INSERT OR REPLACE INTO ads_reports (day, text, at) VALUES (?,?,?)`).run(day, r.text, Date.now()); return r;
+  } catch (e) { _repDay = ""; console.error("ads report:", e && e.message); return null; }
+}
+try { db.exec(`CREATE TABLE IF NOT EXISTS ads_reports (day TEXT PRIMARY KEY, text TEXT NOT NULL, at INTEGER NOT NULL)`); } catch {}
+export const reports = (n = 14) => db.prepare(`SELECT * FROM ads_reports ORDER BY day DESC LIMIT ?`).all(Number(n) || 14);
+if (process.env.NODE_ENV !== "test") { const t = setInterval(() => { reportTick().catch(() => {}); }, 15 * 60000); t.unref && t.unref(); }
+
+router.post("/objects/:id/status", (req, res) => send(res, setAnyStatus(req.params.id, req.body?.status, req.body?.confirm === true, req.body?.actor)));
+router.post("/adsets/:id/edit", (req, res) => send(res, editAdset(req.params.id, req.body?.patch || {}, req.body?.confirm === true, req.body?.actor)));
+router.post("/ads/:id/edit", express.json({ limit: "12mb" }), (req, res) => send(res, editAd(req.params.id, req.body?.patch || {}, req.body?.confirm === true, req.body?.actor)));
+router.get("/rules", (req, res) => soft(res, listRules().then(rows => ({ rows, templates: Object.fromEntries(Object.entries(RULE_TEMPLATES).map(([k, v]) => [k, v.need])) }))));
+router.post("/rules", (req, res) => send(res, createRule(req.body?.spec, req.body?.confirm === true, req.body?.actor)));
+router.post("/rules/:id", (req, res) => send(res, setRule(req.params.id, req.body?.status, req.body?.confirm === true, req.body?.actor)));
+router.post("/posts", express.json({ limit: "12mb" }), (req, res) => send(res, publishPost(req.body?.spec, req.body?.confirm === true, req.body?.actor)));
+router.get("/leadforms", (req, res) => soft(res, leadForms(req.query.page_id).then(rows => ({ rows }))));
+router.get("/leads", (req, res) => soft(res, formLeads(req.query.form_id, req.query.page_id, req.query.limit).then(rows => ({ rows }))));
+router.get("/breakdown", (req, res) => soft(res, breakdown(req.query).then(rows => ({ rows }))));
+router.get("/reports", (req, res) => res.json({ ok: true, rows: reports() }));
+router.post("/reports/now", (req, res) => send(res, dailyReport()));
