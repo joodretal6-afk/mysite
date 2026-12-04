@@ -305,7 +305,7 @@ $("rows").onclick = async (e) => {
 };
 const REG = ["عمان", "الزرقاء", "إربد", "البلقاء", "مادبا", "الكرك", "الطفيلة", "معان", "العقبة", "جرش", "عجلون", "المفرق"];
 $("nRegions").innerHTML = REG.map(r => `<label class="chip"><input type="checkbox" value="${r}"> ${r}</label>`).join("");
-j(API + "/pages").then(d => { $("nPage").innerHTML = (d.pages || []).map(p => `<option value="${esc(p.page_id)}">${esc(p.name)}</option>`).join(""); loadMedia(); });
+j(API + "/pages").then(d => { $("nPage").innerHTML = (d.pages || []).map(p => `<option value="${esc(p.page_id)}">${esc(p.name)}</option>`).join(""); });
 // الصورة بتتصغّر بالمتصفح (أقصى ضلع 1600 وJPEG) — أخف وأسرع، وفيسبوك بيقبلها
 let imgB64 = null; $("nImg").onchange = (e) => { const f = e.target.files[0]; if (!f) { imgB64 = null; return; } const img = new Image(); img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); imgB64 = c.toDataURL("image/jpeg", 0.88); URL.revokeObjectURL(img.src); }; img.src = URL.createObjectURL(f); };
 // 🎞️ معرض الوسائط: صور مصغّرة + تشغيل الفيديو داخل الصفحة
@@ -369,7 +369,6 @@ $("intAdd").onclick = () => { const v = $("intRes").value; if (!v) return; const
 async function loadAuds() { const d = await j(API + "/audiences"); AUDS = d.ok ? d.rows : [];
   const li = (k) => AUDS.map(a => `<label><input type="checkbox" class="${k}" value="${a.id}"> ${esc(a.name)} <span class="mut">(${esc(a.subtype)} · ${esc(a.size)})</span></label>`).join("") || `<span class="mut">${d.ok ? "ما في جماهير لسا" : esc(d.error || "")}</span>`;
   $("audInc").innerHTML = li("ai"); $("audExc").innerHTML = li("ax"); $("laSrc").innerHTML = AUDS.filter(a => a.subtype !== "LOOKALIKE").map(a => `<option value="${a.id}">${esc(a.name)} (${esc(a.size)})</option>`).join(""); }
-loadAuds();
 $("caGo").onclick = async () => { const [kind, event] = $("caKind").value.split(":"); const spec = { kind, days: Number($("caDays").value) || 180, ...(event ? { event } : {}), ...(kind === "buyers" && $("caAllPages").checked ? {} : { page_id: $("nPage").value }) };
   if (!confirm("إنشاء الجمهور بحساب الإعلانات؟")) return; $("audNote").textContent = "⏳…"; const r = await post(API + "/create/audience", { spec, confirm: true, actor: "owner:page" });
   $("audNote").textContent = r.ok ? "✅ " + r.summary : "❌ " + r.error; if (r.ok) loadAuds(); };
@@ -463,7 +462,6 @@ $("lGo").onclick = async () => { const pid = $("lPage").value; $("lOut").innerHT
 async function loadReps() { const d = await j(API + "/reports"); $("repOut").innerHTML = (d.rows || []).map(r => `<div class="card" style="box-shadow:none"><b>${esc(r.day)}</b><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${esc(r.text)}</pre></div>`).join("") || '<span class="mut">لسا ما في تقارير محفوظة — أول واحد بيوصل بكرة 9 الصبح، أو اكبس «تقرير مبارح هلأ».</span>'; }
 $("repNow").onclick = async () => { $("repOut").innerHTML = '<span class="mut">جاري…</span>'; const r = await post(API + "/reports/now"); $("repOut").innerHTML = r.ok ? `<div class="card" style="box-shadow:none"><pre style="white-space:pre-wrap;font:inherit;margin:0">${esc(r.text)}</pre></div>` : `<div class="warn">${esc(r.error)}</div>`; };
 j(API + "/pages").then(d => { const o = (d.pages || []).map(p => `<option value="${esc(p.page_id)}">${esc(p.name)}</option>`).join(""); $("pPage").innerHTML = o; $("lPage").innerHTML = o; ppv(); });
-loadRules();
 
 // ═══════════ الجزء الأخير: كل اللي بمدير الإعلانات ═══════════
 // — الأعمدة (مجموعات مثل مدير الإعلانات) + الجدول
@@ -532,7 +530,8 @@ $("accBox").onclick = async () => { const b = await j(API + "/billing"); modal("
 
 // — الدرج: 3 أوضاع (حملة جديدة / مجموعة بحملة موجودة / إعلان بمجموعة موجودة)
 let DMODE = { type: "new" };
-function openDrawer(m) { DMODE = m; const t = m.type; $("newBox").open = true;
+let _drawerLoaded = false;
+function openDrawer(m) { DMODE = m; const t = m.type; $("newBox").open = true; if (!_drawerLoaded) { _drawerLoaded = true; loadMedia(); loadAuds(); loadIg(); }
   document.querySelector(".dwh h2").textContent = t === "new" ? "إنشاء حملة جديدة" : t === "adset" ? `＋ مجموعة جديدة بالحملة «${m.name}»` : `＋ إعلان جديد بالمجموعة «${m.name}»`;
   $("nObj").style.display = t === "ad" ? "none" : ""; $("sSet").style.display = $("sAud").style.display = t === "ad" ? "none" : "";
   $("nBudget").closest("label").style.display = t === "ad" ? "none" : ""; $("nGo").textContent = t === "new" ? "✅ أنشئ الحملة (موقوفة)" : t === "adset" ? "✅ أضف المجموعة (موقوفة)" : "✅ أضف الإعلان (موقوف)"; livePv(); }
@@ -551,7 +550,7 @@ let LOCS = [], EXI = [], CARDS = [];
 $("locQ").oninput = (() => { let t; return () => { clearTimeout(t); t = setTimeout(async () => { const q = $("locQ").value.trim(); if (q.length < 2) return; const d = await j(`${API}/locales?q=${encodeURIComponent(q)}`); $("locRes").innerHTML = d.ok && d.rows.length ? d.rows.map(r => `<option value="${esc(JSON.stringify(r))}">${esc(r.name)}</option>`).join("") : `<option value="">${d.ok ? "ما في نتائج" : esc(d.error)}</option>`; }, 350); }; })();
 $("locAdd").onclick = () => { const v = $("locRes").value; if (!v) return; const r = JSON.parse(v); if (!LOCS.some(x => x.key === r.key)) LOCS.push(r); chips(LOCS, "locChips", x => x.name); };
 $("intEx").onclick = () => { const v = $("intRes").value; if (!v) return alert("ابحث عن اهتمام واختاره أول"); const r = JSON.parse(v); if (!EXI.some(i => i.id === r.id)) EXI.push({ id: r.id, name: r.name }); chips(EXI, "exChips", i => "⛔ " + i.name); };
-j(API + "/instagram").then(d => { if (d.ok) $("nIg").innerHTML += d.rows.map(r => `<option value="${r.id}">@${esc(r.username || r.id)}</option>`).join(""); });
+let _igDone = false; const loadIg = () => { if (_igDone) return; _igDone = true; j(API + "/instagram").then(d => { if (d.ok) $("nIg").innerHTML += d.rows.map(r => `<option value="${r.id}">@${esc(r.username || r.id)}</option>`).join(""); }); };
 document.querySelectorAll('input[name="fmt"]').forEach(r => r.onchange = () => { const car = document.querySelector('input[name="fmt"]:checked').value === "carousel"; $("carBox").style.display = car ? "" : "none"; $("carNote").textContent = car ? `${CARDS.length} كروت` : ""; });
 const isCar = () => document.querySelector('input[name="fmt"]:checked')?.value === "carousel";
 $("gal").addEventListener("click", (e) => { if (!isCar() || e.target.closest("[data-play]")) return; const c = e.target.closest(".mi"); if (!c) return; e.stopImmediatePropagation();
@@ -659,13 +658,18 @@ async function loadPlan() { const d = await j(API + "/plan"); $("planDay").textC
     : '<div class="mut">لسا ما في خطة لليوم — بتتجهّز لحالها الساعة 9 الصبح، أو اكبس «جهّز خطة اليوم هلأ».</div>';
   const c = await j(API + "/capi"); $("capiBox").innerHTML = `<b>📡 ربط الطلبات بفيسبوك (Conversions API)</b> ${c.configured ? `<span class="pill" style="background:#d7f2de;color:#1d7a35">مفعّل</span>` : `<span class="pill" style="background:#ffe9c7;color:#8a5a00">مش مفعّل</span>`}
     <div class="mut" style="margin-top:6px">كل طلب حقيقي من البوت بيرجع لفيسبوك كعملية شراء مربوطة بالزبون ⇒ فيسبوك بيتعلم مين بيشتري (مش بس مين بيراسل) وبيجيبلك ناس شبههم. التلفون بيطلع مشفّر بس.</div>
-    ${c.configured ? `<div style="margin-top:6px">انبعت: <b>${c.sent}</b> طلب${c.failed ? ` · فشل ${c.failed}` : ""}${c.last ? " · آخر إرسال " + esc(new Date(c.last).toLocaleString("en-GB")) : ""} <button class="b gray" id="capiNow">ابعت هلأ</button></div>${c.last_error ? `<div class="warn" style="margin-top:6px">${esc(c.last_error)}</div>` : ""}` : `<div class="warn" style="margin-top:6px">${esc(c.help)}</div>`}`;
+    ${c.configured ? `<div style="margin-top:6px">انبعت: <b>${c.sent}</b> طلب${c.failed ? ` · فشل ${c.failed}` : ""}${c.last ? " · آخر إرسال " + esc(new Date(c.last).toLocaleString("en-GB")) : ""} <button class="b gray" id="capiNow">ابعت هلأ</button></div>${c.last_error ? `<div class="warn" style="margin-top:6px">${esc(c.last_error)}</div>` : ""}` : `<div class="warn" style="margin-top:6px">${esc(c.help)}</div><button class="b primary" id="capiEn" style="margin-top:8px">⚡ فعّل تلقائياً</button>`}${(c.datasets || []).length ? `<div class="row" style="margin-top:6px">${c.datasets.map(d => `<span class="pill" title="${esc(d.error || "")}">${d.dataset_id ? "✅" : "⚠️"} ${esc(d.page_id)}</span>`).join("")}</div>` : ""}`;
+  const ce = $("capiEn"); if (ce) ce.onclick = async () => { ce.disabled = true; ce.textContent = "⏳ جاري…"; const r = await post(API + "/capi/enable"); if (r.ok) { toast(`✅ اتفعّل لـ ${r.pages.filter(x => x.dataset).length} صفحة`); const s2 = await post(API + "/capi/now"); } else alert("❌ " + (r.error || (r.pages || []).map(x => x.page + ": " + (x.error || "")).join("\n"))); loadPlan(); };
   const cn = $("capiNow"); if (cn) cn.onclick = async () => { const r = await post(API + "/capi/now"); toast(r.ok ? `📡 انبعت ${r.sent} طلب` + (r.error ? " — " + r.error : "") : "❌ " + r.error); loadPlan(); }; }
 $("planOut").addEventListener("click", async (e) => { const id = e.target.dataset.pl; if (!id) return; const okk = e.target.dataset.ok === "1"; if (okk && !confirm("تنفيذ الحركة على فيسبوك؟")) return;
   const r = await post(`${API}/plan/${id}`, { approve: okk, actor: "owner:page" }); toast(r.ok ? (okk ? "✅ اتنفّذت" : "⏭️ تخطّيت") : "❌ " + r.error); loadPlan(); if (okk) load(); });
 $("planBuild").onclick = async () => { $("planOut").innerHTML = '<span class="mut">مازن عم يحلل الحساب…</span>'; const r = await post(API + "/plan/build"); if (!r.ok) $("planOut").innerHTML = `<div class="warn">${esc(r.error)}</div>`; else loadPlan(); };
 $("weekBtn").onclick = async () => { const r = await j(API + "/weekly"); modal("🗓️ تقرير الأسبوع", r.ok ? `<pre style="white-space:pre-wrap;font:inherit;margin:0">${esc(r.text)}</pre>` : `<div class="warn">${esc(r.error)}</div>`, async () => ({ ok: true, summary: "" }), "تمام"); };
 $("tTabs").addEventListener("click", (e) => { const t = e.target.closest("[data-t]"); if (t && t.dataset.t === "plan") loadPlan(); });
+// 🛡️ تنبيه حد الطلبات
+async function rateBanner() { const r = await j(API + "/rate").catch(() => null); let b = $("rateBan"); if (!b) { b = document.createElement("div"); b.id = "rateBan"; b.className = "warn"; b.style.marginBottom = "12px"; $("stats").before(b); }
+  if (r && (r.cooling || r.stale_since)) { b.style.display = ""; b.innerHTML = r.cooling ? `⏳ فيسبوك طالب نهدّي (حد الطلبات). ${r.stale_since ? "بنعرض آخر أرقام محفوظة من " + esc(new Date(r.stale_since).toLocaleTimeString("en-GB")) + " — " : ""}بيرجع لحاله بعد ${r.minutes} دقيقة، وما بنبعت ولا طلب لفيسبوك لحد هداك الوقت.` : ""; if (!r.cooling) b.style.display = "none"; } else b.style.display = "none"; }
+setInterval(rateBanner, 60000); setTimeout(rateBanner, 2500);
 loadPlan();
 </script>
 </body>
