@@ -101,7 +101,7 @@ export const ACTIONS = {
   },
   ads_audience: {
     title: "إنشاء جمهور مخصص", method: "POST", path: "/admin/f-api/ads/create/audience",
-    params: { spec: "{kind: engagement|pixel|buyers, page_id, event: messaged|engaged|visited, days, pixel_id, name}" }, required: ["spec"], body: [], sensitive: true
+    params: { spec: "{kind: engagement|pixel|buyers|video|instagram, page_id, event, days, pixel_id, video_ids[], watched: 3s|thruplay|50|95, instagram_id, name}" }, required: ["spec"], body: [], sensitive: true
   },
   ads_lookalike: {
     title: "إنشاء جمهور شبيه (الأردن)", method: "POST", path: "/admin/f-api/ads/create/lookalike",
@@ -126,6 +126,26 @@ export const ACTIONS = {
   ads_object_status: {
     title: "تشغيل/إيقاف مجموعة أو إعلان", method: "POST", path: "/admin/f-api/ads/objects/{id}/status",
     params: { id: "رقم المجموعة/الإعلان", status: "ACTIVE | PAUSED" }, enums: { status: ["ACTIVE", "PAUSED"] }, required: ["id", "status"], body: [], sensitive: true
+  },
+  ads_add_adset: {
+    title: "＋ مجموعة إعلانية جديدة بحملة موجودة", method: "POST", path: "/admin/f-api/ads/campaigns/{id}/adsets",
+    params: { id: "رقم الحملة", spec: "نفس حقول المسودة (page_id, daily_budget, targeting, primary_text, video_id|image_hash|post_id|cards…)" }, required: ["id", "spec"], body: [], sensitive: true
+  },
+  ads_add_ad: {
+    title: "＋ إعلان جديد بمجموعة موجودة", method: "POST", path: "/admin/f-api/ads/adsets/{id}/ads",
+    params: { id: "رقم المجموعة", spec: "{primary_text, headline, video_id|image_hash|post_id|cards[2-10]}" }, required: ["id", "spec"], body: [], sensitive: true
+  },
+  ads_edit_campaign: {
+    title: "تعديل حملة (اسم/نهاية/سقف صرف)", method: "POST", path: "/admin/f-api/ads/campaigns/{id}/edit",
+    params: { id: "رقم الحملة", patch: "{name, stop_time, spend_cap}" }, required: ["id", "patch"], body: [], sensitive: true
+  },
+  ads_rename: {
+    title: "إعادة تسمية حملة/مجموعة/إعلان", method: "POST", path: "/admin/f-api/ads/objects/{id}/rename",
+    params: { id: "الرقم", name: "الاسم الجديد" }, required: ["id", "name"], body: [], sensitive: true
+  },
+  ads_abtest: {
+    title: "اختبار A/B (نسخة موقوفة بمتغيّر واحد)", method: "POST", path: "/admin/f-api/ads/adsets/{id}/abtest",
+    params: { id: "رقم المجموعة A", spec: "{variable: audience|creative|placement, targeting|primary_text|video_id|placements|positions}" }, required: ["id", "spec"], body: [], sensitive: true
   },
   ads_rule: {
     title: "قاعدة تلقائية لحماية الميزانية", method: "POST", path: "/admin/f-api/ads/rules",
@@ -305,7 +325,7 @@ export const DEPARTMENTS = [
           "بيستشير المدير وبيناقشه: بيسأل أسئلة توضيحية، بيقترح بدائل (جمهور/نص/ميزانية)، وبيعدّل حسب رأيه — وما بيخترع ولا رقم: كل رقم من أدوات الحساب أو قاعدة الطلبات.",
         pages: [P("/admin/f/ads", "إعلانات فيسبوك"), P("/admin/f/radar", "رادار السوق والمنافسين"), P("/admin/market", "دراسة السوق")],
         modules: ["ads"], tables: ["ads_actions_log"],
-        actions: ["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post", "team_task"] }
+        actions: ["ads_draft", "ads_campaign", "ads_audience", "ads_lookalike", "ads_status", "ads_budget", "ads_duplicate", "ads_edit_ad", "ads_edit_adset", "ads_object_status", "ads_rule", "ads_post", "ads_add_adset", "ads_add_ad", "ads_edit_campaign", "ads_rename", "ads_abtest", "team_task"] }
     ] },
 
   { id: "hr", name: "الموارد البشرية", kind: "office",

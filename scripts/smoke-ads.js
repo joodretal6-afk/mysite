@@ -183,4 +183,41 @@ ok(W2.every(w => !(w.method === "POST" && /ads$|campaigns$/.test(w.path) && w.bo
   ok(ea.ok && crCall && /نص جديد/.test(decodeURIComponent(crCall[2].replace(/\+/g, " "))) && upd && /CR2/.test(decodeURIComponent(upd[2])), "تعديل نص إعلان ⇒ كرييتيف جديد وربطه بالإعلان");
   calls.length = 0; await A.editAdset("66", { targeting: { age_min: 25, age_max: 40 } }, true, "test"); const up2 = calls.find(c => c[1] === "66");
   ok(up2 && /targeting/.test(decodeURIComponent(up2[2])), "تعديل استهداف مجموعة"); }
+// ── ما في حذف أبداً + إضافة جوّا الموجود + كاروسيل + عروض + جماهير فيديو + A/B + معاينات
+{ const calls = []; let failAt = null;
+  A._setFetch(async (u, o) => { const x = new URL(u), p = x.pathname.split("/v21.0/")[1]; const m = o?.method || "GET"; calls.push([m, p, o?.body ? String(o.body) : x.search]);
+    const J = (j, ok = true) => ({ ok, json: async () => j });
+    if (failAt && p.endsWith(failAt) && m === "POST") return J({ error: { code: 100, message: "boom" } }, false);
+    if (p === "C1" || p === "1001") return J({ id: "1001", name: "حملة", objective: "OUTCOME_ENGAGEMENT", daily_budget: "1000" });
+    if (p === "2002" && m === "GET") return J({ id: "2002", name: "مجموعة", destination_type: "MESSENGER", promoted_object: { page_id: "9" }, campaign: { objective: "OUTCOME_ENGAGEMENT" } });
+    if (/\/campaigns$/.test(p)) return J({ id: "NEWC" }); if (/\/adsets$/.test(p)) return J({ id: "NEWS" }); if (/\/adcreatives$/.test(p)) return J({ id: "NEWCR" }); if (/\/ads$/.test(p) && m === "POST") return J({ id: "NEWA" });
+    if (/copies$/.test(p)) return J({ copied_adset_id: "4004" }); if (/4004\/ads$/.test(p)) return J({ data: [{ id: "3003" }] }); if (p === "3003" && m === "GET") return J({ id: "3003", creative: { name: "c", object_story_spec: { page_id: "9", link_data: { message: "a", link: "x" } } } });
+    if (/previews$/.test(p)) return J({ data: [{ body: "<iframe src='x'></iframe>" }] });
+    if (p === "search") return J({ data: [{ key: "1882", name: "Amman", country_code: "JO" }] });
+    return J({ success: true, id: "X" }); });
+  failAt = "/ads"; let err = "";
+  try { await A.createCampaign({ page_id: "9", daily_budget: 5, primary_text: "x", image_hash: "H" }, true, "t"); } catch (e) { err = e.message; }
+  ok(!calls.some(c => c[0] === "DELETE") && /ضل موقوف/.test(err), "فشل بالنص ⇒ ولا حذف أبداً، الجزء بيضل موقوف ومبلّغ"); failAt = null;
+  calls.length = 0; const as = await A.addAdset("1001", { page_id: "9", daily_budget: 5, primary_text: "x", image_hash: "H", targeting: { regions: ["عمان"] } }, true, "t");
+  const asCall = calls.find(c => /\/adsets$/.test(c[1]) && c[0] === "POST"); ok(as.ok && /campaign_id=1001/.test(asCall[2]) && !/daily_budget/.test(asCall[2]), "＋ مجموعة جوّا حملة موجودة (CBO ⇒ بدون ميزانية مجموعة)");
+  calls.length = 0; const ad = await A.addAd("2002", { primary_text: "نص", image_hash: "H" }, true, "t"); const adCall = calls.find(c => /\/ads$/.test(c[1]) && c[0] === "POST");
+  ok(ad.ok && /adset_id=2002/.test(adCall[2]) && /MESSAGE_PAGE/.test(decodeURIComponent(calls.find(c => /adcreatives$/.test(c[1]))[2])), "＋ إعلان جوّا مجموعة موجودة بنفس هدفها");
+  const car = A.planCampaign({ page_id: "9", daily_budget: 5, primary_text: "x", cards: [{ image_hash: "a", headline: "1" }, { video_id: "77", headline: "2" }] }).payload.creative.object_story_spec.link_data;
+  ok(car.child_attachments.length === 2 && car.child_attachments[1].video_id === "77" && !car.image_hash, "كاروسيل بكروت صورة وفيديو");
+  let ce = false; try { A.planCampaign({ page_id: "9", daily_budget: 5, primary_text: "x", cards: [{ image_hash: "a" }] }); } catch { ce = true; } ok(ce, "كاروسيل بكرت واحد ⇒ مرفوض");
+  const cc = A.planCampaign({ page_id: "9", daily_budget: 5, primary_text: "x", bid_strategy: "cost_cap", bid_amount: 0.8 }).payload.adset; ok(cc.bid_strategy === "COST_CAP" && cc.bid_amount === 80, "حد التكلفة (Cost cap)");
+  const end = new Date(Date.now() + 5 * 86400000).toISOString(); const lt = A.planCampaign({ page_id: "9", daily_budget: 5, primary_text: "x", budget_type: "lifetime", lifetime_budget: 20, end_time: end }).payload.adset;
+  ok(lt.lifetime_budget === 2000 && !lt.daily_budget, "ميزانية كلية (Lifetime)");
+  const pos = A.buildTargeting({ positions: { facebook: ["feed", "story"], instagram: ["reels"] }, locales: [28], exclude_interests: [{ id: "6", name: "x" }] });
+  ok(pos.publisher_platforms.join() === "facebook,instagram" && pos.instagram_positions[0] === "reels" && pos.locales[0] === 28 && pos.exclusions.interests[0].id === "6", "أماكن يدوية + لغات + استثناء اهتمامات");
+  const ig = A.planCampaign({ page_id: "9", daily_budget: 5, primary_text: "x", image_hash: "H", instagram_id: "555" }).payload.creative.object_story_spec; ok(ig.instagram_user_id === "555", "هوية إنستغرام بالإعلان");
+  const va = A.planAudience({ kind: "video", video_ids: ["77"], watched: "95", days: 60 }).payload.rule.inclusions.rules[0]; ok(va.event_sources[0].type === "video" && va.filter.filters[0].value === "video_completed", "جمهور شاهدوا 95% من فيديو");
+  ok(A.planAudience({ kind: "instagram", instagram_id: "555" }).payload.rule.inclusions.rules[0].event_sources[0].type === "ig_business", "جمهور متفاعلين إنستغرام");
+  calls.length = 0; const ab = await A.abTest("2002", { variable: "creative", primary_text: "نص B" }, true, "t"); ok(ab.ok && ab.b === "4004" && calls.some(c => /copies$/.test(c[1])) && calls.some(c => c[1] === "3003" && c[0] === "POST"), "A/B: نسخة موقوفة + تغيير الإعلان");
+  const pv = await A.adPreviews("3003", "INSTAGRAM_REELS,MOBILE_FEED_STANDARD"); ok(pv.length === 2 && /iframe/.test(pv[0].html), "معاينات فيسبوك الحقيقية");
+  let ne = false; try { await A.renameObject("5", "x"); } catch (e) { ne = e.needConfirm; } ok(ne, "إعادة تسمية بدون تأكيد ⇒ ما بتنبعت");
+  ok(!calls.some(c => c[0] === "DELETE"), "ولا طلب DELETE لحملة/مجموعة/إعلان بكل العمليات"); }
+{ const calls = []; A._setFetch(async (u, o) => { calls.push(o?.method || "GET"); return { ok: true, json: async () => ({ id: "1001", name: "حملة", objective: "OUTCOME_ENGAGEMENT" }) }; });
+  let blocked = false; try { await A.setRule("1001", "DELETED", true, "t"); } catch (e) { blocked = /مش قاعدة/.test(e.message); }
+  ok(blocked && !calls.includes("DELETE"), "رقم حملة بمسار حذف القواعد ⇒ مرفوض وما في حذف"); }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);
