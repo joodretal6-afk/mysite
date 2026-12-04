@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المشتريات الذكية</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#b7791f;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;gap:12px;align-items:center}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.tabs button{flex:none;border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer}
+.tabs button.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px;box-shadow:var(--sh)}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.kpi{background:var(--soft);border-radius:8px;padding:8px 12px;min-width:110px}.kpi b{display:block;font-size:18px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mut);font-weight:600;background:var(--soft)}
+.pill{border-radius:10px;padding:1px 8px;font-size:12px;background:#e4e6eb}.bad{background:#ffebee;color:var(--bad)}.warn{background:#fff4e0;color:var(--amber)}.ok{background:#e6f4ea;color:var(--green)}
+.miss{background:#fff8e1;border:1px dashed #f0c36d;border-radius:8px;padding:10px;margin-top:8px}
+textarea{width:100%;font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:6px;min-height:80px}
+button.b{border:0;border-radius:6px;padding:6px 12px;background:var(--blue);color:#fff;font:inherit;font-size:13px;cursor:pointer}
+input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:7px 10px;width:100%}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end}
+@media(max-width:600px){main{padding:10px}}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🧠</span>المشتريات الذكية</h1><span class="sp"></span><a href="/admin/f/procure">← المشتريات والموردين</a></header>
+<main>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+</main>
+<script>
+const API="/admin/f-api/procurement-plus",$=id=>document.getElementById(id),esc=s=>String(s??"—").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const F=[
+ ["runway","⏳ متى بخلص الصنف","سرعة البيع الحقيقية آخر 30 يوم ÷ الرصيد، وآخر يوم لازم تطلب فيه حسب مدة توريد المورد.",[["item","الصنف"],["stock","الرصيد"],["daily","بيع/يوم"],["days_left","أيام متبقية"],["stockout_date","بخلص"],["order_by","اطلب قبل"],["supplier","المورد"],["status","الحالة"]]],
+ ["creep","📈 زحف الأسعار","آخر سعر شراء مقابل وسيط الأسعار السابقة لنفس الصنف.",[["item","الصنف"],["last_price","آخر سعر"],["median_before","المعدل قبل"],["change_pct","التغيّر %"],["since_first_pct","من أول شراء %"],["last_supplier","المورد"],["verdict","الحكم"]]],
+ ["leak","💸 تسريب الفلوس","مشتريات دفعت فيها أكثر من أرخص سعر مسجّل عند مورد ثاني (آخر 90 يوم).",[["at","التاريخ"],["item","الصنف"],["bought_from","من"],["paid","دفعت"],["cheaper","أرخص عند"],["cheaper_price","سعره"],["qty","الكمية"],["extra","زيادة"]]],
+ ["risk","🧷 الاعتماد على مورد واحد","حصة كل مورد من الإنفاق، ومؤشر التركّز، والأصناف اللي إلها مصدر وحيد.",[["supplier","المورد"],["spend","الإنفاق"],["share_pct","الحصة %"],["items","أصناف"]]],
+ ["stale","🗓️ أسعار قديمة + رسالة جاهزة","موردين أسعارهم عنا أقدم من 30 يوم — رسالة طلب أسعار جاهزة تنسخها وتبعتها إنت.",null],
+ ["sla","⏱️ تأخير الطلبيات","أوامر شراء مرسلة تجاوزت موعدها + رسالة متابعة جاهزة.",null],
+ ["cashplan","💰 تقويم الدفع للموردين","كم لازم تجهّز كاش للموردين خلال الأيام الجاية حسب شروط الدفع.",[["supplier","المورد"],["bill_id","فاتورة"],["open","المتبقي"],["terms","الشروط"],["due","الاستحقاق"],["days_to_due","بعد (يوم)"]]],
+ ["deadbuy","🧊 فلوس نايمة","أصناف بالمخزن ما بتنباع أو بتكفي أكثر من شهرين — وقّف شراءها.",[["item","الصنف"],["stock","الرصيد"],["tied_cash","فلوس محجوزة"],["daily_sales","بيع/يوم"],["cover_days","بيكفي (يوم)"],["last_bought","آخر شراء"],["advice","النصيحة"]]],
+ ["squeeze","📉 ضغط الهامش","أصناف هامشها أقل من 15% أو سالب، والسعر العادل المقترح.",[["item","الصنف"],["cost","الكلفة"],["price","سعر البيع"],["margin_pct","الهامش %"],["fair_price","سعر مقترح"],["verdict","الحكم"]]],
+ ["whatif","🧮 لو اشتريت بالجملة؟","احسب التوفير والفلوس المحجوزة وكم يوم بتكفيك الكمية قبل ما تشتري.",null]];
+let cur=(()=>{try{return localStorage.getItem("pp_tab")}catch{return null}})()||"runway";
+function tabs(){$("tabs").innerHTML=F.map(f=>`<button class="${f[0]==cur?"on":""}" onclick="go('${f[0]}')">${f[1]}</button>`).join("")}
+function go(k){cur=k;try{localStorage.setItem("pp_tab",k)}catch{}tabs();load()}
+function table(rows,cols){if(!rows||!rows.length)return`<p class="mut">ما في شي يستاهل التنبيه هلأ ✅</p>`;return`<div class="tw"><table><tr>${cols.map(c=>`<th>${c[1]}</th>`).join("")}</tr>${rows.map(r=>`<tr>${cols.map(c=>`<td>${cell(c[0],r[c[0]],r)}</td>`).join("")}</tr>`).join("")}</table></div>`}
+function cell(k,v,r){if(k==="status"){const m={out:"bad",late:"bad",soon:"warn",ok:"ok"}[r.level]||"";return`<span class="pill ${m}">${esc(v)}</span>`}if(/pct/.test(k)&&v!=null)return`<span class="pill ${v<0&&k=="margin_pct"||v>10&&k!="margin_pct"&&k!="share_pct"?"bad":""}">${v}%</span>`;return esc(v)}
+const kpi=(l,v)=>`<div class="kpi"><span class="mut">${l}</span><b>${esc(v)}</b></div>`;
+const miss=d=>d.missing?`<div class="miss">⚠️ ${esc(d.note)}</div>`:(d.note?`<p class="mut">ℹ️ ${esc(d.note)}</p>`:"");
+function drafts(rows,head){if(!rows.length)return`<p class="mut">ما في شي ✅</p>`;return rows.map((r,i)=>`<div class="card" style="box-shadow:none">${head(r)}<textarea id="d${i}">${esc(r.draft)}</textarea><button class="b" onclick="navigator.clipboard.writeText($('d${i}').value);this.textContent='انسخت ✓'">نسخ الرسالة</button></div>`).join("")}
+async function load(){
+ const f=F.find(x=>x[0]==cur);const v=$("view");v.innerHTML=`<div class="card"><h2>${f[1]}</h2><p class="mut">${f[2]}</p><div id="body">جاري التحميل…</div></div>`;
+ if(cur==="whatif"){$("body").innerHTML=`<div class="form"><label>الصنف<input id="wi"></label><label>الكمية<input id="wq" type="number"></label><label>سعر الوحدة<input id="wp" type="number" step="0.01"></label><button class="b" onclick="wi()">احسب</button></div><div id="wo"></div>`;return}
+ let d;try{d=await (await fetch(API+"/"+cur)).json()}catch(e){$("body").innerHTML=`<div class="miss">تعذّر التحميل</div>`;return}
+ if(d.ok===false){$("body").innerHTML=`<div class="miss">${esc(d.error)}</div>`;return}
+ let h=miss(d);
+ if(cur==="leak")h+=`<div class="kpis">${kpi("مجموع الزيادة",d.total_leak)}${kpi("عمليات",d.rows.length)}</div>`;
+ if(cur==="risk")h+=`<div class="kpis">${kpi("الإنفاق",d.total_spend)}${kpi("مؤشر التركّز (HHI)",d.hhi)}${kpi("مستوى الخطر",d.level)}</div>`;
+ if(cur==="cashplan"&&d.buckets)h+=`<div class="kpis">${kpi("متأخر",d.buckets.overdue)}${kpi("خلال 7 أيام",d.buckets.d7)}${kpi("خلال 14",d.buckets.d14)}${kpi("خلال 30",d.buckets.d30)}${kpi("بدون موعد",d.buckets.unknown)}</div>`;
+ if(cur==="deadbuy")h+=`<div class="kpis">${kpi("فلوس نايمة",d.total_tied)}</div>`;
+ if(cur==="stale")h+=drafts(d.rows,r=>`<b>${esc(r.supplier)}</b> <span class="mut">— ${r.items} صنف، أقدم سعر من ${r.oldest_days} يوم${r.has_phone?"":" · ما إلو رقم مسجّل"}</span>`);
+ else if(cur==="sla")h+=drafts(d.rows,r=>`<b>طلبية #${r.order_id} — ${esc(r.supplier)}</b> <span class="pill ${r.level=="late"?"bad":r.level=="today"?"warn":""}">${r.late_days==null?"موعد مجهول":r.late_days>0?"متأخرة "+r.late_days+" يوم":"باقي "+(-r.late_days)+" يوم"}</span> <span class="mut">${esc(r.basis)}</span>`);
+ else h+=table(d.rows,f[3]);
+ if(cur==="risk"&&d.single_source)h+=`<h3 style="font-size:14px">أصناف بمصدر وحيد</h3>`+table(d.single_source,[["item","الصنف"],["only_supplier","المورد الوحيد"],["advice","النصيحة"]]);
+ $("body").innerHTML=h}
+async function wi(){const q=new URLSearchParams({item:$("wi").value,qty:$("wq").value,price:$("wp").value});const d=await (await fetch(API+"/whatif?"+q)).json();
+ $("wo").innerHTML=d.ok===false?`<div class="miss">${esc(d.error)}</div>`:d.missing?miss(d):`<div class="kpis">${kpi("كاش طالع",d.cash_out)}${kpi("التوفير",d.saving??"الكلفة الحالية مش مسجّلة")}${kpi("بيع/يوم",d.daily_sales)}${kpi("بتكفي (يوم)",d.cover_days??"—")}</div><p><b>${esc(d.verdict)}</b></p>`}
+tabs();load();
+</script>
+</body>
+</html>

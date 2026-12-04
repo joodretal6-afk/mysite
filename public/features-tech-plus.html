@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مختبر التقنية والذكاء</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:10px;align-items:center}
+header h1{margin:0;font-size:17px;flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+.logo{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;margin-left:8px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit;font-size:13px;white-space:nowrap}
+.chip.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+.card{background:#fff;border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,.08);padding:16px;margin-top:12px}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th{background:var(--soft);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}
+.kpi{background:var(--soft);border-radius:8px;padding:10px}.kpi b{display:block;font-size:20px}
+.ok{color:var(--green)}.warn{color:#b07d00}.alarm,.bad{color:var(--bad)}
+.miss{background:#fff4e5;border:1px solid #ffd79a;border-radius:8px;padding:10px;margin-top:10px}
+.bar{height:8px;background:var(--blue);border-radius:4px}
+.draft{background:var(--soft);border-radius:6px;padding:8px;font-size:12.5px}
+button.b{border:0;border-radius:6px;padding:5px 10px;background:#e4e6eb;cursor:pointer;font:inherit;font-size:12px}
+.hours{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;margin-top:10px;align-items:end;height:80px}
+.hours div{background:var(--blue);border-radius:2px 2px 0 0;min-height:1px}
+@media(max-width:600px){main{padding:10px}}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🧠</span>مختبر التقنية والذكاء</h1><a href="/admin">رجوع ←</a></header>
+<main>
+<div class="tabs" id="tabs"></div>
+<div class="card" id="view"><p class="mut">جاري التحميل…</p></div>
+<p class="mut">كل الأرقام من بيانات المنصة الحقيقية. أي رسالة هون مسودة — ما في إرسال تلقائي لأي زبون.</p>
+</main>
+<script>
+const API = "/admin/f-api/tech-plus/";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const t = ms => ms ? new Date(ms).toLocaleString("ar-JO", { dateStyle: "short", timeStyle: "short" }) : "—";
+const table = (cols, rows) => rows.length ? `<div class="tw"><table><tr>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>${rows.map(r => `<tr>${cols.map(c => `<td>${c[1](r)}</td>`).join("")}</tr>`).join("")}</table></div>` : `<p class="mut">ما في بيانات بالفترة هاي.</p>`;
+const kpis = arr => `<div class="kpis">${arr.map(([l, v, c]) => `<div class="kpi"><span class="mut">${l}</span><b class="${c || ""}">${v ?? "—"}</b></div>`).join("")}</div>`;
+const missBox = d => d.missing && d.missing.length ? `<div class="miss">⚠️ بيانات ناقصة: الجداول <b>${d.missing.join("، ")}</b> مش موجودة — الميزة بتشتغل أول ما تتعبى.</div>` : "";
+function copy(btn) { navigator.clipboard?.writeText(btn.previousElementSibling.textContent); btn.textContent = "انسخت ✓"; }
+
+const F = [
+  { id: "silence", name: "🔔 جرس الصمت", desc: "بيكشف إذا البوت أو الطلبات أو الويبهوك سكتوا أكثر من الطبيعي (مقارنة بفجوات آخر 14 يوم).",
+    r: d => (d.bot_down ? `<div class="miss bad">🚨 الزبائن بيكتبوا والبوت ما بيرد — احتمال عطل توكن أو ذكاء اصطناعي.</div>` : "") +
+      table([["المؤشر", x => esc(x.label)], ["الحالة", x => `<b class="${x.status}">${esc(x.text)}</b>`], ["صامت من (دقيقة)", x => x.silent_min ?? "—"], ["أطول فجوة طبيعية", x => x.normal_max_gap_min ?? "—"]], d.items) },
+  { id: "sla", name: "⏱️ سرعة رد البوت", desc: "الوسيط ونسبة الردود خلال 60 ثانية لكل صفحة، وأبطأ المحادثات.",
+    r: d => table([["الصفحة", x => esc(x.page_name)], ["ردود", x => x.replies], ["الوسيط (ث)", x => x.median_sec], ["ضمن SLA", x => x.within_sla_pct + "%"]], d.pages) +
+      `<h3>أبطأ الحالات</h3>` + table([["الصفحة", x => esc(x.page_name)], ["زبون", x => esc(x.sender)], ["ثواني", x => `<b class="bad">${x.seconds}</b>`], ["الرسالة", x => esc(x.text)], ["متى", x => t(x.at)]], d.slow) },
+  { id: "funnel", name: "🔻 قمع التحويل", desc: "من كل 100 واحد كتب للصفحة: كم ردّ عليه البوت، كم طلب، كم استلم (30 يوم).",
+    r: d => (d.best ? kpis([["أفضل صفحة تحويلاً", esc(d.best), "ok"]]) : "") + table([["الصفحة", x => esc(x.page_name)], ["كتبوا", x => x.chatted], ["انرد عليهم", x => x.answered], ["طلبوا", x => x.ordered], ["استلموا", x => x.delivered], ["كل طلباتهم ملغية", x => x.cancelled], ["التحويل", x => `<b>${x.conv_pct}%</b>`]], d.pages) },
+  { id: "lost", name: "🎣 طلبات ضايعة", desc: "زبائن سألوا عن سعر/توصيل/طلب وسكتوا +24 ساعة بدون أي طلب — مع مسودة متابعة تنسخها وتبعتها بإيدك.",
+    r: d => kpis([["عدد الفرص", d.total ?? 0, "warn"]]) + table([["الصفحة", x => esc(x.page_name)], ["زبون", x => esc(x.sender)], ["قال", x => esc(x.intent_text)], ["ساكت من", x => x.hours_silent + " س"], ["مسودة", x => `<div class="draft">${esc(x.draft)}</div><button class="b" onclick="copy(this)">نسخ</button>`]], d.items || []) },
+  { id: "loops", name: "🔁 لفّات البوت", desc: "محادثات البوت فيها كرر نفس الرد 3 مرات أو أكثر — علامة إنه علق وما فهم الزبون.",
+    r: d => `<h3>أكثر ردود بتعلّق</h3>` + table([["الرد", x => esc(x.reply)], ["بكم محادثة", x => x.convs]], d.top_stuck_replies || []) + `<h3>الحالات</h3>` + table([["الصفحة", x => esc(x.page_name)], ["زبون", x => esc(x.sender)], ["تكرار", x => `<b class="bad">${x.repeats}×</b>`], ["الرد", x => esc(x.reply)]], d.items || []) },
+  { id: "dropoff", name: "🚪 آخر رد قبل الهروب", desc: "آخر رسالة بعتها البوت قبل ما الزبون يختفي (48 ساعة) بدون طلب. الأعلى = أول رد لازم يتعاد صياغته.",
+    r: d => kpis([["محادثات انقطعت", d.total_abandoned ?? 0]]) + table([["رد البوت", x => esc(x.reply)], ["مرات", x => x.abandoned], ["النسبة", x => `${x.share_pct}% <div class="bar" style="width:${Math.min(100, x.share_pct)}%"></div>`]], d.items || []) + `<p class="mut">${esc(d.tip || "")}</p>` },
+  { id: "training", name: "🎓 أثر التعليم", desc: "لكل تعديل بغرفة تعليم البوت: نسبة التحويل 7 أيام قبل مقابل 7 أيام بعد.",
+    r: d => table([["التعديل", x => esc(x.summary || x.kind) + (x.undone ? " <span class='mut'>(متراجع عنه)</span>" : "")], ["متى", x => t(x.at)], ["قبل", x => x.before.conv_pct == null ? "—" : `${x.before.conv_pct}% (${x.before.orders}/${x.before.chats})`], ["بعد", x => x.after.conv_pct == null ? "—" : `${x.after.conv_pct}% (${x.after.orders}/${x.after.chats})`], ["الحكم", x => esc(x.verdict)]], d.items || []) },
+  { id: "handoffs", name: "🙋 خريطة التحويل للموظف", desc: "ليش البوت بيحوّل لإنسان، وبأي ساعة، وكم بتاخد لتنسكّر.",
+    r: d => kpis([["تحويلات", d.total], ["مفتوحة", d.open, d.open ? "warn" : "ok"], ["ساعة الذروة", d.peak_hour == null ? "—" : d.peak_hour + ":00"], ["وسيط الإغلاق (د)", d.median_close_min]]) +
+      `<div class="hours">${(d.hours || []).map((v, i) => `<div title="${i}:00 → ${v}" style="height:${Math.max(...d.hours) ? 100 * v / Math.max(...d.hours) : 0}%"></div>`).join("")}</div><p class="mut">من 0:00 لـ 23:00 (توقيت عمّان)</p>` +
+      table([["السبب", x => esc(x.reason)], ["عدد", x => x.n]], d.reasons || []) },
+  { id: "extraction", name: "🧾 دقة استخراج الطلب", desc: "قديش البوت بيسحب بيانات الطلب صح: رقم أردني صالح، منطقة، مبلغ، أصناف — علامة من 100 لكل صفحة.",
+    r: d => table([["الصفحة", x => esc(x.page_name)], ["طلبات", x => x.orders], ["العلامة", x => `<b class="${x.score >= 90 ? "ok" : x.score >= 70 ? "warn" : "bad"}">${x.score ?? "—"}</b>`], ["رقم غلط", x => x.bad_phone], ["بلا منطقة", x => x.no_area], ["مبلغ صفر", x => x.zero_total], ["بلا أصناف", x => x.no_items], ["طلبات للمراجعة", x => x.bad_ids.map(b => `#${b.id} (${b.issues.join("/")})`).join("، ")]], d.pages || []) },
+  { id: "forecast", name: "📈 توقّع الضغط", desc: "متوسط الرسائل الواردة لكل ساعة بنفس اليوم آخر 4 أسابيع → شو متوقع بالـ 24 ساعة الجاية.",
+    r: d => kpis([["عينات", d.samples]]) + `<p><b>${esc(d.advice || "")}</b></p>` + (d.next24?.length ? `<div class="hours">${d.next24.map(x => { const m = Math.max(...d.next24.map(y => y.expected)) || 1; return `<div title="${x.day} ${x.hour}:00 → ${x.expected}" style="height:${100 * x.expected / m}%"></div>`; }).join("")}</div><p class="mut">من الساعة الجاية لـ 24 ساعة قدام</p>` : "") },
+];
+
+const tabs = document.getElementById("tabs"), view = document.getElementById("view");
+let cur = (() => { try { return localStorage.getItem("techplus.tab") } catch { return null } })() || F[0].id;
+function drawTabs() { tabs.innerHTML = F.map(f => `<button class="chip ${f.id === cur ? "on" : ""}" data-id="${f.id}">${f.name}</button>`).join(""); }
+tabs.onclick = e => { const b = e.target.closest("[data-id]"); if (!b) return; cur = b.dataset.id; try { localStorage.setItem("techplus.tab", cur) } catch {} drawTabs(); load(); };
+async function load() {
+  const f = F.find(x => x.id === cur) || F[0];
+  view.innerHTML = `<h2>${f.name}</h2><p class="mut">${f.desc}</p><p class="mut">جاري التحميل…</p>`;
+  try {
+    const d = await (await fetch(API + f.id, { credentials: "same-origin" })).json();
+    if (!d.ok) throw new Error(d.error || "خطأ");
+    view.innerHTML = `<h2>${f.name}</h2><p class="mut">${f.desc}</p>` + missBox(d) + f.r(d);
+  } catch (e) { view.innerHTML = `<h2>${f.name}</h2><div class="miss bad">تعذّر التحميل: ${esc(e.message)}</div>`; }
+}
+drawTabs(); load();
+</script>
+</body>
+</html>

@@ -34,7 +34,8 @@ const SLUGS = [
   // ── مقر الشركة ثلاثي الأبعاد (محاكي الشركة، مربوط بالبيانات الحقيقية) ──
   "hq",
   // ── شبكة الترابط: ناقل الأحداث + ملف الزبون 360 + نبض الشركة + الربط التلقائي ──
-  "events", "customer360", "pulse", "automations"
+  "events", "customer360", "pulse", "automations",
+  "exec-plus", "meetings-plus", "sales-plus", "service-plus", "crm-plus", "finance-plus", "warehouse-plus", "shipping-plus", "procurement-plus", "ops-plus", "growth-plus", "hr-plus", "tech-plus"
 ];
 
 export async function loadFeatures() {
@@ -52,5 +53,18 @@ export async function loadFeatures() {
   }
   // تشغيل ردود الفعل التلقائية بين الأقسام مرة وحدة (AUTOMATIONS=0 للتعطيل)
   try { (await import("./automations.js")).start(); } catch (e) { console.error("automations:", e && e.message); }
+  try { const m = await import("./exec-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("exec-plus:", e && e.message); }
+  try { const m = await import("./meetings-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("meetings-plus:", e && e.message); }
+  try { const m = await import("./sales-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("sales-plus:", e && e.message); }
+  try { const m = await import("./service-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("service-plus:", e && e.message); }
+  try { const m = await import("./crm-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("crm-plus:", e && e.message); }
+  try { const m = await import("./finance-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("finance-plus:", e && e.message); }
+  try { const m = await import("./warehouse-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("warehouse-plus:", e && e.message); }
+  try { const m = await import("./shipping-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("shipping-plus:", e && e.message); }
+  try { const m = await import("./procurement-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("procurement-plus:", e && e.message); }
+  try { const m = await import("./ops-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("ops-plus:", e && e.message); }
+  try { const m = await import("./growth-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("growth-plus:", e && e.message); }
+  try { const m = await import("./hr-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("hr-plus:", e && e.message); }
+  try { const m = await import("./tech-plus.js"); if (typeof m.start === "function") m.start(); } catch (e) { console.error("tech-plus:", e && e.message); }
   return loaded;
 }

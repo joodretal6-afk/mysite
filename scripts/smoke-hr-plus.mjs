@@ -1,0 +1,63 @@
+import fs from "fs";
+const DB = "./data/smoke-hr-plus.db";
+const clean = () => { for (const f of [DB, DB + "-wal", DB + "-shm"]) try { fs.unlinkSync(f); } catch {} };
+clean();
+process.env.DB_PATH = DB;
+const { db } = await import("../src/db/database.js");
+await import("../src/features/team.js").catch((e) => console.log("team import:", e.message));
+const M = await import("../src/features/hr-plus.js");
+let bad = 0; const t = (n, c) => { console.log((c ? "✅ " : "❌ ") + n); if (!c) bad++; };
+const now = Date.now(), H = 36e5, D = 864e5, day = (ms) => new Date(ms + 3 * H).toISOString().slice(0, 10);
+try {
+  t("empty → missing", M.workload({ now }).missing && M.staffing({ now }).missing && M.pulse({ now }).missing);
+  const it = db.prepare("INSERT INTO team_tasks (title,assignee,status,priority,due_day,created_at) VALUES (?,?,?,?,?,?)");
+  for (let i = 0; i < 5; i++) it.run("مهمة " + i, "أحمد", "جديدة", i ? "عادية" : "عالية", day(now - 3 * D), now - 10 * D);
+  it.run("ترتيب الرفوف", "سارة", "جارية", "منخفضة", "", now - D);
+  it.run("يتيمة", "", "جديدة", "عادية", "", now - D);
+  const done = it.run("منجزة", "سارة", "منجزة", "عادية", "", now - 2 * D).lastInsertRowid;
+  const w = M.workload({ now });
+  t("workload overload + move suggestion", w.people[0].person === "أحمد" && w.people[0].state === "محمّل زيادة" && w.suggestions.some((s) => s.includes("سارة")));
+  const o = M.overdueQueue({ now });
+  t("overdue ranks high priority first", o.items[0].title === "مهمة 0" && o.late === 5);
+  t("ack hides task", M.ack("task", o.items[0].id).ok && M.overdueQueue({ now }).items[0].title !== "مهمة 0");
+  const im = db.prepare("INSERT INTO messages (page_id,page_name,sender_id,direction,body,created_at) VALUES ('p','ص',?,'in','مرحبا',?)");
+  const base = Date.UTC(2026, 0, 1) - 3 * H;
+  for (let i = 0; i < 280; i++) im.run("s" + i, now - (i % 28) * D - ((now + 3 * H) % D) + (i % 2 ? 20 : 14) * H);
+  const s = M.staffing({ now, capacity: 1, growth: 100 });
+  t("staffing per hour", s.per_hour.length === 24 && s.per_hour[20].msgs === 10 && s.per_hour[20].agents === 10 && s.peak.msgs === 10);
+  db.prepare("INSERT INTO handoffs (session_key,page_id,page_name,sender_id,reason,snippet,paused,status,created_at,updated_at) VALUES ('a','p','ص','s1','غضب','وين الطلب',1,'open',?,?),('b','p','ص','s2','يطلب موظف','',0,'open',?,?),('c','p','ص','s3','غضب','',0,'closed',?,?)")
+    .run(now - 45 * 60000, now, now - 5 * 60000, now, now - D, now - D + 20 * 60000);
+  const h = M.handoffSla({ now });
+  t("handoff sla", h.open === 2 && h.breached === 1 && h.items[0].paused && h.median_close_min === 20 && h.reasons[0].reason === "غضب");
+  const al = db.prepare("INSERT INTO activity_log (username,action,detail,created_at) VALUES (?,?,'',?)");
+  for (let i = 0; i < 20; i++) al.run("أحمد", "x", now - (i % 26) * D - ((now + 3 * H) % D) + 23 * H - D);
+  for (let i = 0; i < 30; i++) al.run("سارة", "x", now - 8 * D - (i % 10) * D);
+  const p = M.pulse({ now });
+  const ah = p.people.find((x) => x.user === "أحمد"), sa = p.people.find((x) => x.user === "سارة");
+  t("pulse burnout + drop", ah.after_hours_pct === 100 && ah.flags.length > 0 && sa.flags.some((f) => f.includes("نازل")));
+  const ic = db.prepare("INSERT INTO team_checklist (item,day,done) VALUES (?,?,?)");
+  for (let i = 0; i < 4; i++) { ic.run("فحص البراد", day(now - i * D), i ? 0 : 1); ic.run("عد الكاش", day(now - i * D), 1); }
+  const c = M.checklistDiscipline({ now });
+  t("checklist", c.days_logged === 4 && c.most_skipped[0].item === "فحص البراد" && c.most_skipped[0].miss_pct === 75 && c.full_streak === 1);
+  const io = db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,area,phone,status,created_at,cancel_reason) VALUES ('p','ص','x','جبنة',?,'عمان','079',?,?,?)");
+  io.run(20, "تم التسليم", now - 2 * D, ""); io.run(30, "ملغي", now - D, "السعر غالي"); io.run(10, "جديد", now, "");
+  db.prepare("INSERT INTO team_shifts (author,note,created_at) VALUES ('سارة','تسليم',?)").run(now);
+  const g = M.handoverGaps({ now });
+  t("handover gaps", g.busy_days === 3 && g.gaps.length === 2 && g.writers[0].author === "سارة");
+  db.prepare("INSERT INTO users (username,password_hash,created_at) VALUES ('أحمد','x',?),('قديم','x',?)").run(now, now);
+  const a = M.accessAudit({ now });
+  t("access audit flags unused", a.risky === 1 && a.users[0].username === "قديم");
+  db.prepare("INSERT INTO team_sop (title,content,updated_at) VALUES ('التعامل مع زبون غضب','خطوات طويلة كفاية لشرح التعامل مع الزبون الغاضب وتهدئته وحل المشكلة بسرعة وتوثيقها بسجل الشفت ومتابعة الطلب لحد التسليم',?),('قديم','',?)").run(now, now - 200 * D);
+  const sp = M.sopGaps({ now });
+  t("sop gaps", sp.uncovered.some((u) => u.topic === "السعر غالي") && !sp.uncovered.some((u) => u.topic === "غضب") && sp.stale.length === 1 && sp.thin.length === 1);
+  const sc = M.scorecards({ now });
+  const sara = sc.cards.find((x) => x.name === "سارة");
+  t("scorecards + draft", sara.done7 === 1 && sara.notes7 === 1 && sara.draft.includes("سارة") && sc.cards.find((x) => x.name === "أحمد").overdue === 5);
+  t("done snapshot", !!db.prepare("SELECT 1 FROM hr_plus_task_done WHERE task_id=?").get(done));
+  await M.start(); await M.start(); t("start idempotent", true);
+  t("router exported", typeof M.router === "function" && M.slug === "hr-plus");
+} catch (e) { console.log("❌ crash:", e.stack); bad++; }
+try { db.close?.(); } catch {}
+clean();
+console.log(bad ? `❌ ${bad} فشل` : "✅ كل الفحوصات نجحت");
+process.exit(bad ? 1 : 0);

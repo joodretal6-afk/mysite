@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الموارد البشرية بلس</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;align-items:center;gap:12px}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.chip{border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit;font-size:13px;white-space:nowrap}.chip.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:14px}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--soft);border-radius:8px;padding:10px}.kpi b{display:block;font-size:20px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th{color:var(--mut);font-weight:600}
+.tw{overflow-x:auto}.bad{color:var(--bad);font-weight:600}.ok{color:var(--green)}.amb{color:#b07d00}
+.pill{display:inline-block;border-radius:20px;padding:2px 8px;font-size:12px;background:var(--soft)}.pill.r{background:#fde8eb;color:var(--bad)}.pill.a{background:#fff4d6;color:#8a6400}.pill.g{background:#e6f4ea;color:var(--green)}
+button.b{border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;background:#e4e6eb}button.p{background:var(--blue);color:#fff}
+.miss{background:#fff8e1;border:1px dashed var(--amber);border-radius:8px;padding:12px;color:#7a5a00}
+.heat{display:grid;grid-template-columns:60px repeat(24,1fr);gap:2px;font-size:10px;min-width:640px}.heat div{height:20px;border-radius:3px;display:grid;place-items:center}
+pre{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:8px;font:inherit}
+textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px;min-height:60px}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🧑‍💼</span>الموارد البشرية بلس</h1><span class="sp"></span><a href="/admin/f/team">← الفريق</a></header>
+<nav id="tabs"></nav>
+<main id="main"></main>
+<script>
+const API = "/admin/f-api/hr-plus";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const kpi = (l, v, cls="") => `<div class="kpi"><span class="mut">${esc(l)}</span><b class="${cls}">${esc(v ?? "—")}</b></div>`;
+const table = (head, rows) => rows.length ? `<div class="tw"><table><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${rows.join("")}</table></div>` : `<p class="mut">ما في عناصر.</p>`;
+const miss = (d) => `<div class="miss">⚠️ ${esc(d.note || "البيانات ناقصة")}</div>`;
+async function ack(kind, ref) { await fetch(API + "/ack", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ kind, ref }) }); load(cur); }
+function copy(btn) { const t = btn.previousElementSibling.value; navigator.clipboard?.writeText(t); btn.textContent = "انسخت ✓"; }
+const st = (s) => s==="محمّل زيادة"||s==="يتيمة"?"r":s==="عنده مجال"?"g":"a";
+let q = "";
+const F = [
+ { id:"workload", name:"⚖️ ميزان الأحمال", who:"مين غرقان بالمهام ومين عنده مجال — مع اقتراح نقل", r:(d)=>`<div class="kpis">${kpi("معدل الحمل",d.avg_score)}</div>`+
+   (d.suggestions.length?`<ul>${d.suggestions.map(s=>`<li>${esc(s)}</li>`).join("")}</ul>`:"<p class='ok'>الأحمال متوازنة ✅</p>")+
+   table(["الموظف","مفتوحة","عالية","متأخرة","الحمل","الحالة"],d.people.map(p=>`<tr><td>${esc(p.person)}</td><td>${p.open}</td><td>${p.high}</td><td class="${p.overdue?"bad":""}">${p.overdue}</td><td>${p.score}</td><td><span class="pill ${st(p.state)}">${esc(p.state)}</span></td></tr>`)) },
+ { id:"overdue", name:"⏰ طابور المتأخر", who:"المهام مرتبة تلقائياً: التأخير × الأولوية × العمر", r:(d)=>`<div class="kpis">${kpi("متأخرة",d.late,"bad")}${kpi("بدون موعد",d.no_due,"amb")}</div>`+
+   table(["المهمة","المسؤول","الأولوية","العمر","ليش",""],d.items.map(i=>`<tr><td>${esc(i.title)}</td><td>${esc(i.assignee)}</td><td>${esc(i.priority)}</td><td>${i.age_d} يوم</td><td class="${i.late_d>0?"bad":"mut"}">${esc(i.why)}</td><td><button class="b" onclick="ack('task','${i.id}')">تابعتها</button></td></tr>`)) },
+ { id:"staffing", name:"🧮 حاسبة التوظيف", who:"كم موظف رد بتحتاج بكل ساعة حسب رسائل الزباين الحقيقية — جرّب نسبة نمو", params:true, r:(d)=>{ const mx=Math.max(1,...d.per_hour.map(x=>x.msgs));
+   return `<div class="kpis">${kpi("ساعة الذروة",d.peak.h+":00")}${kpi("رسائل/ساعة بالذروة",d.peak.msgs)}${kpi("ساعات موظف/يوم",d.agent_hours_per_day)}${kpi("شفتات 8 ساعات",d.shifts_8h,"amb")}${kpi("التغطية",d.first_hour==null?"—":d.first_hour+":00 → "+(d.last_hour+1)+":00")}</div>`+
+   `<div class="tw"><div style="display:flex;align-items:flex-end;gap:2px;height:120px;min-width:480px">${d.per_hour.map(x=>`<div title="${x.h}:00 — ${x.msgs} رسالة، ${x.agents} موظف" style="flex:1;background:var(--blue);opacity:${.25+.75*x.msgs/mx};height:${x.msgs/mx*100}%;border-radius:3px 3px 0 0"></div>`).join("")}</div>
+   <div style="display:flex;gap:2px;min-width:480px">${d.per_hour.map(x=>`<div class="mut" style="flex:1;text-align:center;font-size:10px">${x.h}<br><b>${x.agents||""}</b></div>`).join("")}</div></div><p class="mut">الرقم تحت كل ساعة = عدد الموظفين المطلوب (طاقة الموظف ${d.capacity} رسالة/ساعة، نمو ${d.growth_pct}%).</p>` } },
+ { id:"handoffs", name:"🙋 ساعة التحويلات", who:"زباين طلبوا موظف وما حدا سكّر معهم — البوت الموقوف أول", r:(d)=>`<div class="kpis">${kpi("مفتوحة",d.open)}${kpi("فوق "+d.target_min+" د",d.breached,"bad")}${kpi("بوت موقوف",d.paused_bot,"amb")}${kpi("وسيط الإغلاق",d.median_close_min==null?"—":d.median_close_min+" د")}</div>`+
+   table(["الصفحة","السبب","مقتطف","مستني",""],d.items.map(i=>`<tr><td>${esc(i.page)}</td><td>${esc(i.reason)}</td><td class="mut">${esc(i.snippet)}</td><td class="${i.breach?"bad":""}">${i.waiting_min} د ${i.paused?"⏸️":""}</td><td><a href="/admin/f/crm?sender=${encodeURIComponent(i.sender_id||"")}">فتح</a></td></tr>`))+
+   `<h3>أسباب التحويل (30 يوم)</h3>`+table(["السبب","عدد"],d.reasons.map(r=>`<tr><td>${esc(r.reason)}</td><td>${r.n}</td></tr>`)) },
+ { id:"pulse", name:"💓 نبض الفريق والإرهاق", who:"شغل بعد الدوام، جمعة، غياب مفاجئ، بدون عطلة — قبل ما حدا يحترق أو يترك", r:(d)=>`<div class="kpis">${kpi("الدوام المعتبر",d.hours)}${kpi("بحاجة انتباه",d.at_risk,"amb")}</div>`+
+   table(["الموظف","هالأسبوع","معدله قبل","بعد الدوام","أيام نشاط/28","آخر ظهور","تنبيهات"],d.people.map(p=>`<tr><td>${esc(p.user)}</td><td>${p.last7}</td><td>${p.weekly_avg_before}</td><td>${p.after_hours_pct}%</td><td>${p.active_days_28}</td><td>${p.last_seen_h} س</td><td class="${p.flags.length?"bad":"ok"}">${p.flags.map(esc).join("<br>")||"تمام"}</td></tr>`)) },
+ { id:"checklist", name:"✅ انضباط التشيك ليست", who:"كم يوم انعملت القائمة، وأي بند بنتط دايماً", r:(d)=>`<div class="kpis">${kpi("تغطية الأيام",d.coverage_pct+"%")}${kpi("إنجاز البنود",d.completion_pct+"%")}${kpi("أيام كاملة متتالية",d.full_streak,"ok")}</div>`+
+   `<h3>أكثر البنود اللي بتنتط</h3>`+table(["البند","مرات","فات","%"],d.most_skipped.map(s=>`<tr><td>${esc(s.item)}</td><td>${s.n}</td><td>${s.miss}</td><td class="bad">${s.miss_pct}%</td></tr>`))+
+   `<h3>آخر الأيام</h3>`+table(["اليوم","بنود","منجز","%"],d.recent.map(x=>`<tr><td>${x.day}</td><td>${x.n}</td><td>${x.done}</td><td>${x.pct}%</td></tr>`)) },
+ { id:"handover", name:"📝 فجوات تسليم الشفت", who:"أيام فيها طلبات ومصاري بس ما حدا كتب ملاحظة تسليم — هون بتضيع المعلومة", r:(d)=>`<div class="kpis">${kpi("أيام شغل",d.busy_days)}${kpi("فيها ملاحظات",d.days_with_notes,"ok")}${kpi("فجوة",d.gap_pct+"%","bad")}</div>`+
+   table(["اليوم","طلبات","مبيعات د.أ"],d.gaps.map(g=>`<tr><td>${g.day}</td><td>${g.orders}</td><td>${g.money}</td></tr>`))+`<h3>مين بكتب</h3>`+table(["الموظف","أيام"],d.writers.map(w=>`<tr><td>${esc(w.author)}</td><td>${w.days}</td></tr>`)) },
+ { id:"access", name:"🔐 تدقيق الصلاحيات", who:"حسابات نايمة أو ما انستخدمت — سكّرها لما حدا يترك الشغل", r:(d)=>`<div class="kpis">${kpi("حسابات",d.users.length)}${kpi("أدمن",d.admins)}${kpi("بخطر",d.risky,"bad")}</div>${d.advice?`<p class="amb">${esc(d.advice)}</p>`:""}`+
+   table(["المستخدم","الدور","إجراءات","آخر نشاط","",""],d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.role)}</td><td>${u.actions}</td><td>${u.idle_days==null?"أبداً":u.idle_days+" يوم"}</td><td class="bad">${esc(u.risk||"")}</td><td>${u.risk?`<button class="b" onclick="ack('access','${u.id}')">مراجَع</button>`:""}</td></tr>`)) },
+ { id:"sop", name:"📚 فجوات دليل الإجراءات", who:"مواقف بتتكرر (تحويل/إلغاء) وما إلها دليل مكتوب — مسودة جاهزة تعبّيها", r:(d)=>`<div class="kpis">${kpi("أدلة",d.sop_count)}${kpi("مواقف بلا دليل",d.uncovered.length,"bad")}${kpi("أدلة قديمة",d.stale.length,"amb")}</div>`+
+   (d.uncovered.map(u=>`<div class="card" style="background:var(--soft)"><b>${esc(u.draft_title)}</b> <span class="pill">${esc(u.source)} · ${u.n}</span><textarea>${esc(u.draft)}</textarea><button class="b p" onclick="copy(this)">نسخ</button></div>`).join("")||"<p class='ok'>كل المواقف المتكررة إلها دليل ✅</p>")+
+   (d.stale.length?`<h3>أدلة ما تحدّثت من 90+ يوم</h3>`+table(["الدليل","عمر"],d.stale.map(s=>`<tr><td>${esc(s.title)}</td><td>${s.age_d} يوم</td></tr>`)):"")+
+   (d.thin.length?`<h3>أدلة فاضية تقريباً</h3>`+table(["الدليل","حروف"],d.thin.map(s=>`<tr><td>${esc(s.title)}</td><td>${s.chars}</td></tr>`)):"") },
+ { id:"scorecards", name:"🏅 بطاقات الموظفين و1:1", who:"علامة أسبوعية من الشغل الحقيقي + مسودة شكر/جلسة تبعتها إنت", r:(d)=>`<p class="mut">${esc(d.note)}</p>`+
+   d.cards.map(c=>`<div class="card" style="background:var(--soft)"><b>${esc(c.name)}</b> <span class="pill ${c.score>=70?"g":c.score>=45?"a":"r"}">${c.score}/100</span> <span class="mut">منجز ${c.done7} · مفتوح ${c.open} · متأخر ${c.overdue} · نشاط ${c.actions7} · ملاحظات ${c.notes7}</span><textarea>${esc(c.draft)}</textarea><button class="b p" onclick="copy(this)">نسخ المسودة</button></div>`).join("") },
+];
+let cur = "workload";
+document.getElementById("tabs").innerHTML = F.map(f=>`<button class="chip" data-id="${f.id}">${f.name}</button>`).join("");
+document.getElementById("tabs").onclick = (e) => { const id = e.target.dataset?.id; if (id) { q=""; load(id); } };
+function setParams() { q = "?capacity=" + encodeURIComponent(document.getElementById("cap").value) + "&growth=" + encodeURIComponent(document.getElementById("gr").value); load(cur); }
+async function load(id) {
+  cur = id; try { localStorage.setItem("hrplus.tab", id); } catch {}
+  document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on", c.dataset.id===id));
+  const f = F.find(x=>x.id===id), m = document.getElementById("main");
+  const p = new URLSearchParams(q);
+  m.innerHTML = `<div class="card"><h2>${f.name}</h2><p class="mut">${esc(f.who)}</p>${f.params?`<p>طاقة الموظف (رسالة/ساعة) <input id="cap" type="number" value="${esc(p.get("capacity")||40)}" style="width:70px"> نمو متوقع % <input id="gr" type="number" value="${esc(p.get("growth")||0)}" style="width:70px"> <button class="b p" onclick="setParams()">احسب</button></p>`:""}<div id="body" class="mut">جاري التحميل…</div></div>`;
+  try { const d = await (await fetch(API + "/" + id + (f.params ? q : ""))).json();
+    document.getElementById("body").innerHTML = !d.ok ? `<div class="miss">خطأ: ${esc(d.error)}</div>` : d.missing ? miss(d) : f.r(d);
+    document.getElementById("body").classList.remove("mut");
+  } catch (e) { document.getElementById("body").innerHTML = `<div class="miss">تعذّر التحميل</div>`; }
+}
+let saved = "workload"; try { saved = localStorage.getItem("hrplus.tab") || "workload"; } catch {}
+load(F.some(f=>f.id===saved) ? saved : "workload");
+</script>
+</body>
+</html>
