@@ -41,6 +41,18 @@ async function graph(path, params = {}, method = "GET") {
   } finally { clearTimeout(tm); }
 }
 
+/** كل الصفحات (paging.next) — عشان ولا حملة/مجموعة/إعلان يضيع */
+async function graphAll(path, params = {}, cap = 5000) {
+  let after = null, out = [];
+  for (let i = 0; i < 60 && out.length < cap; i++) {
+    const j = await graph(path, { limit: 200, ...params, ...(after ? { after } : {}) });
+    out = out.concat(j.data || []); after = j.paging?.cursors?.after;
+    if (!j.paging?.next || !after) break;
+  }
+  return out;
+}
+export { graphAll };
+
 // 🗣️ أخطاء Meta بالعربي الواضح (بدون ما نكشف المفتاح)
 export function metaErrorAr(err, status) {
   if (!err) return `خطأ من فيسبوك (${status})`;
@@ -53,8 +65,8 @@ export function metaErrorAr(err, status) {
   return raw ? "فيسبوك رفض: " + raw : `خطأ من فيسبوك (${status})`;
 }
 
-const PRESET = { today: "today", yesterday: "yesterday", "7d": "last_7d", "30d": "last_30d" };
-const rangeMs = (range, now = Date.now()) => { const d0 = Math.floor((now + TZ) / DAY) * DAY - TZ; return range === "yesterday" ? [d0 - DAY, d0] : range === "7d" ? [d0 - 6 * DAY, d0 + DAY] : range === "30d" ? [d0 - 29 * DAY, d0 + DAY] : [d0, d0 + DAY]; };
+const PRESET = { today: "today", yesterday: "yesterday", "7d": "last_7d", "14d": "last_14d", "30d": "last_30d", "90d": "last_90d", month: "this_month", max: "maximum" };
+const rangeMs = (range, now = Date.now()) => { const d0 = Math.floor((now + TZ) / DAY) * DAY - TZ; if (range === "max") return [0, d0 + DAY]; if (range === "14d") return [d0 - 13 * DAY, d0 + DAY]; if (range === "90d") return [d0 - 89 * DAY, d0 + DAY]; if (range === "month") { const t = new Date(now + TZ); return [Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - TZ, d0 + DAY]; } return range === "yesterday" ? [d0 - DAY, d0] : range === "7d" ? [d0 - 6 * DAY, d0 + DAY] : range === "30d" ? [d0 - 29 * DAY, d0 + DAY] : [d0, d0 + DAY]; };
 const act = (actions, re) => (actions || []).filter(a => re.test(a.action_type)).reduce((s, a) => s + Number(a.value || 0), 0);
 
 export async function account() {
@@ -64,35 +76,97 @@ export async function account() {
 }
 
 // الحملات + أداؤها + ربطها بطلبات البوت الحقيقية (حسب الصفحة اللي الحملة بتروّج إلها)
-export async function campaigns(range = "today") {
-  const { account: A } = cfg(); const preset = PRESET[range] || "today";
-  const [list, ins, sets] = await Promise.all([
-    graph(`${A}/campaigns`, { fields: "id,name,status,effective_status,objective,daily_budget,lifetime_budget,created_time", limit: 100 }),
-    graph(`${A}/insights`, { level: "campaign", fields: "campaign_id,spend,impressions,clicks,ctr,cpm,actions", date_preset: preset, limit: 200 }),
-    graph(`${A}/adsets`, { fields: "campaign_id,daily_budget,promoted_object,status", limit: 300 })
+const ACC_STATUS = { 1: "شغّال", 2: "موقوف (مشكلة)", 3: "عليه دفعة متأخرة", 7: "قيد المراجعة", 8: "بانتظار تسوية", 9: "فترة سماح", 100: "قيد الإغلاق", 101: "مغلق", 201: "شغّال", 202: "مغلق" };
+const ST_AR = { ACTIVE: "شغّال", PAUSED: "موقوف", DELETED: "محذوف", ARCHIVED: "مؤرشف", IN_PROCESS: "قيد المعالجة", WITH_ISSUES: "فيه مشاكل", CAMPAIGN_PAUSED: "الحملة موقوفة", ADSET_PAUSED: "المجموعة موقوفة",
+  PENDING_REVIEW: "قيد المراجعة", DISAPPROVED: "مرفوض", PREAPPROVED: "موافق مبدئياً", PENDING_BILLING_INFO: "ناقص معلومات الدفع", ACCOUNT_DISABLED: "الحساب موقوف" };
+/** التسليم الفعلي مثل عمود Delivery بمدير الإعلانات: الحملة + مجموعاتها + إعلاناتها + الحساب */
+export function deliveryOf(c, sets = [], ads = [], accountStatus = 1, now = Date.now()) {
+  const eff = c.effective_status || c.status;
+  if (![1, 201].includes(Number(accountStatus))) return { active: false, code: "ACCOUNT", label: "مشكلة بالحساب: " + (ACC_STATUS[accountStatus] || accountStatus) };
+  if (eff !== "ACTIVE") return { active: false, code: eff, label: ST_AR[eff] || eff };
+  if (c.stop_time && Date.parse(c.stop_time) < now) return { active: false, code: "ENDED", label: "انتهت" };
+  if (!sets.length) return { active: false, code: "NO_ADSETS", label: "بدون مجموعات إعلانية" };
+  const liveSets = sets.filter(s => (s.effective_status || s.status) === "ACTIVE" && !(s.end_time && Date.parse(s.end_time) < now));
+  if (!liveSets.length) { const ended = sets.some(s => s.end_time && Date.parse(s.end_time) < now); return { active: false, code: ended ? "ENDED" : "ADSETS_OFF", label: ended ? "المجموعات انتهى وقتها" : "كل المجموعات موقوفة" }; }
+  const notStarted = liveSets.every(s => s.start_time && Date.parse(s.start_time) > now);
+  if (notStarted) return { active: false, code: "SCHEDULED", label: "مجدولة (لسا ما بلّشت)" };
+  const liveIds = new Set(liveSets.map(s => s.id)), myAds = ads.filter(a => liveIds.has(a.adset_id));
+  if (!myAds.length) return { active: false, code: "NO_ADS", label: "بدون إعلانات" };
+  const st = myAds.map(a => a.effective_status);
+  if (st.includes("ACTIVE")) { const bad = st.filter(x => x === "DISAPPROVED").length; return { active: true, code: "ACTIVE", label: "شغّالة فعلياً" + (bad ? ` (${bad} إعلان مرفوض)` : "") }; }
+  if (st.includes("PENDING_REVIEW") || st.includes("IN_PROCESS")) return { active: false, code: "IN_REVIEW", label: "الإعلانات قيد المراجعة" };
+  if (st.includes("WITH_ISSUES")) return { active: false, code: "WITH_ISSUES", label: "الإعلانات فيها مشاكل" };
+  if (st.every(x => x === "DISAPPROVED")) return { active: false, code: "DISAPPROVED", label: "كل الإعلانات مرفوضة" };
+  if (st.includes("PENDING_BILLING_INFO")) return { active: false, code: "BILLING", label: "ناقص معلومات الدفع" };
+  return { active: false, code: "ADS_OFF", label: "كل الإعلانات موقوفة" };
+}
+
+export async function campaigns(range = "7d", o = {}) {
+  const { account: A } = cfg(); const preset = PRESET[range] || "last_7d";
+  const statusFilter = o.all ? {} : { filtering: [{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "IN_PROCESS", "WITH_ISSUES", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO"] }] };
+  const [acc, list, ins, sets, ads] = await Promise.all([
+    graph(A, { fields: "account_status,disable_reason,currency" }).catch(() => ({ account_status: 1 })),
+    graphAll(`${A}/campaigns`, { fields: "id,name,status,configured_status,effective_status,objective,daily_budget,lifetime_budget,budget_remaining,bid_strategy,start_time,stop_time,created_time,issues_info", ...statusFilter }),
+    graphAll(`${A}/insights`, { level: "campaign", fields: "campaign_id,spend,impressions,reach,frequency,clicks,inline_link_clicks,ctr,cpm,cpc,actions,cost_per_action_type", date_preset: preset }),
+    graphAll(`${A}/adsets`, { fields: "id,campaign_id,name,status,effective_status,daily_budget,lifetime_budget,promoted_object,destination_type,optimization_goal,start_time,end_time", ...statusFilter }),
+    graphAll(`${A}/ads`, { fields: "id,adset_id,campaign_id,effective_status", ...statusFilter })
   ]);
-  const insBy = new Map((ins.data || []).map(i => [i.campaign_id, i]));
-  const pageBy = new Map(), setBudget = new Map();
-  for (const s of sets.data || []) { if (s.promoted_object?.page_id && !pageBy.has(s.campaign_id)) pageBy.set(s.campaign_id, String(s.promoted_object.page_id)); if (s.daily_budget && s.status !== "DELETED") setBudget.set(s.campaign_id, (setBudget.get(s.campaign_id) || 0) + Number(s.daily_budget)); }
+  const accStatus = Number(acc.account_status || 1);
+  const insBy = new Map(ins.map(i => [i.campaign_id, i]));
+  const setsBy = new Map(), adsBy = new Map();
+  for (const s of sets) (setsBy.get(s.campaign_id) || setsBy.set(s.campaign_id, []).get(s.campaign_id)).push(s);
+  for (const a of ads) (adsBy.get(a.campaign_id) || adsBy.set(a.campaign_id, []).get(a.campaign_id)).push(a);
   const [f, t] = rangeMs(range);
   const ordersBy = new Map(db.prepare(`SELECT page_id, page_name, COUNT(*) c, COALESCE(SUM(total),0) s FROM orders WHERE created_at >= ? AND created_at < ? AND status <> 'ملغي' GROUP BY page_id`).all(f, t).map(r => [String(r.page_id), r]));
-  const rows = (list.data || []).map(c => {
-    const i = insBy.get(c.id) || {}, page = pageBy.get(c.id) || null, spend = r2(i.spend);
+  const rows = list.map(c => {
+    const i = insBy.get(c.id) || {}, cs = setsBy.get(c.id) || [], ca = adsBy.get(c.id) || [], spend = r2(i.spend);
+    const page = (cs.find(s => s.promoted_object?.page_id)?.promoted_object.page_id) || null;
     const msgs = act(i.actions, /^onsite_conversion\.messaging_conversation_started_7d$/);   // نوع واحد بس (كانوا نوعين ⇒ عدّ مضاعف)
-    const budget = c.daily_budget ? Number(c.daily_budget) / 100 : setBudget.has(c.id) ? setBudget.get(c.id) / 100 : null;
-    return { id: c.id, name: c.name, status: c.effective_status || c.status, active: (c.effective_status || c.status) === "ACTIVE", objective: c.objective, daily_budget: budget, budget_level: c.daily_budget ? "campaign" : "adset",
-      page_id: page, spend, impressions: Number(i.impressions || 0), clicks: Number(i.clicks || 0), ctr: r2(i.ctr), cpm: r2(i.cpm), messages: msgs, cost_per_message: msgs ? r2(spend / msgs) : null };
+    const setDaily = cs.filter(s => s.status !== "DELETED" && s.daily_budget).reduce((x, s) => x + Number(s.daily_budget), 0);
+    const budget = c.daily_budget ? Number(c.daily_budget) / 100 : setDaily ? setDaily / 100 : null;
+    const life = c.lifetime_budget && +c.lifetime_budget ? +c.lifetime_budget / 100 : null;
+    const dv = deliveryOf(c, cs, ca, accStatus);
+    return { id: c.id, name: c.name, status: dv.label, delivery: dv.code, configured: ST_AR[c.configured_status || c.status] || c.status, active: dv.active, objective: c.objective,
+      daily_budget: budget, lifetime_budget: life, budget_level: c.daily_budget || life ? "campaign" : "adset", bid_strategy: c.bid_strategy || null,
+      start: c.start_time || null, stop: c.stop_time || null, created: c.created_time, adsets: cs.length, ads: ca.length, ads_active: ca.filter(a => a.effective_status === "ACTIVE").length,
+      issues: (c.issues_info || []).map(x => x.error_summary || x.error_message).filter(Boolean),
+      page_id: page ? String(page) : null, spend, impressions: Number(i.impressions || 0), reach: Number(i.reach || 0), frequency: r2(i.frequency), clicks: Number(i.clicks || 0), link_clicks: Number(i.inline_link_clicks || 0),
+      ctr: r2(i.ctr), cpm: r2(i.cpm), cpc: r2(i.cpc), messages: msgs, cost_per_message: msgs ? r2(spend / msgs) : null };
   });
   // توزيع طلبات كل صفحة على حملاتها حسب الصرف ⇒ تكلفة الطلب
   const spendByPage = new Map(); for (const r of rows) if (r.page_id) spendByPage.set(r.page_id, (spendByPage.get(r.page_id) || 0) + r.spend);
-  for (const r of rows) { const o = r.page_id && ordersBy.get(r.page_id), ps = spendByPage.get(r.page_id) || 0;
-    r.page_name = o?.page_name || null; r.orders = o && ps > 0 ? r2(o.c * r.spend / ps) : 0; r.revenue = o && ps > 0 ? r2(o.s * r.spend / ps) : 0; r.cost_per_order = r.orders > 0 ? r2(r.spend / r.orders) : null; }
+  for (const r of rows) { const o2 = r.page_id && ordersBy.get(r.page_id), ps = spendByPage.get(r.page_id) || 0;
+    r.page_name = o2?.page_name || null; r.orders = o2 && ps > 0 ? r2(o2.c * r.spend / ps) : 0; r.revenue = o2 && ps > 0 ? r2(o2.s * r.spend / ps) : 0; r.cost_per_order = r.orders > 0 ? r2(r.spend / r.orders) : null; }
   rows.sort((a, b) => (b.active - a.active) || b.spend - a.spend);
-  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, messages: s.messages + r.messages, orders: s.orders + r.orders, revenue: s.revenue + r.revenue }), { spend: 0, messages: 0, orders: 0, revenue: 0 });
-  return { range, campaigns: rows, totals: { spend: r2(tot.spend), messages: tot.messages, orders: r2(tot.orders), revenue: r2(tot.revenue), cost_per_order: tot.orders ? r2(tot.spend / tot.orders) : null } };
+  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, messages: s.messages + r.messages, orders: s.orders + r.orders, revenue: s.revenue + r.revenue, impressions: s.impressions + r.impressions, reach: s.reach + r.reach }), { spend: 0, messages: 0, orders: 0, revenue: 0, impressions: 0, reach: 0 });
+  return { range, account_status: ACC_STATUS[accStatus] || String(accStatus), counts: { total: rows.length, delivering: rows.filter(r => r.active).length }, campaigns: rows,
+    totals: { spend: r2(tot.spend), messages: tot.messages, orders: r2(tot.orders), revenue: r2(tot.revenue), impressions: tot.impressions, reach: tot.reach, cost_per_order: tot.orders ? r2(tot.spend / tot.orders) : null, cost_per_message: tot.messages ? r2(tot.spend / tot.messages) : null } };
+}
+const safeT = (t) => { try { return targetingAr(t); } catch { return "استهداف مخصص (شوف التفاصيل)"; } };
+/** شجرة الحملة كاملة: الحملة ⇒ مجموعاتها (استهداف، ميزانية، حالة) ⇒ إعلاناتها (نص، صورة/فيديو، مراجعة) */
+export async function campaignTree(id) {
+  id = String(id || ""); if (!/^\d+$/.test(id)) throw E("رقم الحملة مش صحيح");
+  const [c, sets, ads] = await Promise.all([
+    graph(id, { fields: "id,name,objective,status,effective_status,daily_budget,lifetime_budget,bid_strategy,start_time,stop_time,issues_info" }),
+    graphAll(`${id}/adsets`, { fields: "id,name,status,effective_status,daily_budget,lifetime_budget,optimization_goal,destination_type,billing_event,start_time,end_time,targeting,promoted_object,learning_stage_info,issues_info" }),
+    graphAll(`${id}/ads`, { fields: "id,name,adset_id,effective_status,configured_status,issues_info,ad_review_feedback,creative{id,body,title,thumbnail_url,image_url,video_id,call_to_action_type,object_story_spec,effective_object_story_id}" })
+  ]);
+  return { campaign: { ...c, status_ar: ST_AR[c.effective_status] || c.effective_status, delivery: deliveryOf(c, sets, ads) },
+    adsets: sets.map(s => ({ id: s.id, name: s.name, status: ST_AR[s.effective_status] || s.effective_status, daily_budget: s.daily_budget ? +s.daily_budget / 100 : null, lifetime_budget: +s.lifetime_budget ? +s.lifetime_budget / 100 : null,
+      optimization: s.optimization_goal, destination: s.destination_type, start: s.start_time, end: s.end_time, learning: s.learning_stage_info?.status || null, targeting: s.targeting ? safeT({ age_min: 18, age_max: 65, ...s.targeting, geo_locations: s.targeting.geo_locations || { countries: ["JO"] } }) : "", targeting_raw: s.targeting || {},
+      ads: ads.filter(a => a.adset_id === s.id).map(a => { const cr = a.creative || {}, oss = cr.object_story_spec || {}, vd = oss.video_data || {}, ld = oss.link_data || {};
+        return { id: a.id, name: a.name, status: ST_AR[a.effective_status] || a.effective_status, review: a.ad_review_feedback?.global ? Object.values(a.ad_review_feedback.global).join(" · ") : null,
+          issues: (a.issues_info || []).map(x => x.error_summary).filter(Boolean), text: cr.body || vd.message || ld.message || "", headline: cr.title || vd.title || ld.name || "",
+          thumb: cr.thumbnail_url || cr.image_url || vd.image_url || "", video_id: cr.video_id || vd.video_id || null, post: cr.effective_object_story_id || null, cta: cr.call_to_action_type || "" }; }) })) };
+}
+/** صورة/فيديو طازة لأي فيديو برقمه (روابط فيسبوك بتنتهي) */
+export async function videoInfo(id) {
+  id = String(id || ""); if (!/^\d+$/.test(id)) throw E("رقم الفيديو مش صحيح");
+  const v = await graph(id, { fields: "id,title,description,length,picture,source,permalink_url,thumbnails{uri,is_preferred}" });
+  const th = (v.thumbnails?.data || []).find(t => t.is_preferred) || (v.thumbnails?.data || [])[0];
+  return { id: v.id, title: v.title || v.description || "", seconds: Math.round(v.length || 0), thumb: th?.uri || v.picture || null, src: v.source || null, link: v.permalink_url ? "https://facebook.com" + v.permalink_url : null };
 }
 
-// اقتراحات من الأرقام فقط (ما بتنفّذ إشي لحالها)
 export function suggest(data) {
   const out = [];
   for (const c of data.campaigns.filter(c => c.active)) {
@@ -132,7 +206,10 @@ export async function duplicate(id) {
 
 const send = (res, p) => p.then(j => res.json({ ok: true, ...j })).catch(e => res.status(e.code || 500).json({ ok: false, error: e.message, needConfirm: !!e.needConfirm }));
 router.get("/status", (req, res) => { const c = cfg(); if (!c.token || !c.account) return res.json({ ok: true, connected: false, missing: [!c.token && "META_ADS_TOKEN", !c.account && "META_AD_ACCOUNT_ID"].filter(Boolean) }); send(res, account().then(a => ({ connected: true, account: a, max_daily: c.maxDaily }))); });
-router.get("/campaigns", (req, res) => send(res, campaigns(String(req.query.range || "today")).then(d => ({ ...d, suggestions: suggest(d) }))));
+router.get("/campaigns/:id/tree", (req, res) => send(res, campaignTree(req.params.id)));
+router.get("/video/:id", (req, res) => send(res, videoInfo(req.params.id)));
+router.get("/video/:id/thumb", (req, res) => videoInfo(req.params.id).then(v => v.thumb ? res.redirect(302, v.thumb) : res.status(404).end(), () => res.status(404).end()));
+router.get("/campaigns", (req, res) => send(res, campaigns(String(req.query.range || "7d"), { all: req.query.all === "1" }).then(d => ({ ...d, suggestions: suggest(d) }))));
 // كل كتابة بتنسجّل بـ ads_actions_log (نجحت أو فشلت)
 const logged = (kind, actor, summary, req0, p) => p.then(r => { logAction(actor, kind, summary, req0, r, true); return r; }, e => { if (!e.needConfirm) logAction(actor, kind, summary, req0, { error: e.message }, false); throw e; });
 router.post("/campaigns/:id/status", (req, res) => send(res, logged("status", req.body?.actor, `حالة ${req.params.id} ← ${req.body?.status}`, req.body, setStatus(req.params.id, req.body?.status, req.body?.confirm === true))));
@@ -190,27 +267,27 @@ export async function insights(o = {}) {
   const target = o.id && /^\d+$/.test(String(o.id)) ? String(o.id) : acct();
   const p = { level, fields: "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,reach,frequency,clicks,ctr,cpm,cpc,actions", limit: 300, ...datesOf(o) };
   if (o.breakdown && BREAKS[o.breakdown]) p.breakdowns = BREAKS[o.breakdown];
-  const j = await graph(`${target}/insights`, p);
-  return (j.data || []).map(i => { const m = act(i.actions, /^onsite_conversion\.messaging_conversation_started_7d$/), spend = r2(i.spend);
+  const j = await graphAll(`${target}/insights`, p);
+  return j.map(i => { const m = act(i.actions, /^onsite_conversion\.messaging_conversation_started_7d$/), spend = r2(i.spend);
     return { campaign: i.campaign_name, campaign_id: i.campaign_id, adset: i.adset_name, adset_id: i.adset_id, ad: i.ad_name, ad_id: i.ad_id,
       age: i.age, gender: i.gender, region: i.region, platform: i.publisher_platform, position: i.platform_position, device: i.impression_device,
       spend, impressions: +i.impressions || 0, reach: +i.reach || 0, frequency: r2(i.frequency), ctr: r2(i.ctr), cpm: r2(i.cpm), cpc: r2(i.cpc), messages: m, cost_per_message: m ? r2(spend / m) : null }; });
 }
 export async function adsets(o = {}) {
-  const j = await graph(o.campaign_id ? `${o.campaign_id}/adsets` : `${acct()}/adsets`, { fields: "id,name,campaign_id,status,effective_status,daily_budget,optimization_goal,destination_type,promoted_object,targeting,billing_event", limit: 200 });
-  return (j.data || []).map(s => ({ id: s.id, name: s.name, campaign_id: s.campaign_id, status: s.effective_status || s.status, daily_budget: s.daily_budget ? +s.daily_budget / 100 : null,
+  const j = await graphAll(o.campaign_id ? `${o.campaign_id}/adsets` : `${acct()}/adsets`, { fields: "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,optimization_goal,destination_type,promoted_object,targeting,billing_event,start_time,end_time" });
+  return j.map(s => ({ id: s.id, name: s.name, campaign_id: s.campaign_id, status: s.effective_status || s.status, daily_budget: s.daily_budget ? +s.daily_budget / 100 : null,
     optimization: s.optimization_goal, destination: s.destination_type, page_id: s.promoted_object?.page_id || null, targeting: s.targeting || {} }));
 }
 export async function adsList(o = {}) {
   const parent = o.adset_id || o.campaign_id || acct();
-  const j = await graph(`${parent}/ads`, { fields: "id,name,effective_status,adset_id,campaign_id,creative{id,title,body,thumbnail_url,call_to_action_type,object_story_spec,effective_object_story_id}", limit: 200 });
-  return (j.data || []).map(a => { const ls = a.creative?.object_story_spec?.link_data || {};
+  const j = await graphAll(`${parent}/ads`, { fields: "id,name,effective_status,adset_id,campaign_id,ad_review_feedback,creative{id,title,body,thumbnail_url,video_id,call_to_action_type,object_story_spec,effective_object_story_id}" });
+  return j.map(a => { const ls = a.creative?.object_story_spec?.link_data || {};
     return { id: a.id, name: a.name, status: a.effective_status, adset_id: a.adset_id, campaign_id: a.campaign_id, creative_id: a.creative?.id,
       text: a.creative?.body || ls.message || "", headline: a.creative?.title || ls.name || "", cta: a.creative?.call_to_action_type || ls.call_to_action?.type || "", thumb: a.creative?.thumbnail_url || "", post: a.creative?.effective_object_story_id || "" }; });
 }
 export async function audiences() {
-  const j = await graph(`${acct()}/customaudiences`, { fields: "id,name,subtype,approximate_count_lower_bound,approximate_count_upper_bound,operation_status,delivery_status,lookalike_spec,time_updated", limit: 200 });
-  return (j.data || []).map(a => ({ id: a.id, name: a.name, subtype: a.subtype, size: a.approximate_count_lower_bound != null ? `${a.approximate_count_lower_bound}–${a.approximate_count_upper_bound}` : "غير معروف",
+  const j = await graphAll(`${acct()}/customaudiences`, { fields: "id,name,subtype,approximate_count_lower_bound,approximate_count_upper_bound,operation_status,delivery_status,lookalike_spec,time_updated" });
+  return j.map(a => ({ id: a.id, name: a.name, subtype: a.subtype, size: a.approximate_count_lower_bound != null ? `${a.approximate_count_lower_bound}–${a.approximate_count_upper_bound}` : "غير معروف",
     lower: +a.approximate_count_lower_bound || 0, status: a.delivery_status?.description || a.operation_status?.description || "", lookalike: a.lookalike_spec ? { ratio: a.lookalike_spec.ratio, country: a.lookalike_spec.country } : null }));
 }
 export async function targetingSearch(q, type = "interest") {
@@ -329,7 +406,8 @@ export function planCampaign(spec = {}) {
     ...(cbo ? { daily_budget: cents, bid_strategy: "LOWEST_COST_WITHOUT_CAP" } : { is_adset_budget_sharing_enabled: false }) };
   const targeting = buildTargeting(s.targeting || {});
   const msgr = objective === "OUTCOME_ENGAGEMENT";
-  const adset = { name: name + " — مجموعة", status: "PAUSED", billing_event: "IMPRESSIONS", targeting,
+  const sched = {}; if (s.start_time && !isNaN(Date.parse(s.start_time))) sched.start_time = new Date(s.start_time).toISOString(); if (s.end_time && !isNaN(Date.parse(s.end_time))) { if (sched.start_time && Date.parse(s.end_time) <= Date.parse(sched.start_time)) throw E("وقت النهاية لازم بعد البداية"); sched.end_time = new Date(s.end_time).toISOString(); }
+  const adset = { name: name + " — مجموعة", status: "PAUSED", billing_event: "IMPRESSIONS", targeting, ...sched,
     ...(cbo ? {} : { daily_budget: cents, bid_strategy: "LOWEST_COST_WITHOUT_CAP" }),
     ...(msgr ? { optimization_goal: "CONVERSATIONS", destination_type: "MESSENGER", promoted_object: { page_id } }
              : { optimization_goal: "OFFSITE_CONVERSIONS", destination_type: "WEBSITE", promoted_object: { pixel_id: String(s.pixel_id), custom_event_type: "PURCHASE" } }) };
@@ -344,6 +422,8 @@ export function planCampaign(spec = {}) {
     `🎯 الهدف: ${msgr ? "رسائل ماسنجر (طلبات دفع عند الاستلام) — تحسين على المحادثات" : "مبيعات موقع (Pixel " + s.pixel_id + ")"} · الصفحة ${page_id}`,
     `💰 الميزانية: ${budget}/يوم ${cbo ? "(مستوى الحملة CBO)" : "(مستوى المجموعة ABO)"} — السقف ${maxDaily}`,
     `👥 الجمهور: ${targetingAr(targeting)}`,
+    `📍 الظهور: ${targeting.publisher_platforms ? targeting.publisher_platforms.join(" + ") : "تلقائي (Advantage+ placements)"} · Advantage+ جمهور: ${targeting.targeting_automation?.advantage_audience ? "شغّال" : "مطفي"}`,
+    ...(sched.start_time || sched.end_time ? [`🗓️ الجدولة: ${sched.start_time ? "من " + sched.start_time.slice(0, 16).replace("T", " ") : "من لما تشغّلها"}${sched.end_time ? " لـ " + sched.end_time.slice(0, 16).replace("T", " ") : " (بدون نهاية)"}`] : []),
     s.post_id ? `🖼️ الإعلان: بوست موجود ${creative.object_story_id}` : `✍️ النص: «${primary}»${headline ? `\n🔤 العنوان: «${headline}»` : ""}\n🖼️ الصورة: ${s.video_id ? "فيديو " + s.video_id : s.image_url ? s.image_url : s.image_base64 ? "صورة مرفوعة" : s.image_hash ? "hash " + s.image_hash : "تلقائياً: صورة آخر إعلان لنفس الصفحة"}\n🔘 الزر: ${msgr ? "أرسل رسالة" : "تسوّق الآن"}`
   ];
   return { summary: `إنشاء حملة «${name}» موقوفة بميزانية ${budget}/يوم`, details: lines.join("\n"), payload: { campaign, adset, creative, ad, image_url: s.image_url || null, image_base64: s.image_base64 || null, page_id, video_id: s.video_id ? String(s.video_id) : null, video_thumb: s.video_thumb || null } };

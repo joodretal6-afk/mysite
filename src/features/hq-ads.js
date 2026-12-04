@@ -29,6 +29,9 @@ export const READ_TOOLS = {
   posts: { d: "{page_id, limit} بوستات الصفحة (نص، صورة، تفاعل) — لتختار بوست للترويج (post_id)", run: (a) => A.pagePosts(a.page_id, a.limit) },
   videos: { d: "{page_id, limit} فيديوهات الصفحة (عنوان، مدة، مشاهدات) — لتختار فيديو للإعلان (video_id)", run: (a) => A.pageVideos(a.page_id, a.limit) },
   media: { d: "{kind: all|videos|images} مكتبة الحساب الإعلاني: فيديوهات (video_id) وصور (image_hash) جاهزة للاستعمال", run: (a) => A.accountMedia(a.kind || "all") },
+  tree: { d: "{campaign_id} الحملة كاملة: مجموعاتها (استهداف، ميزانية، تعلّم) وإعلاناتها (نص، فيديو/صورة، مراجعة، مشاكل)", run: (a) => A.campaignTree(a.campaign_id || a.id) },
+  campaigns: { d: "{range: today|7d|14d|30d|90d|month|max, all: true لتشمل المؤرشف/المحذوف} كل الحملات بالحساب مع التسليم الفعلي وكل الأعمدة", run: (a) => A.campaigns(a.range || "7d", { all: !!a.all }) },
+  video: { d: "{id} تفاصيل فيديو (عنوان، مدة، صورة مصغّرة، رابط تشغيل)", run: (a) => A.videoInfo(a.id) },
   object: { d: "{id, fields?} كل خصائص أي حملة/مجموعة/إعلان/كرييتيف/فيديو برقمه (حالة، مشاكل، مراجعة، توصيات، استهداف…)", run: (a) => A.objectRead(a.id, a.fields) },
   account: { d: "{edge, params} أي خاصية بالحساب (قراءة): " + Object.keys(A.ACCOUNT_EDGES).join("/"), run: (a) => A.accountRead(a.edge || "info", a.params || {}) },
   log: { d: "آخر عمليات الإعلانات المسجّلة", run: () => A.actionsLog(15) }
@@ -52,6 +55,8 @@ export function adsRules(emp, mode = "text") {
     `4) الجماهير: ads_audience {spec:{kind:"engagement",page_id,event:"messaged",days:180}} أو {kind:"buyers"} (أرقام المشترين بتتوحّد وتتشفّر SHA-256 — ولا رقم خام بيطلع؛ اشرح هالشي للمدير) ، والشبيه ads_lookalike {spec:{origin_audience_id, percent:1}}.\n` +
     `5) قوانين Meta: ${A.POLICY_NOTES.join(" ")}\n` +
     `5.5) الوسائط: اسأل المدير أي فيديو/بوست/صورة بدّه، أو اقترح من posts/videos/media (الأقوى تفاعلاً). بالمسودة حط video_id (فيديو + نصك الجديد) أو post_id (ترويج بوست كما هو) أو image_hash؛ وإذا ما في إشي بنستعمل تلقائياً فيديو/صورة آخر إعلان للصفحة. المناطق بالاسم عادي (عمان، الزرقاء، إربد…) وبتتحول لحالها.\n` +
+    `5.7) الحالة: «status» بالبيانات هو التسليم الفعلي مثل مدير الإعلانات. ما تقول عن حملة «شغّالة» إلا إذا active=true، وإذا لا اشرح السبب (مجموعات موقوفة، إعلانات مرفوضة/قيد المراجعة، مشكلة دفع…). لتفاصيل حملة استعمل tree.\n` +
+    `5.8) لما تقترح فيديو/صورة/بوست اكتب سطر لكل واحد: [[video:ID]] أو [[image:URL]] أو [[post:ID]] — الصفحة بتعرضه للمدير كصورة/فيديو بيشغّله، ما تكتب روابط خام.\n` +
     `6) النص الإعلاني بلهجة أردنية: هوك بأول سطر، العرض والسعر الحقيقي من pages، دعوة «ابعتلنا رسالة». ما تذكر منافس بالاسم.\n`;
 }
 
@@ -62,7 +67,7 @@ export async function adsContext(emp) {
   try { const o = A.pageOrders("30d"); L.push("طلبات البوت آخر 30 يوم لكل صفحة: " + J(o.pages.map(p => ({ page: p.page_name, id: p.page_id, orders: p.orders, revenue: p.revenue, aov: p.aov, conv: p.conversion, top_areas: p.areas.slice(0, 4).map(a => a.area) })), 2500)); } catch {}
   const c = A.cfg();
   if (!c.token || !c.account) { L.push("⚠️ حساب الإعلانات مش مربوط (META_ADS_TOKEN / META_AD_ACCOUNT_ID) — بقدر أخطط وأجهّز مسودات بس ما بقدر أقرأ أو أنشئ بفيسبوك."); return L.join("\n"); }
-  try { const x = await A.campaigns("7d"); L.push("الحملات آخر 7 أيام: " + J({ totals: x.totals, campaigns: x.campaigns.slice(0, 12).map(r => ({ id: r.id, name: r.name, status: r.status, budget: r.daily_budget, spend: r.spend, msgs: r.messages, cpm: r.cost_per_message, orders: r.orders, cpo: r.cost_per_order })) }, 3500)); }
+  try { const x = await A.campaigns("7d"); L.push(`الحساب: ${x.account_status} · كل الحملات ${x.counts.total} (شغّالة فعلياً ${x.counts.delivering}) — آخر 7 أيام: ` + J({ totals: x.totals, campaigns: x.campaigns.map(r => [r.id, r.name, r.status, r.daily_budget ?? r.lifetime_budget, r.spend, r.messages, r.cost_per_message, r.orders, r.cost_per_order, r.page_name || r.page_id]) }, 12000) + "\n(ترتيب كل حملة: id، الاسم، التسليم الفعلي، الميزانية، الصرف، رسائل، تكلفة الرسالة، طلبات، تكلفة الطلب، الصفحة)"); }
   catch (e) { L.push("⚠️ قراءة الحملات فشلت: " + e.message); }
   return L.join("\n");
 }
