@@ -265,4 +265,25 @@ const ymd2 = (ms) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10);
   A._setFetch(async (u, o) => { const p = new URL(u).pathname.split("/v21.0/")[1]; if (o?.method === "POST") posts.push([p, Object.fromEntries(new URLSearchParams(o.body))]); return { ok: true, json: async () => (p === "11" && o?.method !== "POST" ? { daily_budget: "1000" } : { success: true }) }; });
   const dp = await A.decidePlan(id, true, "t"); ok(dp.ok && posts.some(p => p[0] === "11" && p[1].daily_budget === "1200"), "خطة اليوم: الموافقة بكبسة بتنفّذ الحركة");
   let twice = false; try { await A.decidePlan(id, true); } catch { twice = true; } ok(twice, "البند ما بيتنفّذ مرتين"); }
+// ── 🛡️ حد الطلبات: كاش + تهدئة + Dataset تلقائي
+{ let n = 0, mode = "ok"; A._setFetch(async (u, o) => { n++; if (mode === "rl") return { ok: false, status: 400, headers: { get: (h) => h === "x-business-use-case-usage" ? JSON.stringify({ "123": [{ call_count: 100, estimated_time_to_regain_access: 7 }] }) : null }, json: async () => ({ error: { code: 17, message: "User request limit reached" } }) };
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [{ id: "X" + n }] }) }; });
+  const g1 = await A.graphAll("act_123/campaigns", { fields: "id" }), g2 = await A.graphAll("act_123/campaigns", { fields: "id" });
+  ok(n === 1 && g1[0].id === g2[0].id, "نفس القراءة مرتين ⇒ طلب واحد بس لفيسبوك (كاش)");
+  const [p1, p2] = await Promise.all([A.graphAll("act_123/ads", { fields: "id" }), A.graphAll("act_123/ads", { fields: "id" })]); ok(n === 2, "طلبين متطابقين بنفس اللحظة ⇒ طلب واحد");
+  mode = "rl"; let e1; try { await A.graphAll("act_123/adsets", { fields: "id" }); } catch (e) { e1 = e; }
+  ok(e1 && e1.cooling && A.rateStatus().cooling && A.rateStatus().minutes >= 6, "فيسبوك قال كفاية ⇒ تهدئة بالمدة اللي طلبها (7 دقايق)");
+  const before = n; let e2; try { await A.graphAll("act_123/insights", { fields: "spend" }); } catch (e) { e2 = e; }
+  ok(n === before && e2 && /بيرجع لحاله/.test(e2.message), "وقت التهدئة ما بينبعت ولا طلب");
+  const g3 = await A.graphAll("act_123/campaigns", { fields: "id" }); ok(n === before && g3[0].id === g1[0].id, "وقت التهدئة بنعرض آخر أرقام محفوظة");
+  ok((await A.anomalyTick()).length === 0 && n === before, "المهام الخلفية بتستنى التهدئة");
+  // Dataset تلقائي لكل صفحة
+  delete process.env.META_DATASET_ID; A._setFetch(async (u, o) => { const x = new URL(u), p = x.pathname.split("/v21.0/")[1], tok = (o?.body ? new URLSearchParams(o.body).get("access_token") : x.searchParams.get("access_token"));
+    if (p === "me/accounts") return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [{ id: "555", access_token: "PAGE_TOK" }] }) };
+    if (p === "555/dataset") return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ id: "9090" }) };
+    if (p === "9090/events") return { ok: tok === "PAGE_TOK", status: 200, headers: { get: () => null }, json: async () => ({ events_received: 1 }) };
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}) }; });
+  const ds = await A.ensureDataset("555"); ok(ds.dataset === "9090" && ds.via === "page", "Dataset الصفحة بينطلب تلقائياً بتوكنها (بدون META_DATASET_ID)");
+  const T = Date.now(); db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,status,created_at) VALUES (?,?,?,?,?,?,?)").run("555", "صفحة", "psidZ", "غنم", 17, "جديد", T - 3600000);
+  const r = await A.capiTick(T); ok(r.sent >= 1 && A.capiStatus().configured, "الطلبات بتروح لـ Dataset صفحتها والربط صار مفعّل"); }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);

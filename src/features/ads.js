@@ -23,24 +23,59 @@ export const cfg = () => {
   return { token: String(process.env.META_ADS_TOKEN || "").trim(), account: acc ? (acc.startsWith("act_") ? acc : "act_" + acc) : "", maxDaily: Number(process.env.META_ADS_MAX_DAILY) || 30 };
 };
 let _fetch = (...a) => fetch(...a);
-export const _setFetch = (f) => { _fetch = f; };   // للاختبار
+export const _setFetch = (f) => { _fetch = f; try { _resetRate(); _pageTok = { at: 0, map: {} }; } catch {} };   // للاختبار
 
+// ═══ 🛡️ حماية من حد الطلبات: كاش للقراءة + دمج الطلبات المتطابقة + تهدئة لما فيسبوك يطلب ═══
+const RL_CODES = new Set([4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80009, 80014]);
+const CACHE_TTL = Number(process.env.ADS_CACHE_SEC || 120) * 1000, _cache = new Map(), _inflight = new Map();
+export const rate = { until: 0, usage: 0, lastHit: 0, stale: 0 };
+export const _resetRate = () => { rate.until = 0; rate.usage = 0; _cache.clear(); _inflight.clear(); };
+export const cooling = () => Date.now() < rate.until;
+const coolMsg = () => `فيسبوك طالب نهدّي شوي (حد الطلبات) — بيرجع لحاله بعد ${Math.max(1, Math.ceil((rate.until - Date.now()) / 60000))} دقيقة. ما بنبعت ولا طلب لحد هداك الوقت.`;
+function readUsage(r) {
+  try { let mx = 0, wait = 0;
+    for (const h of ["x-business-use-case-usage", "x-ad-account-usage", "x-app-usage"]) { const raw = r.headers?.get?.(h); if (!raw) continue; const j = JSON.parse(raw);
+      const vals = h === "x-business-use-case-usage" ? Object.values(j).flat() : [j];
+      for (const v of vals) { mx = Math.max(mx, Number(v.call_count || 0), Number(v.total_cputime || 0), Number(v.total_time || 0), Number(v.acc_id_util_pct || 0)); wait = Math.max(wait, Number(v.estimated_time_to_regain_access || 0), Number(v.reset_time_duration || 0) / 60); } }
+    rate.usage = mx; return wait;
+  } catch { return 0; }
+}
 async function graph(path, params = {}, method = "GET") {
   const { token } = cfg(); if (!token) throw Object.assign(new Error("الإعلانات مش مربوطة — حط META_ADS_TOKEN بإعدادات السيرفر"), { code: 503 });
-  const u = new URL(`https://graph.facebook.com/${GV}/${path}`); const body = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) (method === "GET" ? u.searchParams : body).set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
-  (method === "GET" ? u.searchParams : body).set("access_token", token);
-  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 25000);
-  try {
-    const r = await _fetch(u.toString(), { method, body: method === "GET" ? undefined : body, signal: ctl.signal });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) throw Object.assign(new Error(metaErrorAr(j.error, r.status)), { code: 502, meta: j.error || null });
-    return j;
-  } catch (e) {
-    if (e && e.name === "AbortError") throw Object.assign(new Error("فيسبوك ما ردّ خلال 25 ثانية — جرّب كمان شوي"), { code: 504 });
-    throw e;
-  } finally { clearTimeout(tm); }
+  const key = method === "GET" ? path + "?" + JSON.stringify(params) : null;
+  if (key) { const c = _cache.get(key);
+    if (c && Date.now() - c.at < CACHE_TTL) return c.j;                       // نفس القراءة خلال دقيقتين ⇒ من الكاش
+    if (cooling()) { if (c) { rate.stale = c.at; return c.j; } throw Object.assign(new Error(coolMsg()), { code: 429, cooling: true }); }
+    if (_inflight.has(key)) return _inflight.get(key);                         // طلب مطابق شغّال ⇒ نستناه بدل ما نكرّر
+  } else if (cooling()) throw Object.assign(new Error(coolMsg()), { code: 429, cooling: true });
+  const run = (async () => {
+    const u = new URL(`https://graph.facebook.com/${GV}/${path}`); const body = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) (method === "GET" ? u.searchParams : body).set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+    (method === "GET" ? u.searchParams : body).set("access_token", token);
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 25000);
+    try {
+      const r = await _fetch(u.toString(), { method, body: method === "GET" ? undefined : body, signal: ctl.signal });
+      const wait = readUsage(r);
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 429 || (j.error && RL_CODES.has(Number(j.error.code)))) {
+        rate.until = Date.now() + Math.max(5, Math.min(60, wait || 5)) * 60000; rate.lastHit = Date.now();
+        const c = key && _cache.get(key); if (c) { rate.stale = c.at; return c.j; }
+        throw Object.assign(new Error(coolMsg()), { code: 429, cooling: true, meta: j.error || null });
+      }
+      if (!r.ok || j.error) throw Object.assign(new Error(metaErrorAr(j.error, r.status)), { code: 502, meta: j.error || null });
+      if (rate.usage >= 85) rate.until = Math.max(rate.until, Date.now() + 2 * 60000);   // قرّبنا من الحد ⇒ نهدّي قبل ما فيسبوك يوقفنا
+      if (key) _cache.set(key, { at: Date.now(), j }); else _cache.clear();          // أي تعديل ⇒ نفضّي الكاش حتى الأرقام تتحدث
+      if (_cache.size > 800) _cache.delete(_cache.keys().next().value);
+      return j;
+    } catch (e) {
+      if (e && e.name === "AbortError") throw Object.assign(new Error("فيسبوك ما ردّ خلال 25 ثانية — جرّب كمان شوي"), { code: 504 });
+      throw e;
+    } finally { clearTimeout(tm); }
+  })();
+  if (key) { _inflight.set(key, run); run.finally(() => _inflight.delete(key)).catch(() => {}); }
+  return run;
 }
+export const rateStatus = () => ({ cooling: cooling(), until: rate.until || null, minutes: cooling() ? Math.ceil((rate.until - Date.now()) / 60000) : 0, usage: rate.usage, stale_since: rate.stale || null, cache_sec: CACHE_TTL / 1000 });
 
 /** كل الصفحات (paging.next) — عشان ولا حملة/مجموعة/إعلان يضيع */
 async function graphAll(path, params = {}, cap = 5000) {
@@ -127,7 +162,7 @@ export async function campaigns(range = "7d", o = {}) {
   const [f, t] = o.since && o.until ? [Date.parse(o.since) - 3 * 3600000, Date.parse(o.until) - 3 * 3600000 + 86400000] : rangeMs(range);
   // 🎯 طلبات حقيقية من الإعلان نفسه (الزبون راسل من الإعلان وطلب خلال 7 أيام)
   const adCamp = new Map(ads.map(a => [String(a.id), String(a.campaign_id)])), realBy = new Map();
-  try { for (const [ad, v] of ordersByAd(f, t)) { let c = adCamp.get(ad); if (!c) { try { c = String((await graph(ad, { fields: "campaign_id" })).campaign_id || ""); adCamp.set(ad, c); } catch { c = ""; } }
+  try { for (const [ad, v] of ordersByAd(f, t)) { const c = adCamp.get(ad);   // من قائمة الإعلانات — بدون طلب إضافي لكل إعلان
     if (!c) continue; const x = realBy.get(c) || { orders: 0, revenue: 0 }; x.orders += v.orders; x.revenue += v.revenue; realBy.set(c, x); } } catch (e) { console.error("ordersByAd:", e && e.message); }
   const ordersBy = new Map(db.prepare(`SELECT page_id, page_name, COUNT(*) c, COALESCE(SUM(total),0) s FROM orders WHERE created_at >= ? AND created_at < ? AND status <> 'ملغي' GROUP BY page_id`).all(f, t).map(r => [String(r.page_id), r]));
   const rows = list.map(c => {
@@ -231,6 +266,7 @@ export async function duplicate(id) {
 }
 
 const send = (res, p) => p.then(j => res.json({ ok: true, ...j })).catch(e => res.status(e.code || 500).json({ ok: false, error: e.message, needConfirm: !!e.needConfirm }));
+router.get("/rate", (req, res) => res.json({ ok: true, ...rateStatus() }));
 router.get("/status", (req, res) => { const c = cfg(); if (!c.token || !c.account) return res.json({ ok: true, connected: false, missing: [!c.token && "META_ADS_TOKEN", !c.account && "META_AD_ACCOUNT_ID"].filter(Boolean) }); send(res, account().then(a => ({ connected: true, account: a, max_daily: c.maxDaily }))); });
 router.get("/campaigns/:id/tree", (req, res) => send(res, campaignTree(req.params.id)));
 router.get("/video/:id", (req, res) => send(res, videoInfo(req.params.id)));
@@ -945,7 +981,7 @@ export async function dailyReport() {
 }
 let _repDay = "";
 export async function reportTick(now = Date.now()) {
-  const c = cfg(); if (!c.token || !c.account) return null;
+  const c = cfg(); if (!c.token || !c.account || cooling()) return null;
   const local = new Date(now + 3 * 3600000), day = local.toISOString().slice(0, 10);
   if (local.getUTCHours() < 9 || _repDay === day) return null; _repDay = day;
   try { const r = await dailyReport();
@@ -1218,7 +1254,7 @@ export async function anomalies() {
   return out;
 }
 export async function anomalyTick() {
-  const c = cfg(); if (!c.token || !c.account) return [];
+  const c = cfg(); if (!c.token || !c.account || cooling()) return [];
   const day = ymd(Date.now()), list = await anomalies().catch(() => []);
   db.exec(`CREATE TABLE IF NOT EXISTS hq_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, seen INTEGER DEFAULT 0, sig TEXT)`);
   for (const a of list) db.prepare(`INSERT OR IGNORE INTO hq_chat (thread,sender,text,at,seen,sig) VALUES (?,?,?,?,0,?)`).run("mazen", "mazen", a.text, Date.now(), `ads-alert|${day}|${a.key}`);
@@ -1263,6 +1299,23 @@ router.post("/memory", (req, res) => { try { res.json(remember(req.body?.kind, r
 //    ⇒ فيسبوك بيتعلم مين بيشتري فعلاً (مش بس مين بيراسل) وبيجيب ناس شبههم. ولا رقم خام بيطلع (التلفون مشفّر SHA-256).
 try { db.exec(`CREATE TABLE IF NOT EXISTS capi_sent (order_id INTEGER PRIMARY KEY, at INTEGER NOT NULL, ok INTEGER NOT NULL, info TEXT)`); } catch {}
 export const capiCfg = () => ({ dataset: String(process.env.META_DATASET_ID || "").trim(), on: process.env.META_CAPI !== "0" });
+try { db.exec(`CREATE TABLE IF NOT EXISTS capi_datasets (page_id TEXT PRIMARY KEY, dataset_id TEXT, at INTEGER NOT NULL, error TEXT)`); } catch {}
+/** Dataset الصفحة للماسنجر: فيسبوك بيعطيه تلقائياً عبر POST /{page}/dataset بتوكن الصفحة (أو بيرجّع الموجود) */
+export async function ensureDataset(page_id) {
+  const env = capiCfg().dataset; if (env) return { dataset: env, via: "env" };
+  const row = db.prepare(`SELECT * FROM capi_datasets WHERE page_id=?`).get(String(page_id));
+  if (row?.dataset_id) return { dataset: row.dataset_id, via: "page" };
+  if (row?.error && Date.now() - row.at < 6 * 3600000) throw E(row.error);   // ما بنعيد المحاولة كل شوي
+  try { const r = await pagePost(String(page_id), `${page_id}/dataset`, {}); const id = String(r.id || r.dataset_id || ""); if (!/^\d+$/.test(id)) throw E("فيسبوك ما رجّع رقم Dataset");
+    db.prepare(`INSERT OR REPLACE INTO capi_datasets (page_id, dataset_id, at, error) VALUES (?,?,?,NULL)`).run(String(page_id), id, Date.now()); return { dataset: id, via: "page" };
+  } catch (e) { db.prepare(`INSERT OR REPLACE INTO capi_datasets (page_id, dataset_id, at, error) VALUES (?,NULL,?,?)`).run(String(page_id), Date.now(), e.message.slice(0, 300)); throw e; }
+}
+export async function enableCapi() {
+  db.prepare(`DELETE FROM capi_datasets WHERE dataset_id IS NULL`).run();   // إعادة محاولة الصفحات اللي فشلت
+  const pages = (await pagesCatalog()).filter(p => /^\d+$/.test(p.page_id)), out = [];
+  for (const p of pages) { try { const d = await ensureDataset(p.page_id); out.push({ page: p.name, dataset: d.dataset }); } catch (e) { out.push({ page: p.name, error: e.message }); } }
+  return { ok: out.some(x => x.dataset), pages: out };
+}
 export function capiEvent(o) {
   const e164 = normalizeJoPhone(o.phone);
   return { event_name: "Purchase", event_time: Math.floor(Number(o.created_at) / 1000), event_id: "order-" + o.id, action_source: "business_messaging", messaging_channel: "messenger",
@@ -1270,20 +1323,28 @@ export function capiEvent(o) {
     custom_data: { currency: "JOD", value: Math.round(Number(o.total || 0) * 100) / 100, order_id: String(o.id), content_name: String(o.order_string || "").slice(0, 100) } };
 }
 export async function capiTick(now = Date.now()) {
-  const c = capiCfg(); if (!c.dataset || !c.on || !cfg().token) return { sent: 0, skipped: "ناقص META_DATASET_ID" };
+  const c = capiCfg(); if (!c.on || !cfg().token || cooling()) return { sent: 0, skipped: !c.on ? "مطفي" : "تهدئة/بدون توكن" };
   // بس الطلبات الأكيدة: مش ملغية، عمرها 30 دقيقة+ (فرصة للإلغاء)، وآخر 7 أيام (حد فيسبوك)
   const rows = db.prepare(`SELECT o.* FROM orders o LEFT JOIN capi_sent c ON c.order_id = o.id WHERE c.order_id IS NULL AND o.status <> 'ملغي' AND o.sender_id IS NOT NULL AND o.sender_id <> ''
-      AND o.created_at <= ? AND o.created_at >= ? ORDER BY o.id LIMIT 200`).all(now - 30 * 60000, now - 7 * 86400000 + 3600000);
+      AND o.created_at <= ? AND o.created_at >= ? ORDER BY o.id LIMIT 300`).all(now - 30 * 60000, now - 7 * 86400000 + 3600000);
   if (!rows.length) return { sent: 0 };
-  try { const r = await graph(`${c.dataset}/events`, { data: rows.map(capiEvent), partner_agent: "mysite-bot" }, "POST");
-    const ins = db.prepare(`INSERT OR REPLACE INTO capi_sent (order_id, at, ok, info) VALUES (?,?,1,?)`); for (const o of rows) ins.run(o.id, now, String(r.fbtrace_id || ""));
-    return { sent: rows.length, received: r.events_received ?? null };
-  } catch (e) { const ins = db.prepare(`INSERT OR IGNORE INTO capi_sent (order_id, at, ok, info) VALUES (?,?,0,?)`); if (/قيمة مش مقبولة|Invalid/.test(e.message)) for (const o of rows) ins.run(o.id, now, e.message.slice(0, 300)); return { sent: 0, error: e.message }; }
+  const byPage = new Map(); for (const o of rows) (byPage.get(o.page_id) || byPage.set(o.page_id, []).get(o.page_id)).push(o);
+  let sent = 0; const errors = [];
+  for (const [pid, list] of byPage) {
+    let ds; try { ds = await ensureDataset(pid); } catch (e) { errors.push(e.message); continue; }
+    try { const body = { data: list.map(capiEvent), partner_agent: "mysite-bot" };
+      const r = ds.via === "env" ? await graph(`${ds.dataset}/events`, body, "POST") : await pagePost(pid, `${ds.dataset}/events`, body);
+      const ins = db.prepare(`INSERT OR REPLACE INTO capi_sent (order_id, at, ok, info) VALUES (?,?,1,?)`); for (const o of list) ins.run(o.id, now, String(r.fbtrace_id || "")); sent += list.length;
+    } catch (e) { errors.push(e.message); if (/قيمة مش مقبولة|Invalid/.test(e.message)) { const ins = db.prepare(`INSERT OR IGNORE INTO capi_sent (order_id, at, ok, info) VALUES (?,?,0,?)`); for (const o of list) ins.run(o.id, now, e.message.slice(0, 300)); } }
+  }
+  return { sent, ...(errors.length ? { error: [...new Set(errors)].join(" | ") } : {}) };
 }
 export function capiStatus() {
-  const c = capiCfg(), s = db.prepare(`SELECT COUNT(*) n, SUM(ok) good, MAX(at) last FROM capi_sent`).get(), last = db.prepare(`SELECT info FROM capi_sent WHERE ok=0 ORDER BY at DESC LIMIT 1`).get();
-  return { configured: !!c.dataset, enabled: c.on, dataset: c.dataset || null, sent: s.good || 0, failed: (s.n || 0) - (s.good || 0), last: s.last || null, last_error: last?.info || null,
-    help: c.dataset ? "" : "حط رقم الـ Dataset (البكسل) بـ META_DATASET_ID على Render. من Events Manager ← Data sources ← اختار/اعمل Dataset واربطه بالصفحات." };
+  const c = capiCfg(), s2 = db.prepare(`SELECT COUNT(*) n, SUM(ok) good, MAX(at) last FROM capi_sent`).get(), last = db.prepare(`SELECT info FROM capi_sent WHERE ok=0 ORDER BY at DESC LIMIT 1`).get();
+  const ds = db.prepare(`SELECT page_id, dataset_id, error FROM capi_datasets`).all();
+  const configured = !!c.dataset || ds.some(d => d.dataset_id);
+  return { configured, enabled: c.on, dataset: c.dataset || null, datasets: ds, sent: s2.good || 0, failed: (s2.n || 0) - (s2.good || 0), last: s2.last || null, last_error: last?.info || ds.find(d => d.error)?.error || null,
+    help: configured ? "" : "اكبس «فعّل تلقائياً» — بنطلب من فيسبوك Dataset لكل صفحة بتوكن الصفحة (ما في داعي تعمل إشي بإيدك). إذا فشل، فعّلها يدوي: Events Manager ← Data sources ← Dataset، وحط رقمه بـ META_DATASET_ID على Render." };
 }
 if (process.env.NODE_ENV !== "test") { const t3 = setInterval(() => { capiTick().catch(() => {}); }, 10 * 60000); t3.unref && t3.unref(); }
 
@@ -1332,18 +1393,20 @@ export async function weeklyReport() {
 }
 let _wk = "";
 async function weeklyTick(now = Date.now()) {
-  const c = cfg(); if (!c.token || !c.account) return; const l = new Date(now + 3 * 3600000), wk = ymd(now);
+  const c = cfg(); if (!c.token || !c.account || cooling()) return; const l = new Date(now + 3 * 3600000), wk = ymd(now);
   if (l.getUTCDay() !== 0 || l.getUTCHours() < 10 || _wk === wk) return; _wk = wk;
   try { const r = await weeklyReport(); db.exec(`CREATE TABLE IF NOT EXISTS hq_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, seen INTEGER DEFAULT 0, sig TEXT)`);
     db.prepare(`INSERT OR IGNORE INTO hq_chat (thread,sender,text,at,seen,sig) VALUES (?,?,?,?,0,?)`).run("mazen", "mazen", r.text, Date.now(), "ads-weekly|" + wk); } catch { _wk = ""; }
 }
-async function planTick(now = Date.now()) { const c = cfg(); if (!c.token || !c.account) return; const h = new Date(now + 3 * 3600000).getUTCHours(); if (h < 9) return;
+let _planDay = "";
+async function planTick(now = Date.now()) { const c = cfg(); if (!c.token || !c.account || cooling()) return; const h = new Date(now + 3 * 3600000).getUTCHours(); if (h < 9 || _planDay === ymd(now)) return; _planDay = ymd(now);
   const p = await buildPlan(now).catch(() => null); if (!p || !p.items.length) return;
   try { db.prepare(`INSERT OR IGNORE INTO hq_chat (thread,sender,text,at,seen,sig) VALUES (?,?,?,?,0,?)`).run("mazen", "mazen", `📋 خطة اليوم جاهزة (${p.items.length} حركة) — افتح صفحة الإعلانات ← 📋 خطة اليوم ووافق بكبسة:\n` + p.items.map(i => "• " + i.title).join("\n"), Date.now(), "ads-plan|" + p.day); } catch {} }
 if (process.env.NODE_ENV !== "test") { const t4 = setInterval(() => { weeklyTick().catch(() => {}); planTick().catch(() => {}); }, 20 * 60000); t4.unref && t4.unref(); }
 
 router.get("/capi", (req, res) => res.json({ ok: true, ...capiStatus() }));
 router.post("/capi/now", (req, res) => send(res, capiTick()));
+router.post("/capi/enable", (req, res) => send(res, enableCapi()));
 router.get("/plan", (req, res) => res.json({ ok: true, ...listPlan() }));
 router.post("/plan/build", (req, res) => send(res, buildPlan()));
 router.post("/plan/:id", (req, res) => send(res, decidePlan(req.params.id, req.body?.approve === true, req.body?.actor)));
