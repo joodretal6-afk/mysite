@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المستودع الذكي</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;align-items:center;gap:12px}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px}
+.tabs button{flex:none;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;color:var(--mut);cursor:pointer}
+.tabs button.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px;box-shadow:var(--sh)}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--soft);border-radius:8px;padding:10px 12px}.stat span{font-size:12px;color:var(--mut)}.stat b{display:block;font-size:20px}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:8px;max-height:65vh}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:9px 10px;border-bottom:1px solid #ebedf0;text-align:right;white-space:nowrap}
+thead th{position:sticky;top:0;background:#f7f8fa;color:#444950;font-weight:600}
+.pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#e4e6eb}
+.p-bad{background:#ffebee;color:var(--bad)}.p-warn{background:#fff6dd;color:#8a6100}.p-ok{background:#e6f4ea;color:#1e7b34}
+.miss{background:#fff6dd;border:1px dashed var(--amber);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}
+textarea{width:100%;min-height:90px;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px}
+input,select{font:inherit;border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+button.b{border:0;border-radius:6px;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer;background:var(--blue);color:#fff}
+button.g{background:#e4e6eb;color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.draft{background:var(--soft);border-radius:8px;padding:10px;margin:8px 0}
+@media(max-width:600px){main{padding:10px}.stat b{font-size:17px}}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🧠</span>المستودع الذكي</h1><span class="sp"></span><a href="/admin/f/stock">← الجرد والمخزون</a></header>
+<main>
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
+</main>
+<script>
+const API = "/admin/f-api/warehouse-plus";
+const TABS = [
+  ["reorder","⏰ متى أطلب","موعد الطلب لكل صنف حسب سرعة البيع ومهلة المورد، ومسودة رسالة جاهزة للمورد (انت بترسلها)."],
+  ["expiry","🧯 إنقاذ الصلاحية","كم رح يخرب فعلياً قبل تاريخ الانتهاء بسرعة البيع الحالية، وكم لازم تبيع باليوم لتنقذه."],
+  ["leaks","🕳️ كاشف التسريب","تسويات الجرد السالبة والهدر بالدينار وكنسبة من البيع — وين المصاري بتضيع."],
+  ["dead","🧊 المخزون الميت","أصناف واقفة وكم كاش محبوس فيها."],
+  ["margin","📉 تآكل الهامش","سعر الشراء الأخير مقابل سعر البيع ومقابل قبل 90 يوم، والسعر اللي برجّع هامشك."],
+  ["doctor","🩺 طبيب البيانات","أخطاء بتخلّي أرقام المخزون والأرباح تكذب."],
+  ["cycle","🔁 جرد اليوم (ABC)","تصنيف الأصناف حسب قيمتها وقائمة قصيرة لازم تنعد اليوم."],
+  ["prep","📅 تحضير بكرة","الكمية المتوقعة لبكرة من نمط نفس يوم الأسبوع."],
+  ["unmatched","🔗 أسماء مش مربوطة","أصناف بالطلبات ما انخصمت من المخزون لأنها ما انربطت بصنف."],
+  ["whatif","🧮 لو اشتريت؟","احسب قبل الشراء: التغطية، خطر الخراب، الكاش، والربح المتوقع."]
+];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v = (x, suf="") => x === null || x === undefined ? '<span class="mut">ناقص</span>' : esc(x) + suf;
+const pill = (t) => { const c = /اليوم|بخسارة|سالب|أعلى/.test(t) ? "p-bad" : /أيام|ضعيف|نازل|ناقص/.test(t) ? "p-warn" : "p-ok"; return `<span class="pill ${c}">${esc(t)}</span>`; };
+const table = (cols, rows) => rows.length ? `<div class="tbl"><table><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td>${c[1](r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : '<p class="mut">ما في شي يظهر هون حالياً.</p>';
+const miss = d => (d.missing && d.missing.length ? `<div class="miss">بيانات ناقصة: ${d.missing.map(esc).join("، ")}</div>` : "") + (d.note ? `<div class="miss">${esc(d.note)}</div>` : "");
+const stat = (l, x) => `<div class="stat"><span>${l}</span><b>${x}</b></div>`;
+const copyBtn = id => `<button class="b g" onclick="navigator.clipboard.writeText(document.getElementById('${id}').value)">نسخ</button>`;
+async function get(p, opt) { const r = await fetch(API + p, opt); return r.json(); }
+
+const R = {
+  async reorder(){ const d = await get("/reorder");
+    return miss(d) + stat("لازم تطلب اليوم", d.rows.filter(r=>r.state==="اطلب اليوم").length) +
+      table([["الصنف",r=>esc(r.name)],["الحالة",r=>pill(r.state)],["الرصيد",r=>v(r.stock)],["بيع/يوم",r=>v(r.velocity)],["بيخلص",r=>v(r.stockout_on)],["اطلب قبل",r=>v(r.order_by)],["المورد",r=>v(r.supplier)],["مهلة",r=>r.lead_days==null?'<span class="mut">ناقص (افترضنا 2)</span>':r.lead_days+" يوم"],["كمية مقترحة",r=>v(r.suggest_qty)]], d.rows) +
+      (d.drafts||[]).map((x,i)=>`<div class="draft"><b>مسودة لـ ${esc(x.supplier)}</b><textarea id="dr${i}">${esc(x.text)}</textarea>${copyBtn("dr"+i)}</div>`).join(""); },
+  async expiry(){ const d = await get("/expiry");
+    return miss(d) + `<div class="stats">${stat("قيمة معرّضة للخراب", d.total_at_risk+" د.أ")}</div>` +
+      table([["الصنف",r=>esc(r.name)],["الصلاحية",r=>esc(r.expiry)],["باقي",r=>r.days_left+" يوم"],["الكمية",r=>r.qty],["بيع/يوم",r=>v(r.velocity)],["رح يخرب",r=>r.at_risk_qty>0?`<b style="color:var(--bad)">${r.at_risk_qty}</b>`:"0"],["بالدينار",r=>r.at_risk_cost],["لازم تبيع/يوم",r=>v(r.needed_velocity)]], d.rows) +
+      d.rows.filter(r=>r.draft).slice(0,3).map((r,i)=>`<div class="draft"><b>مسودة منشور/رسالة — ${esc(r.name)}</b><textarea id="ex${i}">${esc(r.draft)}</textarea>${copyBtn("ex"+i)}</div>`).join(""); },
+  async leaks(){ const d = await get("/leaks");
+    return miss(d) + `<div class="stats">${stat("خسارة آخر "+d.days+" يوم", d.total_lost_value+" د.أ")}</div>` +
+      table([["الصنف",r=>esc(r.name)],["نقص جرد",r=>r.shrink],["هدر",r=>r.waste],["زيادة جرد",r=>r.surplus],["مبيع",r=>r.sold],["نسبة الضياع",r=>v(r.loss_pct,"%")],["القيمة",r=>r.lost_value]], d.rows) +
+      "<h3>أسباب الهدر</h3>" + table([["السبب",r=>esc(r.reason)],["الكمية",r=>r.qty],["مرات",r=>r.n]], d.reasons||[]); },
+  async dead(){ const d = await get("/dead");
+    return miss(d) + `<div class="stats">${stat("كاش محبوس", d.total_cash_tied+" د.أ")}${stat("أصناف واقفة", d.rows.length)}</div>` +
+      table([["الصنف",r=>esc(r.name)],["الرصيد",r=>r.stock],["محبوس",r=>r.cash_tied],["واقف من",r=>r.never_sold?"ما انباع أبداً":r.idle_days+" يوم"],["فكرة",r=>esc(r.idea)]], d.rows); },
+  async margin(){ const d = await get("/margin");
+    return miss(d) + table([["الصنف",r=>esc(r.name)],["الحالة",r=>pill(r.flag)],["سعر البيع",r=>v(r.price)],["التكلفة الآن",r=>v(r.cost_now)],["قبل 90 يوم",r=>v(r.cost_90d_ago)],["تغيّر التكلفة",r=>v(r.cost_change_pct,"%")],["الهامش",r=>v(r.margin_pct,"%")],["الهامش قبل",r=>v(r.margin_90d_ago,"%")],["سعر يرجّع الهامش",r=>v(r.new_price_for_old_margin)]], d.rows); },
+  async doctor(){ const d = await get("/doctor");
+    return miss(d) + `<div class="stats">${stat("صحة البيانات", d.health_score+"/100")}${stat("مشاكل", d.rows.length)}</div>` +
+      table([["الصنف",r=>esc(r.name)],["المشكلة",r=>pill(r.issue)],["الحل",r=>esc(r.fix)]], d.rows); },
+  async cycle(){ const d = await get("/cycle");
+    return miss(d) + "<h3>عِدّ اليوم</h3>" + table([["الصنف",r=>esc(r.name)],["فئة",r=>r.cls],["آخر عدّ",r=>r.days_since_count==null?"ما انعد":r.days_since_count+" يوم"],["تسويات 90 يوم",r=>r.adjustments_90d],["",r=>`<button class="b" onclick="counted(${r.item_id})">انعدّ ✓</button>`]], d.today) +
+      "<h3>كل الأصناف</h3>" + table([["الصنف",r=>esc(r.name)],["فئة",r=>r.cls],["حصة المبيعات",r=>r.share_pct+"%"],["عِد كل",r=>r.count_every_days+" يوم"]], d.rows); },
+  async prep(){ const d = await get("/prep");
+    return miss(d) + `<p>بكرة <b>${esc(d.day)}</b> (${esc(d.date)})</p>` +
+      table([["الصنف",r=>esc(r.name)],["متوقع بكرة",r=>r.expected+" "+esc(r.unit||"")],["معدل اليوم",r=>r.daily_avg],["مقارنة",r=>v(r.vs_avg_pct,"%")],["الرصيد",r=>r.short?`<b style="color:var(--bad)">${r.stock} — مش كافي</b>`:r.stock]], d.rows) +
+      "<h3>توزيع البيع على أيام الأسبوع</h3>" + table([["اليوم",r=>r.day],["الحصة",r=>r.share_pct+"%"]], d.weekday); },
+  async unmatched(){ const d = await get("/unmatched");
+    return miss(d) + `<div class="stats">${stat("كمية مش مخصومة", d.total_qty_untracked ?? 0)}</div>` +
+      table([["الاسم بالطلب",r=>esc(r.label)],["مرات",r=>r.times],["الكمية",r=>r.qty],["اقتراح ربط",r=>v(r.suggest)]], d.rows) + '<p class="mut">الربط نفسه بيصير من صفحة ربط شركة التوصيل.</p>'; },
+  async whatif(){ const d = await get("/items");
+    setTimeout(()=>{ document.getElementById("wf").onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
+      const r = await get("/whatif",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(f))});
+      document.getElementById("wr").innerHTML = r.ok===false ? `<div class="miss">${esc(r.error)}</div>` :
+        `<div class="stats">${stat("الرصيد بعد",r.stock_after)}${stat("تغطية",v(r.cover_days," يوم"))}${stat("كاش طالع",r.cash_out+" د.أ")}${stat("خراب متوقع",r.expected_waste_qty+" ("+r.expected_waste_value+" د.أ)")}${stat("ربح متوقع",v(r.expected_profit," د.أ"))}${stat("أقصى كمية آمنة",v(r.max_safe_qty))}</div>` +
+        (r.expiry_risk?'<div class="miss">⚠️ الكمية أكبر من اللي بتلحق تنباع قبل ما تخرب.</div>':"") + (r.notes||[]).map(x=>`<div class="miss">${esc(x)}</div>`).join(""); }; });
+    return `<form id="wf" class="row"><select name="item_id">${d.rows.map(i=>`<option value="${i.id}">${esc(i.name)}</option>`).join("")}</select><input name="qty" type="number" step="any" placeholder="الكمية" required><input name="unit_cost" type="number" step="any" placeholder="سعر الوحدة (اختياري)"><button class="b">احسب</button></form><div id="wr"></div>`; }
+};
+async function counted(id){ await get(`/cycle/${id}/counted`,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); show("cycle"); }
+async function show(k){
+  try { localStorage.setItem("wplus-tab", k); } catch {}
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on", b.dataset.k===k));
+  const t = TABS.find(x=>x[0]===k); const el = document.getElementById("view");
+  el.innerHTML = `<div class="card"><h2>${t[1]}</h2><p class="mut">${t[2]}</p><div id="body">جاري التحميل…</div></div>`;
+  try { document.getElementById("body").innerHTML = await R[k](); } catch(e) { document.getElementById("body").innerHTML = `<div class="miss">ما قدرنا نحمّل: ${esc(e.message)}</div>`; }
+}
+document.getElementById("tabs").innerHTML = TABS.map(t=>`<button data-k="${t[0]}" onclick="show('${t[0]}')">${t[1]}</button>`).join("");
+let first = "reorder"; try { first = localStorage.getItem("wplus-tab") || first; } catch {}
+show(TABS.some(t=>t[0]===first) ? first : "reorder");
+</script>
+</body>
+</html>

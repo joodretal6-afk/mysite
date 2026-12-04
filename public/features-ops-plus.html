@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>التشغيل والجودة بلس</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;align-items:center;gap:12px}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.chip{border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit;font-size:13px;white-space:nowrap}.chip.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:14px}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--soft);border-radius:8px;padding:10px}.kpi b{display:block;font-size:20px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th{color:var(--mut);font-weight:600}
+.tw{overflow-x:auto}.bad{color:var(--bad);font-weight:600}.ok{color:var(--green)}.amb{color:#b07d00}
+.pill{display:inline-block;border-radius:20px;padding:2px 8px;font-size:12px;background:var(--soft)}.pill.r{background:#fde8eb;color:var(--bad)}.pill.a{background:#fff4d6;color:#8a6400}.pill.g{background:#e6f4ea;color:var(--green)}
+button.b{border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;background:#e4e6eb}button.p{background:var(--blue);color:#fff}
+.miss{background:#fff8e1;border:1px dashed var(--amber);border-radius:8px;padding:12px;color:#7a5a00}
+.heat{display:grid;grid-template-columns:60px repeat(24,1fr);gap:2px;font-size:10px;min-width:640px}.heat div{height:20px;border-radius:3px;display:grid;place-items:center}
+pre{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:8px;font:inherit}
+textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px;min-height:60px}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🛰️</span>التشغيل والجودة بلس</h1><span class="sp"></span><a href="/admin/f/ops">← التشغيل</a></header>
+<nav id="tabs"></nav>
+<main id="main"></main>
+<script>
+const API = "/admin/f-api/ops-plus";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const kpi = (l, v, cls="") => `<div class="kpi"><span class="mut">${esc(l)}</span><b class="${cls}">${esc(v ?? "—")}</b></div>`;
+const table = (head, rows) => rows.length ? `<div class="tw"><table><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${rows.join("")}</table></div>` : `<p class="mut">ما في عناصر.</p>`;
+const miss = (d) => `<div class="miss">⚠️ ${esc(d.note || "البيانات ناقصة")}</div>`;
+async function ack(kind, ref) { await fetch(API + "/ack", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ kind, ref }) }); load(cur); }
+function copy(btn) { const t = btn.previousElementSibling.value; navigator.clipboard?.writeText(t); btn.textContent = "انسخت ✓"; }
+const lvl = (l) => l === "عالي" || l === "مجهول" ? "r" : l === "متوسط" ? "a" : "g";
+const F = [
+ { id:"brief", name:"☀️ ملخص الصباح", who:"للفريق، انسخه وابعته بجروب الشغل", r:(d)=>`<textarea>${esc(d.text)}</textarea><button class="b p" onclick="copy(this)">نسخ</button>` },
+ { id:"sla", name:"⏱️ ساعة الطلبات", who:"طابور مرتب بالأولوية: عمر الطلب × قيمته × حالة العنوان", r:(d)=>`<div class="kpis">${kpi("متأخرة عن الهدف",d.breached,"bad")}${kpi("مصاري مستنية",(d.money_waiting||0)+" د.أ")}${Object.entries(d.buckets||{}).map(([k,v])=>kpi(k,v)).join("")}</div>`+
+   table(["#","الصفحة","المنطقة","المبلغ","العمر","ليش",""], (d.items||[]).map(i=>`<tr><td>${i.id}</td><td>${esc(i.page)}</td><td>${esc(i.area)}</td><td>${i.total}</td><td class="${i.breach?"bad":""}">${i.age_h} س</td><td class="mut">${esc(i.why)}</td><td><button class="b" onclick="ack('sla','${i.id}')">تابعته</button></td></tr>`)) },
+ { id:"heatmap", name:"🔥 خريطة الضغط", who:"إمتى بتيجي الطلبات فعلياً (آخر 28 يوم) — عشان توزّع الدوام", r:(d)=>{ const mx=Math.max(1,...d.grid.flat()); const dn=["أحد","إثنين","ثلاثاء","أربعاء","خميس","جمعة","سبت"];
+   return `<p><b>${esc(d.shift_hint)}</b></p><div class="tw"><div class="heat"><div></div>${[...Array(24).keys()].map(h=>`<div class="mut">${h}</div>`).join("")}${d.grid.map((r,i)=>`<div class="mut">${dn[i]}</div>`+r.map(n=>`<div title="${n}" style="background:rgba(8,102,255,${n/mx*0.9+0.04});color:${n/mx>.5?"#fff":"#333"}">${n||""}</div>`).join("")).join("")}</div></div>
+   <p class="mut">ساعات الذروة: ${d.peak_hours.map(p=>p.h+":00 ("+p.n+")").join("، ")}</p>` } },
+ { id:"leaks", name:"🕳️ كاشف التسريب", who:"وين بتضيع الطلبات (إلغاء/مرتجع) — آخر 60 يوم", r:(d)=>`<div class="kpis">${kpi("نسبة الضياع",d.rate+"%","bad")}${kpi("مصاري ضايعة",d.lost_money+" د.أ","bad")}${kpi("طلبات",d.orders)}${kpi("إلغاء بدون سبب",d.no_reason_pct+"%","amb")}</div>`+
+   (d.hotspots.length?`<p><b>نقاط ساخنة:</b></p><ul>${d.hotspots.map(h=>`<li>${esc(h)}</li>`).join("")}</ul>`:"<p class='ok'>ما في منطقة أو صفحة شاذة عن المعدل.</p>")+
+   `<h3>حسب المنطقة</h3>`+table(["المنطقة","طلبات","ضاع","%","خسارة"],d.by_area.map(g=>`<tr><td>${esc(g.key)}</td><td>${g.n}</td><td>${g.lost}</td><td>${g.rate}%</td><td>${g.lost_money}</td></tr>`))+
+   `<h3>حسب الصفحة</h3>`+table(["الصفحة","طلبات","ضاع","%","خسارة"],d.by_page.map(g=>`<tr><td>${esc(g.key)}</td><td>${g.n}</td><td>${g.lost}</td><td>${g.rate}%</td><td>${g.lost_money}</td></tr>`))+
+   `<h3>الأسباب</h3>`+table(["السبب","عدد"],d.reasons.map(r=>`<tr><td>${esc(r.reason)}</td><td>${r.n}</td></tr>`)) },
+ { id:"address", name:"📍 عناوين ضعيفة", who:"طلبات مفتوحة عنوانها ناقص — مسودة رسالة جاهزة، أنت اللي بتبعتها", r:(d)=>`<div class="kpis">${kpi("طلبات",d.items.length)}${kpi("مصاري بخطر",d.money_at_risk+" د.أ","amb")}</div>${d.note?`<p class="mut">${esc(d.note)}</p>`:""}`+
+   (d.items.map(i=>`<div class="card" style="background:var(--soft)"><b>#${i.id}</b> · ${esc(i.page)} · ${esc(i.area)} · ${i.total} د.أ · <span class="pill a">${esc(i.level)}</span> ${i.link?`<a href="${esc(i.link)}" target="_blank">فتح المحادثة</a>`:""}<textarea>${esc(i.draft)}</textarea><button class="b p" onclick="copy(this)">نسخ المسودة</button> <button class="b" onclick="ack('addr','${i.id}')">تم</button></div>`).join("")||"<p class='ok'>كل العناوين المفتوحة تمام ✅</p>") },
+ { id:"coldchain", name:"🧊 خطر التبريد", who:"تنبؤ قبل ما يخرب البراد: فجوات قياس، انحرافات، واتجاه الحرارة", r:(d)=>table(["البراد","الخطر","آخر قراءة","قبل","اتجاه/يوم","الأسباب"],d.units.map(u=>`<tr><td>${esc(u.unit)}</td><td><span class="pill ${lvl(u.level)}">${u.risk} · ${esc(u.level)}</span></td><td>${u.last_c??"—"}°</td><td>${u.last_h??"—"} س</td><td>${u.slope_per_day??"—"}</td><td class="mut">${u.reasons.map(esc).join(" · ")}</td></tr>`)) },
+ { id:"incidents", name:"🔁 حوادث متكررة", who:"نفس المشكلة بترجع؟ بدها حل جذري", r:(d)=>`<div class="kpis">${kpi("حوادث",d.total)}${kpi("مفتوحة",d.open,"bad")}${kpi("متوسط الإغلاق",d.mttr_h==null?"—":d.mttr_h+" س")}${kpi("بدون سبب مسجّل",d.no_cause_pct+"%","amb")}</div>`+
+   table(["المشكلة","مرات","مفتوحة","وقت الإغلاق","أسباب","نصيحة"],d.groups.map(g=>`<tr><td>${esc(g.title)}</td><td>${g.n}</td><td>${g.open}</td><td>${g.mttr_h??"—"}</td><td class="mut">${g.causes.map(esc).join("، ")}</td><td class="${g.n>=3?"bad":""}">${esc(g.advice)}</td></tr>`)) },
+ { id:"checklists", name:"✅ بطاقة الالتزام", who:"مين بكمّل قوائم الفحص، وأي بند حرج بينسى دايماً", r:(d)=>`<div class="kpis">${kpi("تغطية الأيام",d.coverage_pct+"%")}${kpi("إنجاز البنود",d.completion_pct+"%")}${kpi("قوائم ضلت مفتوحة",d.left_open,"amb")}</div>`+
+   table(["الموظف","قوائم","إنجاز","بنود حرجة فاتت"],d.people.map(p=>`<tr><td>${esc(p.person)}</td><td>${p.runs}</td><td>${p.pct}%</td><td class="${p.crit_miss?"bad":""}">${p.crit_miss}</td></tr>`))+
+   `<h3>أكثر البنود اللي بتنتط</h3>`+table(["البند","حرج","مرات"],d.most_skipped.map(s=>`<tr><td>${esc(s.text)}</td><td>${s.critical?"⚠️":""}</td><td>${s.miss}</td></tr>`)) },
+ { id:"gaps", name:"💬 زباين بلا رد", who:"كتبوا وما حدا رد (آخر 48 ساعة) — الزباين اللي عندهم طلب أول", r:(d)=>`<div class="kpis">${kpi("مستنيين",d.waiting_count,"bad")}${kpi("زمن الرد الوسيط",d.median_reply_sec==null?"—":d.median_reply_sec+" ث")}${kpi("أبطأ 10%",d.p90_reply_sec==null?"—":d.p90_reply_sec+" ث")}${kpi("محادثات",d.conversations)}</div>`+
+   table(["الزبون","الصفحة","مستني","عنده طلب",""],d.waiting.map(w=>`<tr><td><a href="/admin/f/crm?sender=${encodeURIComponent(w.sender_id)}">${esc(w.sender_id.slice(-6))}</a></td><td>${esc(w.page)}</td><td class="bad">${w.waiting_min} د</td><td>${w.has_order?"✅":""}</td><td><button class="b" onclick="ack('gap','${esc(w.ref)}')">رديت</button></td></tr>`)) },
+ { id:"forecast", name:"🔮 توقع بكرا", who:"من نفس اليوم بآخر 4 أسابيع — جهّز بضاعتك قبل", r:(d)=>`<div class="kpis">${kpi("اليوم",d.day)}${kpi("المتوقع",d.expected+" طلب")}${kpi("المدى",d.low+" - "+d.high)}${kpi("الثقة",d.confidence)}</div><p class="mut">العيّنات: ${d.samples.join("، ")}</p>`+
+   table(["الصنف","معدل/يوم"],d.top_items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.per_day}</td></tr>`)) },
+ { id:"noise", name:"🔕 ضجيج الإنذارات", who:"قواعد بتزعج كتير وما حدا بيتفاعل — عدّل الحد", r:(d)=>`<div class="kpis">${kpi("إنذارات",d.total_events)}${kpi("قواعد مزعجة",d.noisy,"amb")}</div>`+
+   table(["القاعدة","مرات","متجاهلة","الحد","الوسيط المرصود","الحكم"],d.rules.map(r=>`<tr><td>${esc(r.rule)}</td><td>${r.hits}</td><td>${r.ignored_pct}%</td><td>${r.threshold}</td><td>${r.median_observed}</td><td class="${r.verdict==="طبيعية"?"ok":"amb"}">${esc(r.verdict)}</td></tr>`)) },
+];
+let cur = "brief";
+document.getElementById("tabs").innerHTML = F.map(f=>`<button class="chip" data-id="${f.id}">${f.name}</button>`).join("");
+document.getElementById("tabs").onclick = (e) => { const id = e.target.dataset?.id; if (id) load(id); };
+async function load(id) {
+  cur = id; try { localStorage.setItem("opsplus.tab", id); } catch {}
+  document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on", c.dataset.id===id));
+  const f = F.find(x=>x.id===id), m = document.getElementById("main");
+  m.innerHTML = `<div class="card"><h2>${f.name}</h2><p class="mut">${esc(f.who)}</p><div id="body" class="mut">جاري التحميل…</div></div>`;
+  try { const d = await (await fetch(API + "/" + id)).json();
+    document.getElementById("body").innerHTML = !d.ok ? `<div class="miss">خطأ: ${esc(d.error)}</div>` : d.missing ? miss(d) : f.r(d);
+    document.getElementById("body").classList.remove("mut");
+  } catch (e) { document.getElementById("body").innerHTML = `<div class="miss">تعذّر التحميل</div>`; }
+}
+let saved = "brief"; try { saved = localStorage.getItem("opsplus.tab") || "brief"; } catch {}
+load(F.some(f=>f.id===saved) ? saved : "brief");
+</script>
+</body>
+</html>

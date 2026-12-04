@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>النمو بلس</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;gap:12px;align-items:center}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit;font-size:13px;white-space:nowrap}.chip.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:12px}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--soft);border-radius:8px;padding:10px}.kpi b{display:block;font-size:20px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th{color:var(--mut);font-weight:600;background:var(--soft)}
+.tag{display:inline-block;border-radius:20px;padding:2px 8px;font-size:12px;font-weight:600}.hi{background:#fde7ea;color:var(--bad)}.md{background:#fff4d6;color:#8a6100}.lo{background:#e6f4ea;color:var(--green)}
+button.b{border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12.5px;background:var(--blue);color:#fff}
+input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:90px}
+.hm{display:grid;grid-template-columns:60px repeat(24,1fr);gap:2px;font-size:10px;min-width:640px}.hm div{height:20px;border-radius:3px;display:grid;place-items:center}
+.empty{padding:20px;text-align:center;color:var(--mut)}
+.draft{background:var(--soft);border-radius:6px;padding:6px 8px;font-size:12px;margin-top:4px}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🌱</span>النمو بلس</h1><span class="sp"></span><a href="/admin">← لوحة التحكم</a></header>
+<main>
+<div class="mut" style="margin-bottom:10px">10 أدوات تسويق ونمو من بياناتك الحقيقية (محادثات، طلبات، تقييمات، كوبونات، مخزون). كل رسالة هون مسودة بس — إنت اللي بتبعتها.</div>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+</main>
+<script>
+const API="/admin/f-api/growth-plus";
+const T=[["ghosts","👻 محادثات ضايعة"],["unanswered","⏳ محادثات معلّقة"],["objections","🧱 منجم الاعتراضات"],["push","📦 قائمة الترويج"],["testimonials","⭐ مصنع الشهادات"],["ambassadors","🤝 سفراء الماركة"],["coupons","🎟️ صحة الكوبونات"],["calendar","📅 فجوات المحتوى"],["videos","🎬 فجوة الفيديو"],["breakeven","🧮 نقطة التعادل"]];
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=x=>x==null?'<span class="mut">ناقص</span>':esc(x);
+const kpi=(l,x)=>`<div class="kpi"><span class="mut">${l}</span><b>${v(x)}</b></div>`;
+const tbl=(h,rows)=>rows.length?`<div class="tw"><table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`:'<div class="empty">ما في بيانات كافية لهون لسا</div>';
+const card=(t,d,b)=>`<div class="card"><h2>${t}</h2><div class="mut">${d}</div>${b}</div>`;
+const lvl=l=>`<span class="tag ${l==="عالي"?"hi":l==="متوسط"?"md":"lo"}">${esc(l)}</span>`;
+const note=d=>d.note?`<div class="mut" style="margin:8px 0">⚠️ ${esc(d.note)}</div>`:"";
+const cp=(t)=>{window._c=window._c||[];window._c.push(t);return `<div class="draft">${esc(t)}</div><button class="b" onclick="copy(window._c[${window._c.length-1}])">نسخ</button>`};
+const copy=t=>{navigator.clipboard?.writeText(t);alert("انسخت ✔ — الصقها وابعتها بنفسك");};
+const R={
+ghosts:d=>card("👻 صائد المحادثات الضايعة","ناس سألوا بنيّة شراء (بكم، توصيل، بدي…) آخر 14 يوم وما طلبوا. الأعلى نقاط = الأقرب للشراء.",`<div class="kpis">${kpi("محادثات",d.conversations)}${kpi("ضايعة بنيّة شراء",d.lost)}${kpi("نسبتها %",d.lost_pct)}</div>`+note(d)+tbl(["الصفحة","رسائل","من (ساعة)","إشارات","نقاط","مسودة (إنت بتبعتها)"],d.items.map(i=>[esc(i.page),i.messages,i.hours_ago,esc(i.signals.join("، ")),i.score,cp(i.draft)]))),
+unanswered:d=>card("⏳ محادثات معلّقة","آخر رسالة بالمحادثة من الزبون وما حدا رد عليها (آخر 7 أيام).",`<div class="kpis">${kpi("مستنيين رد",d.waiting)}${kpi("أكثر من 24 ساعة",d.over_24h)}</div>`+tbl(["الصفحة","آخر رسالة","مستني (ساعة)","أولوية"],d.items.map(i=>[esc(i.page),esc(i.snippet),i.waiting_h,lvl(i.level)]))),
+objections:d=>card("🧱 منجم الاعتراضات","شو اللي بيوقّف الزبون بالمحادثات (آخر 30 يوم مقابل الـ30 اللي قبلها) + رد جاهز تعلّمه للبوت أو للموظف.",`<div class="kpis">${kpi("رسائل واردة",d.inbound)}</div>`+note(d)+tbl(["الاعتراض","العدد","قبل","تغيّر %","حصة %","رد مقترح"],d.items.map(i=>[esc(i.objection),i.count,i.prev,v(i.change_pct),v(i.share),cp(i.suggested_reply)]))),
+push:d=>card("📦 قائمة الترويج الذكية","أصناف مخزونها عالي ومبيعاتها نازلة = روّج إلها هلأ. أصناف مخزونها قليل = وقّف ترويجها.",`<div class="kpis">${kpi("أصناف",d.products)}${kpi("لازم تنروّج",d.push)}</div>`+note(d)+tbl(["الصنف","آخر 14 يوم","قبلها","تغيّر %","المخزون","يكفي (يوم)","الإجراء"],d.items.map(i=>[esc(i.product),i.last14,i.prev14,v(i.trend_pct),v(i.stock),v(i.days_cover),esc(i.action)]))),
+testimonials:d=>card("⭐ مصنع الشهادات","تقييمات 4-5 نجوم جاهزة كمنشور (بدون اسم ولا رقم). وتحت: الشكاوي لتصلّحها قبل ما تنتشر.",`<div class="kpis">${kpi("تقييمات",d.reviews)}${kpi("المعدل",d.avg)}</div>`+note(d)+tbl(["الصفحة","تقييمات","المعدل","سيئة"],(d.pages||[]).map(p=>[esc(p.page),p.reviews,p.avg,p.low]))+tbl(["الصفحة","النجوم","التاريخ","منشور جاهز"],d.items.map(i=>[esc(i.page),i.rating,i.date,cp(i.post_draft)]))+((d.complaints||[]).length?"<h3>شكاوي</h3>"+tbl(["الصفحة","النجوم","التاريخ","التعليق"],d.complaints.map(c=>[esc(c.page),c.rating,c.date,esc(c.comment)])):"")),
+ambassadors:d=>card("🤝 سفراء الماركة","زباين استلموا 3 طلبات أو أكثر وما اشتكوا — اطلب منهم يرشّحوا حدا (الرقم مخفي).",`<div class="kpis">${kpi("زباين استلموا",d.delivered_customers)}${kpi("سفراء محتملين",d.ambassadors)}${kpi("نسبتهم %",d.share_pct)}</div>`+tbl(["الزبون","الصفحة","طلبات","القيمة","آخر طلب (يوم)","مسودة"],d.items.map(i=>[esc(i.customer),esc(i.page),i.orders,i.value,i.days_since_last,cp(i.draft)]))),
+coupons:d=>card("🎟️ صحة الكوبونات","كوبونات ميتة، وكم طلب ذكر الكود (آخر 60 يوم).",`<div class="kpis">${kpi("كوبونات",d.coupons)}${kpi("ميتة",d.dead)}${kpi("مجموع الاستخدام",d.total_uses)}</div>`+note(d)+tbl(["الكود","القيمة","فعّال","استخدام","عمره (يوم)","طلبات ذكرته","قيمة مسلّمة","الحكم"],d.items.map(i=>[esc(i.code),i.value+" "+i.type,i.active?"✔":"✖",i.uses,v(i.age_days),i.orders_mentioning,i.delivered_value,esc(i.verdict)]))),
+calendar:d=>card("📅 فجوات تقويم المحتوى","أيام الأسبوعين الجايين بدون منشور، مع مؤشر نشاط الرسائل بنفس اليوم. الأحمر = يوم نشيط وفاضي.",`<div class="kpis">${kpi("أيام مخططة",d.planned_days)}${kpi("فجوات",d.gaps)}${kpi("أنشط أيام",(d.best_weekdays||[]).join("، "))}</div>`+note(d)+tbl(["اليوم","التاريخ","منشورات","مؤشر النشاط","أولوية"],d.items.map(i=>[i.weekday,i.day,i.posts,v(i.activity_index),lvl(i.priority)]))),
+videos:d=>card("🎬 فجوة الفيديو","صفحات ما إلها فيديوهات بس الزباين عم يطلبوا صور/فيديو، ومقارنة التحويل (آخر 30 يوم).",`<div class="kpis">${kpi("تحويل مع فيديو %",d.with_video_conv)}${kpi("تحويل بدون فيديو %",d.without_video_conv)}</div>`+note(d)+tbl(["الصفحة","فيديوهات","محادثين","مشترين","تحويل %","طلبوا صور/فيديو","أولوية"],d.items.map(i=>[esc(i.page),i.videos,i.chatters,i.buyers,v(i.conv),i.asked_for_media,lvl(i.action)]))),
+};
+async function be(){const d=await(await fetch(API+"/breakeven",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({spend:+sp.value})})).json();bo.innerHTML=d.ok?`<div class="kpis">${kpi("متوسط الطلب المسلّم",d.aov)}${kpi("هامش الربح %",d.gross_margin_pct)}${kpi("نسبة التسليم %",d.delivery_rate_pct)}${kpi("أقصى تكلفة تسويق للطلب (د.أ)",d.max_cost_per_order)}${kpi("طلبات لازمة للتعادل",d.orders_needed_to_break_even)}</div>${d.missing.length?`<div class="mut">⚠️ بيانات ناقصة: ${d.missing.map(esc).join("، ")}</div>`:""}`:esc(d.error);}
+async function show(k){document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c.dataset.k===k));try{localStorage.setItem("gp_tab",k)}catch{}window._c=[];
+ if(k==="breakeven"){view.innerHTML=card("🧮 حاسبة نقطة التعادل للتسويق","من أرقامك الحقيقية (آخر 60 يوم): قديش أقصى مبلغ بتقدر تصرفه لتجيب طلب واحد بدون خسارة، وكم طلب لازم يجيب أي مبلغ بتصرفه (إعلان، بوست ممول، مؤثر، هدايا).",`<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0"><label>المبلغ اللي بدك تصرفه (د.أ) <input id="sp" type="number" value="50"></label><button class="b" onclick="be()">احسب</button></div><div id="bo"></div>`);be();return;}
+ view.innerHTML='<div class="card empty">جاري التحميل…</div>';
+ try{const d=await(await fetch(API+"/"+k)).json();if(!d.ok)throw new Error(d.error);view.innerHTML=R[k](d);}catch(e){view.innerHTML=`<div class="card empty">صار خطأ: ${esc(e.message)}</div>`}}
+tabs.innerHTML=T.map(([k,l])=>`<button class="chip" data-k="${k}" onclick="show('${k}')">${l}</button>`).join("");
+let s="ghosts";try{s=localStorage.getItem("gp_tab")||s}catch{}show(T.some(t=>t[0]===s)?s:"ghosts");
+</script>
+</body>
+</html>

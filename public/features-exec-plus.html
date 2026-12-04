@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مكتب المدير+</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin-bottom:12px;padding-bottom:4px}
+.tabs button{flex:none;border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}
+.tabs button.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px;box-shadow:var(--sh)}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}
+.stat{background:var(--soft);border-radius:8px;padding:10px}.stat span{font-size:12px;color:var(--mut)}.stat b{display:block;font-size:20px}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid #ebedf0;text-align:right;white-space:nowrap}th{background:#f7f8fa;font-weight:600}
+.b{border:0;border-radius:6px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;background:var(--blue);color:#fff}.b.g{background:#e4e6eb;color:var(--ink)}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.tag{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;background:#e4e6eb}.tag.bad{background:#ffebee;color:var(--bad)}.tag.ok{background:#e6f4ea;color:var(--green)}.tag.w{background:#fff6dc;color:#8a6100}
+.miss{background:#fff6dc;border:1px dashed var(--amber);border-radius:8px;padding:8px 10px;font-size:13px;margin:8px 0}
+pre{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:8px;font:inherit}
+.sec{display:none}.sec.on{display:block}
+@media(max-width:600px){main{padding:10px}header h1{font-size:15px}}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🧭</span>مكتب المدير+</h1><span class="sp"></span><a href="/admin/hq">← المقر</a></header>
+<main>
+<div class="mut" style="margin-bottom:8px">10 أدوات لليلى وباسل وصقر — كل رقم من بيانات حقيقية، ولا إشي بينبعت للزباين لحاله.</div>
+<div class="tabs" id="tabs"></div>
+<div id="secs"></div>
+</main>
+<script>
+const API = "/admin/f-api/exec-plus";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const get = (p) => fetch(API + p, { credentials: "same-origin" }).then((r) => r.json());
+const post = (p, b) => fetch(API + p, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }).then((r) => r.json());
+const st = (l, v) => `<div class="stat"><span>${l}</span><b>${v ?? "—"}</b></div>`;
+const tbl = (h, rows) => rows.length ? `<div class="tbl"><table><thead><tr>${h.map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="mut">ما في بيانات حالياً.</div>`;
+const miss = (t) => `<div class="miss">⚠️ ${t}</div>`;
+const dt = (t) => t ? new Date(t).toLocaleString("ar-JO", { dateStyle: "short", timeStyle: "short" }) : "—";
+
+const F = [
+  ["stuck", "💸 أموال عالقة", "طلبات جديدة/ناقصة ما تحركت — مرتّبة حسب القيمة × العمر", async () => {
+    const d = await get("/stuck?hours=12");
+    return `<div class="stats">${st("القيمة العالقة", d.total_value + " د.أ")}${st("عدد الطلبات", d.count)}${Object.entries(d.by_status).map(([k, v]) => st(k, `${v.n} / ${v.value}`)).join("")}</div>` +
+      tbl(["#", "الصفحة", "الحالة", "المبلغ", "المنطقة", "عمره (ساعة)", ""], d.items.map((o) => [o.id, esc(o.page_name), esc(o.status), o.total, esc(o.area), o.age_h, o.messenger_url ? `<a href="${esc(o.messenger_url)}" target="_blank">افتح المحادثة</a>` : ""]));
+  }],
+  ["decisions", "📓 سجل القرارات", "سجّل القرار، والنظام بيقارن الأرقام قبل وبعد لحاله", async () => {
+    const d = await get("/decisions");
+    return `<div class="row"><input id="dt" placeholder="القرار (مثلاً: رفعنا سعر الجبنة 1 د.أ)" style="flex:1;min-width:220px"><select id="dm"><option value="revenue">المبيعات</option><option value="orders">عدد الطلبات</option><option value="cancel_rate">نسبة الإلغاء</option></select><input id="dr" type="number" value="14" style="width:70px" title="أيام المراجعة"><button class="b" onclick="addDec()">سجّل</button></div>` +
+      tbl(["القرار", "التاريخ", "قبل", "بعد (مُعاير)", "التغيّر", "الحكم"], d.items.map((x) => [esc(x.title), dt(x.decided_at), `${x.before.orders} طلب / ${x.before.revenue}`, x.after ? `${x.after.orders} طلب / ${x.after.revenue} (${x.elapsed_days} يوم)` : "—",
+        x.delta_pct == null ? `<span class="mut">${esc(x.note) || "—"}</span>` : `<span class="tag ${x.delta_pct >= 0 ? "ok" : "bad"}">${x.delta_pct}%</span>`,
+        x.verdict ? esc(x.verdict) : x.review_due ? `<button class="b g" onclick="verdict(${x.id})">⏰ وقت المراجعة</button>` : `<span class="mut">قيد المتابعة</span>`]));
+  }],
+  ["promises", "⏱️ متتبّع الوعود", "كل وعد للمورد أو الموظف أو الشريك بعدّاد وقت", async () => {
+    const d = await get("/promises");
+    return `<div class="row"><input id="pw" placeholder="الوعد" style="flex:1;min-width:200px"><input id="pt" placeholder="لمين؟" style="width:120px"><input id="pd" type="datetime-local"><button class="b" onclick="addProm()">أضف</button></div>` +
+      `<div class="stats">${st("مفتوحة", d.open.length)}${st("متأخرة", d.overdue)}${st("الالتزام بالوقت", d.on_time_rate == null ? "—" : d.on_time_rate + "%")}</div>` +
+      tbl(["الوعد", "لمين", "الموعد", "الحالة", ""], d.open.map((p) => [esc(p.what), esc(p.to_whom), dt(p.due_at), `<span class="tag ${p.state === "متأخر" ? "bad" : p.state === "اليوم" ? "w" : ""}">${p.state} (${p.left_h} س)</span>`, `<button class="b g" onclick="doneProm(${p.id})">✓ تم</button>`])) +
+      `<h3 style="font-size:14px;margin:14px 0 0">مهام الفريق المتأخرة</h3>` + (d.team_missing ? miss("جدول مهام الفريق غير موجود بعد") : tbl(["المهمة", "المسؤول", "الأولوية", "كان موعدها"], d.team_overdue.map((t) => [esc(t.title), esc(t.assignee), esc(t.priority), esc(t.due_day)])));
+  }],
+  ["anomalies", "🚨 كاشف الشذوذ", "اليوم لحد هالساعة مقابل نفس اليوم بآخر 4 أسابيع، لكل صفحة", async () => {
+    const d = await get("/anomalies");
+    return tbl(["الصفحة", "اليوم", "المعدل", "z", "الحكم"], d.items.map((x) => [esc(x.page_name), x.today, x.avg, x.z, `<span class="tag ${/هبوط/.test(x.flag) ? "bad" : /ارتفاع/.test(x.flag) ? "ok" : /قليلة/.test(x.flag) ? "w" : ""}">${x.flag}</span>`])) +
+      (d.silent_pages.length ? `<h3 style="font-size:14px">📵 صفحات صامتة فجأة</h3>` + tbl(["الصفحة", "آخر رسالة واردة", "صامتة من (ساعة)"], d.silent_pages.map((p) => [esc(p.page_name), dt(p.last_in), p.silent_h])) : `<div class="mut" style="margin-top:8px">ما في صفحات صامتة بشكل غريب.</div>`);
+  }],
+  ["forecast", "🔮 توقع آخر الشهر", "مبني على نمط أيام الأسبوع لآخر 8 أسابيع", async () => {
+    const d = await get("/forecast");
+    return (d.history_missing ? miss("تاريخ الطلبات قليل — التوقع مش دقيق") : "") +
+      `<div class="stats">${st("لحد اليوم", d.so_far.revenue + " د.أ")}${st("التوقع آخر الشهر", d.forecast + " د.أ")}${st("أيام متبقية", d.days_left)}${st("معدل يومي (8 أسابيع)", d.avg_day_8w)}</div>` +
+      (d.goal ? `<div class="stats">${st("الهدف", d.goal.target)}${st("المحقق", d.goal.achieved)}${st("المطلوب يومياً", d.goal.need_per_day)}${st("الحالة", d.goal.on_track ? "✅ ماشي" : "❌ متأخر")}</div>` : miss("ما في هدف مبيعات نشط مسجّل — سجّله من صفحة الأهداف"));
+  }],
+  ["unanswered", "💬 زباين بلا رد", "كتبوا وما حدا رد عليهم (أكثر من 15 دقيقة) — الزباين القدامى أولاً", async () => {
+    const d = await get("/unanswered?sla=15");
+    return `<div class="stats">${st("بلا رد", d.count)}</div>` + tbl(["الصفحة", "ينتظر (دقيقة)", "طلبات سابقة", "قيمتها", ""], d.items.map((x) => [esc(x.page_name), x.wait_min, x.past_orders, x.past_value, x.url ? `<a href="${esc(x.url)}" target="_blank">افتح المحادثة</a>` : ""]));
+  }],
+  ["leaks", "🕳️ تسريب الإلغاء", "وين بتضيع الطلبات: مناطق، صفحات، أسباب، مرتجعات التوصيل", async () => {
+    const d = await get("/leaks?days=30");
+    return `<div class="stats">${st("طلبات 30 يوم", d.overall.orders)}${st("ملغية", d.overall.cancelled)}${st("نسبة الإلغاء", (d.overall.cancel_rate ?? "—") + "%")}</div>` +
+      `<h3 style="font-size:14px">حسب المنطقة</h3>` + tbl(["المنطقة", "طلبات", "ملغي", "النسبة", "فوق المعدل بـ", "الخسارة"], d.by_area.map((a) => [esc(a.key), a.orders, a.cancelled, a.rate + "%", a.vs_avg > 0 ? `<span class="tag bad">+${a.vs_avg}</span>` : a.vs_avg, a.lost])) +
+      `<h3 style="font-size:14px">حسب الصفحة</h3>` + tbl(["الصفحة", "طلبات", "ملغي", "النسبة", "الخسارة"], d.by_page.map((a) => [esc(a.key), a.orders, a.cancelled, a.rate + "%", a.lost])) +
+      (d.reason_missing ? miss("أسباب الإلغاء مش مسجّلة — سجّلها عند كل إلغاء عشان نعرف السبب الحقيقي") : `<h3 style="font-size:14px">حسب السبب</h3>` + tbl(["السبب", "ملغي", "الخسارة"], d.by_reason.map((a) => [esc(a.key), a.cancelled, a.lost]))) +
+      (d.courier_returns ? `<h3 style="font-size:14px">مرتجعات شركة التوصيل</h3>` + tbl(["المنطقة", "مشحون", "راجع", "النسبة"], d.courier_returns.map((a) => [esc(a.area), a.shipped, a.returned, a.rate + "%"])) : miss("بيانات بوالص التوصيل غير متوفرة"));
+  }],
+  ["concentration", "🧱 مخاطر التركّز", "لو انحظرت صفحة أو وقف صنف — قديش من المبيعات بيروح؟", async () => {
+    const d = await get("/concentration");
+    const blk = (n, x) => `<h3 style="font-size:14px">${n} <span class="tag ${x.risk === "خطر عالي" ? "bad" : x.risk === "متوسط" ? "w" : "ok"}">${x.risk} (HHI ${x.hhi})</span></h3>` + tbl(["", "المبيعات", "الحصة"], x.top.map((t) => [esc(t.key), t.revenue, t.share + "%"]));
+    return `<div class="mut">${esc(d.note)} — آخر ${d.days} يوم، ${d.orders} طلب، ${d.total} د.أ</div>` + blk("الصفحات", d.pages) + blk("المناطق", d.areas) + blk("الأصناف (أول صنف بالطلب)", d.products);
+  }],
+  ["whatif", "🧮 ماذا لو؟", "جرّب قرار قبل ما تاخذه — على أرقام آخر 30 يوم", async () => {
+    return `<div class="row">سعر %<input id="w1" type="number" value="5" style="width:70px">إلغاء (نقاط)<input id="w2" type="number" value="0" style="width:70px">طلبات %<input id="w3" type="number" value="0" style="width:70px">إعلانات %<input id="w4" type="number" value="0" style="width:70px">هامش الربح %<input id="w5" type="number" value="35" style="width:70px"><button class="b" onclick="runWI()">احسب</button></div><div id="wio"></div>`;
+  }, () => runWI()],
+  ["brief", "📝 الإيجاز الأسبوعي", "مسودة جاهزة للنسخ + أسئلة للفريق (ما بتنبعت لحالها)", async () => {
+    const d = await get("/brief");
+    return `<pre id="bt">${esc(d.text)}</pre><div class="row"><button class="b" onclick="navigator.clipboard.writeText($('#bt').innerText)">📋 انسخ</button></div><h3 style="font-size:14px">❓ أسئلة للاجتماع</h3><ul>${d.questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>`;
+  }],
+];
+
+async function runWI() {
+  const q = new URLSearchParams({ price_pct: $("#w1").value, cancel_pp: $("#w2").value, orders_pct: $("#w3").value, ads_pct: $("#w4").value, margin_pct: $("#w5").value });
+  const d = await get("/whatif?" + q); if (!d.ok) return;
+  const b = d.base, r = d.result;
+  $("#wio").innerHTML = (b.expenses_missing ? miss("مصاريف الإعلانات/التشغيل مش مسجّلة بالمالية — الربح بدونها") : "") + miss("هامش الربح من إدخالك (تكلفة الأصناف مش مربوطة بالطلبات بدقة)") +
+    `<div class="stats">${st("متوسط الطلب", b.aov)}${st("طلبات 30 يوم", b.orders)}${st("الإلغاء", (b.cancel_rate ?? "—") + "%")}</div>` +
+    tbl(["", "الطلبات المستلمة", "المبيعات", "الربح التقديري"], [["الوضع الحالي", r.now.orders_kept, r.now.revenue, r.now.profit], ["بعد التغيير", r.next.orders_kept, r.next.revenue, r.next.profit]]) +
+    `<div class="row"><b>فرق الربح: <span class="tag ${r.delta_profit >= 0 ? "ok" : "bad"}">${r.delta_profit} د.أ / شهر</span></b></div>`;
+}
+async function addDec() { const t = $("#dt").value.trim(); if (!t) return; await post("/decisions", { title: t, metric: $("#dm").value, review_days: +$("#dr").value }); show("decisions"); }
+async function verdict(id) { const v = prompt("شو حكمك على القرار؟ (نجح/فشل/ملاحظة)"); if (v) { await post(`/decisions/${id}/verdict`, { verdict: v }); show("decisions"); } }
+async function addProm() { const w = $("#pw").value.trim(); if (!w) return; const d = $("#pd").value ? new Date($("#pd").value).getTime() : 0; await post("/promises", { what: w, to_whom: $("#pt").value, due_at: d }); show("promises"); }
+async function doneProm(id) { await post(`/promises/${id}/done`); show("promises"); }
+
+$("#tabs").innerHTML = F.map((f) => `<button data-k="${f[0]}">${f[1]}</button>`).join("");
+$("#secs").innerHTML = F.map((f) => `<div class="card sec" id="s-${f[0]}"><h2>${f[1]}</h2><div class="mut">${f[2]}</div><div class="body">…</div></div>`).join("");
+async function show(k) {
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
+  document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("on", s.id === "s-" + k));
+  const f = F.find((x) => x[0] === k), body = $("#s-" + k + " .body");
+  try { body.innerHTML = await f[3](); if (f[4]) f[4](); } catch (e) { body.innerHTML = miss("تعذّر التحميل: " + esc(e.message)); }
+  try { localStorage.setItem("execplus.tab", k); } catch {}
+}
+$("#tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); };
+let k0 = "stuck"; try { k0 = localStorage.getItem("execplus.tab") || k0; } catch {}
+show(F.some((f) => f[0] === k0) ? k0 : "stuck");
+</script>
+</body>
+</html>

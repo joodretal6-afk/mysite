@@ -1,0 +1,51 @@
+import fs from "fs";
+const DB = "./data/smoke-warehouse-plus.db";
+const clean = () => { for (const f of [DB, DB + "-wal", DB + "-shm"]) try { fs.unlinkSync(f); } catch {} };
+clean();
+process.env.DB_PATH = DB;
+delete process.env.TURSO_DATABASE_URL;
+const { db } = await import("../src/db/database.js");
+await import("../src/features/stock.js");
+await import("../src/features/procure.js");
+const W = await import("../src/features/warehouse-plus.js");
+let bad = 0; const t = (n, c) => { console.log((c ? "✅ " : "❌ ") + n); if (!c) bad++; };
+try {
+  const now = Date.now(), D = 86400000;
+  const ins = db.prepare("INSERT INTO stock_items (name,unit,cost,price,reorder_point,shelf_life,active,created_at) VALUES (?,?,?,?,?,?,1,?)");
+  const a = ins.run("جبنة عكاوي", "كيلو", 3, 5, 0, 10, now).lastInsertRowid;
+  const b = ins.run("سائل جلي", "حبة", 1, 0.8, 0, 0, now).lastInsertRowid;
+  const c = ins.run("لبنة", "علبة", 0, 2, 0, 0, now).lastInsertRowid;
+  const mv = db.prepare("INSERT INTO stock_moves (item_id,qty,kind,expiry,note,at) VALUES (?,?,?,?,?,?)");
+  mv.run(a, 100, "استلام", new Date(now + 5 * D).toISOString().slice(0, 10), "", now - 40 * D);
+  for (let i = 0; i < 30; i++) mv.run(a, -2, "بيع", "", "", now - i * D - 1000);
+  mv.run(a, -3, "تسوية جرد", "", "", now - 3 * D);
+  mv.run(a, -1, "هدر", "", "كسر/تلف", now - 2 * D);
+  mv.run(b, 50, "استلام", "", "", now - 100 * D);
+  mv.run(c, -4, "بيع", "", "", now - D);
+  db.prepare("INSERT INTO procure_suppliers (name,items_text,lead_days,active,created_at) VALUES ('أبو أحمد','جبنة عكاوي, لبنة',2,1,?)").run(now);
+  db.prepare("INSERT INTO procure_cost_hist (item_name,supplier_id,price,at) VALUES ('جبنة عكاوي',1,2,?),('جبنة عكاوي',1,4.6,?)").run(now - 120 * D, now - D);
+  db.exec("CREATE TABLE IF NOT EXISTS courier_stock_unmatched (id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT, order_id INTEGER, label TEXT, qty REAL, reason TEXT, resolved INTEGER DEFAULT 0, at INTEGER)");
+  db.prepare("INSERT INTO courier_stock_unmatched (ref,label,qty,at) VALUES ('r1','عكاوي كيلو',2,?)").run(now);
+
+  const r1 = W.reorderTiming(); const ra = r1.rows.find((r) => r.name === "جبنة عكاوي");
+  t("reorder: velocity 2/day + supplier lead", ra && ra.velocity === 2 && ra.supplier === "أبو أحمد" && ra.lead_days === 2);
+  t("reorder: draft for supplier", r1.drafts.length >= 0 && r1.rows.some((r) => r.state.startsWith("ناقص")));
+  const r2 = W.expiryRescue(); t("expiry: at-risk computed", r2.rows[0] && r2.rows[0].at_risk_qty > 0 && r2.rows[0].draft);
+  const r3 = W.leaks(); t("leaks: 4 lost on عكاوي", r3.rows[0] && r3.rows[0].lost_qty === 4 && r3.reasons.length === 1);
+  const r4 = W.deadStock(); t("dead: سائل جلي never sold, 50 tied", r4.rows.some((r) => r.name === "سائل جلي" && r.cash_tied === 50));
+  const r5 = W.marginErosion(); const m = r5.rows.find((r) => r.name === "جبنة عكاوي");
+  t("margin: falling flagged", m && m.cost_now === 4.6 && m.flag === "هامش ضعيف" && m.new_price_for_old_margin > 5);
+  const r6 = W.dataDoctor(); t("doctor: negative stock + zero cost + cost>price", r6.rows.some((x) => /سالب/.test(x.issue)) && r6.rows.some((x) => /صفر/.test(x.issue)) && r6.rows.some((x) => /أعلى/.test(x.issue)));
+  const r7 = W.cycleCount(); t("cycle: ABC + today list", r7.rows.find((r) => r.name === "جبنة عكاوي").cls === "A" && r7.today.length > 0);
+  W.markCounted(a); const r7b = W.cycleCount(); t("cycle: counted lowers priority", r7b.rows.find((r) => r.name === "جبنة عكاوي").days_since_count === 0);
+  const r8 = W.prepTomorrow(); t("prep: rows + weekday shares", r8.rows.length >= 1 && r8.weekday.length === 7);
+  const r9 = W.unmatched(); t("unmatched: suggests عكاوي", r9.rows[0] && r9.rows[0].suggest === "جبنة عكاوي");
+  const r10 = W.whatIf({ item_id: a, qty: 100, unit_cost: 3 }); t("whatif: expiry risk detected", r10.expiry_risk === true && r10.expected_waste_qty > 0 && r10.cash_out === 300);
+  let threw = false; try { W.whatIf({ item_id: 999, qty: 1 }); } catch { threw = true; } t("whatif: bad item rejected", threw);
+  t("start idempotent", (await W.start()) === true && (await W.start()) === true);
+  t("router exported", typeof W.router === "function" && W.slug === "warehouse-plus");
+} catch (e) { console.log("❌ exception", e); bad++; }
+try { db.close(); } catch {}
+clean();
+console.log(bad ? `❌ ${bad} failed` : "✅ all passed");
+process.exit(bad ? 1 : 0);

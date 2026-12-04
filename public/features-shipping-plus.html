@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الشحن الذكي</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#b7791f;--r:10px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:10px;align-items:center}
+header h1{margin:0;font-size:17px}header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin-bottom:12px;padding-bottom:4px}
+.tabs button{flex:none;border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 13px;font:inherit;cursor:pointer;white-space:nowrap}
+.tabs button.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.kpi{background:var(--soft);border-radius:8px;padding:8px 12px;min-width:110px}.kpi b{display:block;font-size:18px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th{color:var(--mut);font-weight:600;background:var(--soft)}
+.tag{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11.5px;margin:1px;background:#ffebee;color:var(--bad)}
+.miss{background:#fff8e1;color:var(--amber);border-radius:8px;padding:10px}
+button.b{border:0;border-radius:6px;padding:5px 10px;background:var(--blue);color:#fff;font:inherit;font-size:12.5px;cursor:pointer}
+textarea{width:100%;min-height:70px;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px}
+</style>
+</head>
+<body>
+<header><h1>🛰️ الشحن الذكي</h1><span class="sp"></span><a href="/admin/f/delivery">شركات التوصيل ←</a></header>
+<main>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+</main>
+<script>
+const API = "/admin/f-api/shipping-plus";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v = (x) => x == null ? '<span class="mut">غير معروف</span>' : esc(x);
+const tbl = (cols, rows) => rows.length ? `<div class="tw"><table><tr>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>${rows.map(r => `<tr>${cols.map(c => `<td>${c[1](r)}</td>`).join("")}</tr>`).join("")}</table></div>` : '<p class="mut">ما في إشي هون — ممتاز 👌</p>';
+const kpis = (a) => `<div class="kpis">${a.map(([l, x]) => `<div class="kpi"><span class="mut">${l}</span><b>${v(x)}</b></div>`).join("")}</div>`;
+const tags = (a) => (a || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
+const F = [
+ ["queue","📦 قائمة الشحن","طلبات جاهزة بدون بوليصة، مرتّبة حسب الأولوية وعدّاد 24 ساعة", d => kpis([["بالانتظار",d.count],["متجاوزة SLA",d.breached]]) + tbl([["#",r=>r.id],["الصفحة",r=>v(r.page)],["المنطقة",r=>v(r.area)],["القيمة",r=>v(r.total)],["عمره (ساعة)",r=>r.age_hours],["متبقي SLA",r=>r.sla_left_hours],["تنبيهات",r=>tags(r.flags)]], d.rows)],
+ ["cash","💰 الكاش العالق","بوالص انسلّمت وفلوسها لسا ما وصلتك — علّمها لما تستلم", d => kpis([["المجموع",d.total],["بوالص",d.count],["بدون مبلغ",d.unknown_amount],...Object.entries(d.buckets).map(([k,x])=>["عمر "+k+" يوم",x])]) + tbl([["البوليصة",r=>esc(r.tracking)],["الشركة",r=>v(r.courier)],["المبلغ",r=>v(r.cod_amount)],["أيام",r=>r.days],["",r=>`<button class="b" onclick="settle(${r.id},${r.cod_amount ?? "null"})">استلمت ✔</button>`]], d.rows)],
+ ["risk","🗺️ خطر الرفض بالمناطق","نسبة الرفض/المرتجع من البوالص المغلقة لكل منطقة", d => tbl([["المنطقة",r=>esc(r.area)],["مغلقة",r=>r.closed],["فشل",r=>r.failed],["نسبة الرفض %",r=>v(r.refusal_pct)],["الثقة",r=>r.confidence],["نصيحة",r=>esc(r.advice)]], d.rows)],
+ ["refusers","🚫 متكرري الرفض","زبائن رفضوا مرتين أو أكثر — وهل عندهم طلب مفتوح الحين", d => kpis([["زبائن",d.count],["عندهم طلب مفتوح",d.with_open_orders]]) + tbl([["الرقم",r=>r.phone],["رفض",r=>r.failed+" من "+r.total],["طلبات مفتوحة",r=>r.pending.map(p=>"#"+p.id+" ("+esc(p.status)+")").join("، ")||"—"]], d.rows)],
+ ["anomalies","⏳ بوالص عالقة","بالطريق أطول من المعتاد لنفس المنطقة (حسب تاريخك)", d => kpis([["عالقة",d.count]]) + tbl([["البوليصة",r=>esc(r.tracking)],["الشركة",r=>v(r.courier)],["المنطقة",r=>esc(r.area)],["أيام",r=>r.days],["الأساس",r=>esc(r.basis)]], d.rows)],
+ ["leaks","🕳️ تسريب الأجور","أجرة أعلى من تسعيرة الشركة المسجّلة، أو بوالص بدون أجرة", d => kpis([["زيادة مدفوعة",d.overcharged_total],["بدون أجرة",d.missing_fee]]) + tbl([["البوليصة",r=>esc(r.tracking)],["الشركة",r=>v(r.courier)],["المنطقة",r=>esc(r.area)],["الأجرة",r=>r.fee],["التسعيرة",r=>r.rate],["الفرق",r=>r.diff]], d.over)],
+ ["share","📉 التوصيل بياكل الربح","نسبة أجرة التوصيل من قيمة الطلب + حد أدنى مقترح للطلب", d => tbl([["المنطقة",r=>esc(r.area)],["بوالص",r=>r.waybills],["متوسط الأجرة",r=>r.avg_fee],["متوسط الطلب",r=>r.avg_order],["الأجرة %",r=>r.fee_share_pct],["حد أدنى مقترح",r=>v(r.suggested_min_order)]], d.rows)],
+ ["weekday","📅 أفضل أيام الشحن","نسبة الرفض حسب يوم إرسال البوليصة", d => kpis([["الأفضل",d.best],["الأسوأ",d.worst]]) + tbl([["اليوم",r=>r.day],["مغلقة",r=>r.closed],["فشل",r=>r.failed],["رفض %",r=>v(r.refusal_pct)]], d.rows)],
+ ["drafts","✍️ مسودات تأكيد","رسائل جاهزة للطلبات الخطرة — انسخ وابعت بإيدك، ما بينبعت إشي تلقائي", d => `<p class="mut">${esc(d.note)}</p>` + (d.rows.length ? d.rows.map(r => `<div class="card"><b>#${r.order_id}</b> ${esc(r.phone)} ${tags(r.why)}<textarea>${esc(r.draft)}</textarea><button class="b" onclick="navigator.clipboard.writeText(this.previousElementSibling.value)">نسخ</button></div>`).join("") : '<p class="mut">ما في طلبات خطرة الحين 👌</p>')],
+ ["whatif","🔁 لو غيّرت الشركة","التوفير من حجمك الفعلي آخر 30 يوم لو حوّلت لأرخص شركة بالمنطقة", d => `<p class="mut">${esc(d.note)}</p>` + kpis([["توفير محتمل",d.total_saving]]) + tbl([["المنطقة",r=>esc(r.area)],["الحالية",r=>esc(r.current_courier)+" ("+r.current_fee+")"],["البديلة",r=>esc(r.alt_courier)+" ("+r.alt_fee+")"],["بوالص",r=>r.parcels],["التوفير",r=>r.saving]], d.rows)],
+];
+const ep = {queue:"queue",cash:"stuck-cash",risk:"area-risk",refusers:"refusers",anomalies:"anomalies",leaks:"fee-leaks",share:"fee-share",weekday:"weekday",drafts:"drafts",whatif:"whatif"};
+let cur = (()=>{ try { return localStorage.getItem("sp-tab") || "queue"; } catch { return "queue"; } })();
+function tabs(){ document.getElementById("tabs").innerHTML = F.map(f => `<button class="${f[0]===cur?"on":""}" onclick="go('${f[0]}')">${f[1]}</button>`).join(""); }
+async function go(id){ cur = id; try { localStorage.setItem("sp-tab", id); } catch {} tabs(); const f = F.find(x => x[0] === id);
+  const el = document.getElementById("view"); el.innerHTML = `<div class="card"><h2>${f[1]}</h2><p class="mut">${f[2]}</p><div id="b">جاري التحميل…</div></div>`;
+  try { const d = await (await fetch(API + "/" + ep[id])).json();
+    document.getElementById("b").innerHTML = !d.ok ? `<div class="miss">${esc(d.error)}</div>` : d.missing ? `<div class="miss">⚠️ بيانات ناقصة: ${esc(d.reason)}</div>` : f[3](d);
+  } catch (e) { document.getElementById("b").innerHTML = `<div class="miss">تعذّر التحميل</div>`; } }
+async function settle(id, amount){ if (!confirm("أكيد استلمت مبلغ هالبوليصة من الشركة؟")) return;
+  await fetch(API + "/stuck-cash/" + id + "/settle", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({amount})}); go("cash"); }
+go(cur);
+</script>
+</body>
+</html>

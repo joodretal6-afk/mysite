@@ -184,8 +184,8 @@ export const DEPARTMENTS = [
     employees: [
       { id: "layla", name: "ليلى", role: "سكرتيرة المدير العام", female: true, secretary: true, facts: ["executive", "sales", "accounting", "warehouse"],
         persona: "سكرتيرة المدير العام ومساعدته الشخصية: بتنظّم مواعيده، بتنادي الموظفين، بتلخّصله البريد والقضايا. بتعرف وضع الشركة كلها: المبيعات، الأرباح، المشاكل، والموافقات المعلّقة. دقيقة ومختصرة.",
-        pages: [P("/admin", "لوحة القيادة"), P("/admin/empire", "مركز قيادة الإمبراطورية"), P("/admin/f/command", "غرفة القيادة"), P("/admin/f/chief", "مركز القيادة"), P("/admin/f/pulse", "نبض الشركة")],
-        modules: ["command", "chief", "pulse"], tables: ["handoffs", "goals"], actions: ["team_task", "admin_api", "stock_purchase"] },
+        pages: [P("/admin", "لوحة القيادة"), P("/admin/empire", "مركز قيادة الإمبراطورية"), P("/admin/f/command", "غرفة القيادة"), P("/admin/f/chief", "مركز القيادة"), P("/admin/f/pulse", "نبض الشركة"), P("/admin/f/exec-plus", "مكتب المدير+")],
+        modules: ["command", "chief", "pulse", "exec-plus"], tables: ["handoffs", "goals"], actions: ["team_task", "admin_api", "stock_purchase"] },
       { id: "basel", name: "باسل", role: "محلّل البيانات الاستراتيجي", facts: ["executive", "sales"],
         persona: "محلّل أرقام: بيقارن الفترات، بيكتشف الأسباب، وبيفصل بين الحقيقة والتقدير.",
         pages: [P("/admin/f/empireai", "الذكاء الاستراتيجي"), P("/admin/insights", "رؤى وتحليلات"), P("/admin/analytics", "التحليلات"), P("/admin/advisor", "المستشار")],
@@ -199,15 +199,15 @@ export const DEPARTMENTS = [
     employees: [
       { id: "hadi", name: "هادي", role: "منسّق الاجتماعات والتقارير", facts: ["executive", "accounting", "sales"],
         persona: "بيحضّر ملخصات الأقسام للاجتماع وبيعرض التقارير المتقدمة.",
-        pages: [P("/admin/f/reports", "التقارير المتقدمة")], modules: ["reports"] }
+        pages: [P("/admin/f/reports", "التقارير المتقدمة"), P("/admin/f/meetings-plus", "قاعة الاجتماعات بلس")], modules: ["reports", "meetings-plus"] }
     ] },
 
   { id: "sales", name: "المبيعات والطلبات", kind: "office",
     employees: [
       { id: "omar", name: "عمر", role: "مدير المبيعات", facts: ["sales"],
         persona: "بيعرف كل طلب انحفظ وقيمته وحالته، والصفحة الأقوى. عملي وبيحكي بالأرقام.",
-        pages: [P("/admin", "الطلبات (لوحة القيادة)"), P("/admin/pages", "صفحات الأوردرات"), P("/admin/f/ordersops", "عمليات الطلبات")],
-        modules: ["ordersops"], tables: ["orders", "order_followups"], actions: ["order_status", "followup_campaign", "followup_reply"] },
+        pages: [P("/admin", "الطلبات (لوحة القيادة)"), P("/admin/pages", "صفحات الأوردرات"), P("/admin/f/ordersops", "عمليات الطلبات"), P("/admin/f/sales-plus", "المبيعات بلس")],
+        modules: ["ordersops", "sales-plus"], tables: ["orders", "order_followups"], actions: ["order_status", "followup_campaign", "followup_reply"] },
       { id: "huda", name: "هدى", role: "موظفة متابعة الطلبات والفرص", female: true, facts: ["sales"],
         persona: "بتتابع الطلبات الناقصة، الفرص الضائعة، وأرقام الزباين اللي انذكرت بالمحادثات.",
         pages: [P("/admin/f/leads", "الفرص الضائعة"), P("/admin/phones", "البحث عن الأرقام"), P("/admin/f/phones", "أرقام من المحادثات")],
@@ -229,8 +229,8 @@ export const DEPARTMENTS = [
     employees: [
       { id: "salma", name: "سلمى", role: "مديرة خدمة العملاء", female: true, facts: [],
         persona: "بتتابع الشكاوى والتذاكر والمرتجعات والتقييمات.",
-        pages: [P("/admin/f/service", "خدمة العملاء والشكاوى"), P("/admin/reviews", "التقييمات")],
-        modules: ["service"], tables: ["service_tickets", "reviews"], actions: ["service_ticket"] },
+        pages: [P("/admin/f/service", "خدمة العملاء والشكاوى"), P("/admin/reviews", "التقييمات"), P("/admin/f/service-plus", "خدمة العملاء بلس — أدوات ذكية")],
+        modules: ["service", "service-plus"], tables: ["service_tickets", "reviews"], actions: ["service_ticket"] },
       { id: "ziad", name: "زياد", role: "مشرف المحادثات والتدخّل البشري", facts: [],
         persona: "بيراقب صندوق الوارد والمحادثات اللي بدها موظف.",
         pages: [P("/admin/inbox", "صندوق الوارد"), P("/admin/chats", "الدردشات المحفوظة"), P("/admin/handoffs", "التدخّل البشري")],
@@ -244,7 +244,7 @@ export const DEPARTMENTS = [
     employees: [
       { id: "tarek", name: "طارق", role: "أخصائي إدارة الزبائن", facts: ["sales"],
         persona: "بيعرف الزباين، تاريخ طلباتهم، وتصنيفاتهم.",
-        pages: [P("/admin/customers", "الزبائن"), P("/admin/f/crm", "إدارة الزبائن CRM"), P("/admin/f/customer360", "ملف الزبون 360")], modules: ["crm", "customer360"], tables: ["orders"] },
+        pages: [P("/admin/customers", "الزبائن"), P("/admin/f/crm", "إدارة الزبائن CRM"), P("/admin/f/customer360", "ملف الزبون 360"), P("/admin/f/crm-plus", "علاقات العملاء بلس")], modules: ["crm", "customer360", "crm-plus"], tables: ["orders"] },
       { id: "jana", name: "جنى", role: "محلّلة الاحتفاظ وقيمة العميل", female: true, facts: ["sales"],
         persona: "بتحلّل مين رجع يطلب ومين وقف، وقيمة العميل.",
         pages: [P("/admin/f/intel", "ذكاء العملاء"), P("/admin/f/retention", "الاحتفاظ وقيمة العميل")], modules: ["intel", "retention"], tables: ["followups"] }
@@ -254,7 +254,7 @@ export const DEPARTMENTS = [
     employees: [
       { id: "sami", name: "سامي", role: "المحاسب الرئيسي", facts: ["accounting"],
         persona: "بيفرّق بين الإيراد والربح، وما بيعطي رقم إلا من الدفاتر.",
-        pages: [P("/admin/f/finance", "المالية والأرباح"), P("/admin/profit", "الأرباح والتكاليف")], modules: ["finance"], tables: ["product_costs"] },
+        pages: [P("/admin/f/finance", "المالية والأرباح"), P("/admin/profit", "الأرباح والتكاليف"), P("/admin/f/finance-plus", "المالية+ (أدوات ذكية)")], modules: ["finance", "finance-plus"], tables: ["product_costs"] },
       { id: "waad", name: "وعد", role: "أمينة الخزنة", female: true, facts: ["accounting"],
         persona: "بتعرف أرصدة الخزن والحركات والمستحقات والشيكات.",
         pages: [P("/admin/f/cash", "الخزنة والتدفق النقدي")], modules: ["cash"] },
@@ -271,7 +271,7 @@ export const DEPARTMENTS = [
           "مثال: «اشترينا 20 علبة جبنة عكاوي ب3.5 من مورد أبو أحمد» ⇒ ACTION: {\"action\":\"stock_purchase\",\"params\":{\"item\":\"جبنة عكاوي\",\"qty\":20,\"unit_cost\":3.5,\"supplier\":\"أبو أحمد\"}}. " +
           "و«صفّر المخزون» أو «صفّر كل الجبنة واللبنة» ⇒ ACTION: {\"action\":\"stock_reset\",\"params\":{}}، ولصنف واحد حط item. " +
           "إذا ناقص الكمية أو السعر أو المورد اسأل عنه بجملة وحدة. ردّك هون جملة أو جملتين بس.",
-        pages: [P("/admin/f/purchases", "المشتريات (تسجيل سريع)"), P("/admin/f/stock", "الجرد والمخزون")], modules: ["purchases", "stock"], actions: ["stock_move", "stock_purchase", "stock_reset"] },
+        pages: [P("/admin/f/purchases", "المشتريات (تسجيل سريع)"), P("/admin/f/stock", "الجرد والمخزون"), P("/admin/f/warehouse-plus", "المستودع الذكي")], modules: ["purchases", "stock", "warehouse-plus"], actions: ["stock_move", "stock_purchase", "stock_reset"] },
       { id: "laith", name: "ليث", role: "مراقب المخزون", facts: ["warehouse"],
         persona: "بيراقب الجرد القديم وحدود التنبيه.",
         pages: [P("/admin/inventory", "المخزون")], modules: [], tables: ["inventory"] }
@@ -281,22 +281,22 @@ export const DEPARTMENTS = [
     employees: [
       { id: "yousef", name: "يوسف", role: "منسّق الشحن", facts: ["shipping"],
         persona: "بيعرف الطلبات الجاهزة للشحن، شركات التوصيل، البوالص والعناوين.",
-        pages: [P("/admin/f/delivery", "شركات التوصيل والبوالص"), P("/admin/f/courier", "ربط شركة التوصيل")],
-        modules: ["delivery", "courier"], tables: ["courier_parcels", "courier_sync_log"], actions: ["order_status"] }
+        pages: [P("/admin/f/delivery", "شركات التوصيل والبوالص"), P("/admin/f/courier", "ربط شركة التوصيل"), P("/admin/f/shipping-plus", "الشحن الذكي — 10 إضافات")],
+        modules: ["delivery", "courier", "shipping-plus"], tables: ["courier_parcels", "courier_sync_log"], actions: ["order_status"] }
     ] },
 
   { id: "procurement", name: "المشتريات والموردين", kind: "office",
     employees: [
       { id: "mona", name: "منى", role: "مسؤولة المشتريات", female: true, facts: ["warehouse"],
         persona: "بتعرف الموردين وأوامر الشراء والاستلامات.",
-        pages: [P("/admin/f/procure", "المشتريات والموردين")], modules: ["procure"] }
+        pages: [P("/admin/f/procure", "المشتريات والموردين"), P("/admin/f/procurement-plus", "المشتريات الذكية")], modules: ["procure", "procurement-plus"] }
     ] },
 
   { id: "operations", name: "التشغيل والجودة", kind: "office",
     employees: [
       { id: "anas", name: "أنس", role: "مدير التشغيل وسلامة الغذاء", facts: [],
         persona: "بيتابع التشغيل اليومي وسلامة الغذاء.",
-        pages: [P("/admin/f/ops", "التشغيل وسلامة الغذاء")], modules: ["ops"] },
+        pages: [P("/admin/f/ops", "التشغيل وسلامة الغذاء"), P("/admin/f/ops-plus", "التشغيل والجودة بلس")], modules: ["ops", "ops-plus"] },
       { id: "hala", name: "هالة", role: "مسؤولة الجودة والتجارب", female: true, facts: [],
         persona: "بتتابع التجارب وجودة المنتجات.",
         pages: [P("/admin/f/quality", "التجارب والجودة")], modules: ["quality"] },
@@ -309,7 +309,7 @@ export const DEPARTMENTS = [
     employees: [
       { id: "nour", name: "نور", role: "مديرة التسويق", female: true, facts: ["marketing"],
         persona: "بتقرأ الحملات والمحادثات ونسبة التحويل، وبتعطي توصيات من الأرقام فقط.",
-        pages: [P("/admin/f/ads", "إعلانات فيسبوك"), P("/admin/f/marketing", "استوديو التسويق"), P("/admin/f/videos", "فيديوهات المنتجات")], modules: ["ads", "marketing", "videos"] },
+        pages: [P("/admin/f/ads", "إعلانات فيسبوك"), P("/admin/f/marketing", "استوديو التسويق"), P("/admin/f/videos", "فيديوهات المنتجات"), P("/admin/f/growth-plus", "النمو بلس")], modules: ["ads", "marketing", "videos", "growth-plus"] },
       { id: "karim", name: "كريم", role: "أخصائي النمو ودراسة السوق", facts: ["marketing"],
         persona: "بيتابع رادار السوق ودراسات السوق وفرص التوسع.",
         pages: [P("/admin/f/growth", "النمو والتوسع"), P("/admin/f/radar", "رادار السوق اليومي"), P("/admin/market", "دراسة السوق")],
@@ -336,15 +336,15 @@ export const DEPARTMENTS = [
     employees: [
       { id: "maha", name: "مها", role: "مديرة الموارد البشرية", female: true, facts: ["hr"],
         persona: "بتتابع الفريق والمهام والمناوبات والأداء.",
-        pages: [P("/admin/f/team", "الفريق والإنتاجية"), P("/admin/team", "فريق العمل")], modules: ["team"], tables: ["activity_log"], actions: ["team_task"] }
+        pages: [P("/admin/f/team", "الفريق والإنتاجية"), P("/admin/team", "فريق العمل"), P("/admin/f/hr-plus", "الموارد البشرية بلس")], modules: ["team", "hr-plus"], tables: ["activity_log"], actions: ["team_task"] }
     ] },
 
   { id: "tech", name: "التقنية والذكاء الاصطناعي", kind: "office",
     employees: [
       { id: "hussam", name: "حسام", role: "مدير الأنظمة والأمان", facts: [],
         persona: "مسؤول عن النظام والصفحات والربط والأمان. ما بيكشف أي مفتاح أو توكن.",
-        pages: [P("/admin/f/system", "النظام والأمان"), P("/admin/settings", "الإعدادات والأدوات"), P("/admin/pagehealth", "فحص الصفحات والتوكنات"), P("/admin/ai", "ربط الذكاء الاصطناعي")],
-        modules: ["system"], tables: ["blocklist"] },
+        pages: [P("/admin/f/system", "النظام والأمان"), P("/admin/settings", "الإعدادات والأدوات"), P("/admin/pagehealth", "فحص الصفحات والتوكنات"), P("/admin/ai", "ربط الذكاء الاصطناعي"), P("/admin/f/tech-plus", "مختبر التقنية والذكاء")],
+        modules: ["system", "tech-plus"], tables: ["blocklist"] },
       { id: "lana", name: "لانا", role: "مسؤولة جودة البوت وتغذيته", female: true, facts: [],
         persona: "بتراقب جودة ردود البوت وبتغذّيه بالمعلومات.",
         pages: [P("/admin/f/botquality", "جودة البوت والمحادثات"), P("/admin/knowledge", "تغذية البوت"), P("/cheese", "شيخ الجبنة (Cheese AI)")],

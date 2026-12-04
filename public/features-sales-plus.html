@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المبيعات بلس</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;gap:12px;align-items:center}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit;font-size:13px;white-space:nowrap}.chip.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:12px}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--soft);border-radius:8px;padding:10px}.kpi b{display:block;font-size:20px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th{color:var(--mut);font-weight:600;background:var(--soft)}
+.tag{display:inline-block;border-radius:20px;padding:2px 8px;font-size:12px;font-weight:600}.hi{background:#fde7ea;color:var(--bad)}.md{background:#fff4d6;color:#8a6100}.lo{background:#e6f4ea;color:var(--green)}
+button.b{border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12.5px;background:var(--blue);color:#fff}
+input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:90px}
+.hm{display:grid;grid-template-columns:60px repeat(24,1fr);gap:2px;font-size:10px;min-width:640px}.hm div{height:20px;border-radius:3px;display:grid;place-items:center}
+.empty{padding:20px;text-align:center;color:var(--mut)}
+.draft{background:var(--soft);border-radius:6px;padding:6px 8px;font-size:12px;margin-top:4px}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🚀</span>المبيعات بلس</h1><span class="sp"></span><a href="/admin">← لوحة التحكم</a></header>
+<main>
+<div class="mut" style="margin-bottom:10px">10 أدوات مبنية على طلباتك الحقيقية. أي رسالة هون مسودة بس — إنت اللي بتبعتها.</div>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+</main>
+<script>
+const API="/admin/f-api/sales-plus";
+const T=[["sla","⏱️ مؤقّت التأخير"],["risk","🎯 خطر الإلغاء"],["anomalies","🚨 كاشف الشذوذ"],["forecast","📈 توقّع الأسبوع"],["areas","🗺️ بطاقة المناطق"],["pages","📄 بطاقة الصفحات"],["basket","🧺 سلّة المشتريات"],["margin","💸 تسرّب الهامش"],["heatmap","🔥 خريطة الساعات"],["cohorts","👥 رجوع الزباين"],["whatif","🧮 ماذا لو؟"]];
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=x=>x==null?'<span class="mut">ناقص</span>':esc(x);
+const kpi=(l,x)=>`<div class="kpi"><span class="mut">${l}</span><b>${v(x)}</b></div>`;
+const tbl=(h,rows)=>rows.length?`<div class="tw"><table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`:'<div class="empty">ما في بيانات كافية لهون لسا</div>';
+const card=(t,d,b)=>`<div class="card"><h2>${t}</h2><div class="mut">${d}</div>${b}</div>`;
+const lvl=l=>`<span class="tag ${l==="عالي"?"hi":l==="متوسط"?"md":"lo"}">${esc(l)}</span>`;
+const copy=t=>{navigator.clipboard?.writeText(t);alert("انسخت ✔ — الصقها وابعتها بنفسك");};
+const R={
+sla:d=>card("⏱️ مؤقّت التأخير (SLA)","الحد: جديد ساعة، تم التواصل 24 ساعة، تم الشحن 72 ساعة. مرتّب حسب التأخير × القيمة.",`<div class="kpis">${kpi("طلبات مفتوحة",d.open)}${kpi("متأخرة",d.breached)}${kpi("فلوس معلّقة (د.أ)",d.money_at_risk)}</div>`+tbl(["الطلب","الحالة","مستني (ساعة)","القيمة","وضع"],d.items.map(i=>[esc(i.label),esc(i.status),i.age_h,i.total,i.breach?lvl("عالي")+" متأخر ×"+i.ratio:lvl("منخفض")]))),
+risk:d=>card("🎯 خطر الإلغاء قبل الشحن","نقاط من تاريخ الزبون، المنطقة، العنوان والرقم. اتصل بالأعلى أولاً.",`<div class="kpis">${kpi("نسبة الإلغاء العامة %",d.base_cancel_rate)}${kpi("عيّنة",d.sample)}</div>${d.note?`<div class="mut">⚠️ ${esc(d.note)}</div>`:""}`+tbl(["الطلب","النقاط","ليش","مسودة تأكيد"],d.items.map((i,n)=>[esc(i.label),lvl(i.level)+" "+i.score,esc(i.why.join("، ")),`<div class="draft">${esc(i.draft)}</div><button class="b" onclick="copy(window._d.items[${n}].draft)">نسخ</button>`]))),
+anomalies:d=>card("🚨 كاشف الشذوذ","بيقارن اليوم بآخر 28 يوم: صفحة سكتت، قفزة، طلب قيمته غريبة، إلغاءات طالعة.",`<div class="mut">فحص ${d.checked_orders} طلب</div>`+(d.items.length?tbl(["النوع","الخطورة","التفاصيل"],d.items.map(i=>[esc(i.kind),lvl(i.severity),esc(i.text)])):'<div class="empty">✅ ما في إشي غريب هلأ</div>')),
+forecast:d=>card("📈 توقّع الأسبوع وسرعة اليوم","متوسط نفس اليوم بآخر 8 أسابيع (بدون الملغي والناقص).",(d.has_history?"":'<div class="mut">⚠️ ما في تاريخ كافي — التوقع ناقص</div>')+`<div class="kpis">${kpi("اليوم لحد هلأ",d.pace.today)}${kpi("المتوقع لحد هلأ",d.pace.expected_by_now)}${kpi("الفرق %",d.pace.delta_pct)}${kpi("طلبات الأسبوع الجاي",d.week_orders)}${kpi("قيمة الأسبوع (د.أ)",d.week_value)}</div>`+tbl(["اليوم","التاريخ","طلبات متوقعة","قيمة"],d.next7.map(x=>[x.day,x.date,x.orders,x.value]))),
+areas:d=>card("🗺️ بطاقة المناطق","وين الإلغاء بياكل مبيعاتك (آخر 90 يوم). مرتّب حسب الخسارة.",`<div class="kpis">${kpi("خسارة الإلغاء (د.أ)",d.total_lost)}</div>`+tbl(["المنطقة","طلبات","تسليم %","إلغاء %","متوسط السلة","خسارة"],d.areas.map(a=>[esc(a.area),a.orders,v(a.delivery_rate),v(a.cancel_rate),a.aov,a.lost]))),
+pages:d=>card("📄 بطاقة الصفحات","محادثين ← مشترين ← تسليم لكل صفحة (آخر 30 يوم).",tbl(["الصفحة","محادثين","مشترين","تحويل %","طلبات","ناقص","مسلّم","ملغي","القيمة","متوسط"],d.pages.map(p=>[esc(p.page),p.chatters||'<span class="mut">ناقص</span>',p.buyers,v(p.conv),p.orders,p.partial,p.delivered,p.cancelled,p.value,v(p.aov)]))),
+basket:d=>card("🧺 سلّة المشتريات","أصناف بتنطلب مع بعض أكثر من الصدفة (lift>1) — اعملها بكج.",`<div class="mut">${d.orders} طلب</div>`+tbl(["الزوج","مع بعض","lift","فكرة عرض"],d.pairs.map(p=>[esc(p.pair),p.together,p.lift,esc(p.offer_draft)]))+tbl(["الصنف","طلبات","حصة %"],d.top_items.map(i=>[esc(i.name),i.orders,i.share]))),
+margin:d=>card("💸 تسرّب الهامش","ربح كل طلب = القيمة − (تكلفة الأصناف × الكمية). الطلبات اللي هامشها أقل من 20%.",`<div class="kpis">${kpi("أصناف إلها تكلفة",d.costs_known)}${kpi("طلبات انقاست",d.measured_orders)}${kpi("متوسط الهامش %",d.avg_margin_pct)}</div>`+(d.missing_costs.length?`<div class="mut" style="margin:8px 0">⚠️ أصناف ما إلها تكلفة مسجّلة (سجّلها بصفحة التكاليف): ${d.missing_costs.map(m=>esc(m.product)+" ("+m.orders+")").join("، ")}</div>`:"")+tbl(["الطلب","القيمة","التكلفة","الربح","%"],d.low_margin.map(r=>[esc(r.label),r.total,r.cost,r.margin,r.margin_pct]))),
+heatmap:d=>{const mx=Math.max(1,...d.messages.flat());const mo=Math.max(1,...d.orders.flat());let g='<div class="tw"><div class="hm"><div></div>'+Array.from({length:24},(_,h)=>`<div>${h}</div>`).join("");d.day_names.forEach((n,i)=>{g+=`<div>${n}</div>`+d.orders[i].map((o,h)=>{const m=d.messages[i][h];return `<div title="${m} رسالة / ${o} طلب" style="background:rgba(8,102,255,${(m/mx).toFixed(2)});outline:${o?`2px solid rgba(49,162,76,${(0.3+0.7*o/mo).toFixed(2)})`:"none"}">${o||""}</div>`}).join("")});g+="</div></div>";return card("🔥 خريطة الساعات","الأزرق = رسائل واردة، الرقم = طلبات (آخر 8 أسابيع، توقيت الأردن).",g+`<p class="mut">أكثر ساعات رسائل: ${d.busiest_msg_hours.join("، ")} — خلّي حدا جاهز وقتها. ${d.low_conversion_hours.length?"ساعات رسائل كثيرة وطلبات قليلة: "+d.low_conversion_hours.join("، ")+" — راجع ردود البوت فيها.":""}</p>`)},
+cohorts:d=>card("👥 رجوع الزباين حسب شهر أول طلب","كم زبون رجع طلب مرة ثانية خلال 30/90 يوم.",`<div class="kpis">${kpi("زباين",d.customers)}</div>`+tbl(["الشهر","زباين جداد","رجع خلال 30 %","خلال 90 %","رجع أبداً %","أيام لثاني طلب (وسيط)"],d.cohorts.map(c=>[c.month,c.customers,v(c.repeat30_pct),v(c.repeat90_pct),v(c.repeat_any_pct),v(c.median_days_to_2nd)]))),
+};
+async function whatif(){const b={cancel_cut:+cc.value,aov_up:+au.value,conv_up:+cu.value};const d=await(await fetch(API+"/whatif",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})).json();wo.innerHTML=d.ok?`<div class="kpis">${kpi("مسلّم آخر 30 يوم",d.base.delivered)}${kpi("ملغي",d.base.cancelled)}${kpi("القيمة الحالية",d.base.value)}${kpi("القيمة بالسيناريو",d.scenario.value)}${kpi("الزيادة الشهرية (د.أ)",d.scenario.gain)}</div>`:esc(d.error);}
+async function show(k){document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c.dataset.k===k));try{localStorage.setItem("sp_tab",k)}catch{}
+ if(k==="whatif"){view.innerHTML=card("🧮 ماذا لو؟","احسب أثر تحسينات صغيرة على شهر كامل من أرقامك الحقيقية.",`<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0"><label>تقليل الإلغاء % <input id="cc" type="number" value="30"></label><label>رفع متوسط السلة % <input id="au" type="number" value="10"></label><label>رفع التحويل % <input id="cu" type="number" value="5"></label><button class="b" onclick="whatif()">احسب</button></div><div id="wo"></div>`);whatif();return;}
+ view.innerHTML='<div class="card empty">جاري التحميل…</div>';
+ try{const d=await(await fetch(API+"/"+k)).json();if(!d.ok)throw new Error(d.error);window._d=d;view.innerHTML=R[k](d);}catch(e){view.innerHTML=`<div class="card empty">صار خطأ: ${esc(e.message)}</div>`}}
+tabs.innerHTML=T.map(([k,l])=>`<button class="chip" data-k="${k}" onclick="show('${k}')">${l}</button>`).join("");
+let s="sla";try{s=localStorage.getItem("sp_tab")||s}catch{}show(T.some(t=>t[0]===s)?s:"sla");
+</script>
+</body>
+</html>

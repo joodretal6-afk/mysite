@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المالية+</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin-bottom:12px;padding-bottom:4px}
+.tabs button{flex:none;border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}
+.tabs button.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px;box-shadow:var(--sh)}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}
+.stat{background:var(--soft);border-radius:8px;padding:10px}.stat span{font-size:12px;color:var(--mut)}.stat b{display:block;font-size:20px}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid #ebedf0;text-align:right;white-space:nowrap}th{background:#f7f8fa;font-weight:600}
+.b{border:0;border-radius:6px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;background:var(--blue);color:#fff}.b.g{background:#e4e6eb;color:var(--ink)}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.tag{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;background:#e4e6eb}.tag.bad{background:#ffebee;color:var(--bad)}.tag.ok{background:#e6f4ea;color:var(--green)}.tag.w{background:#fff6dc;color:#8a6100}
+.miss{background:#fff6dc;border:1px dashed var(--amber);border-radius:8px;padding:8px 10px;font-size:13px;margin:8px 0}
+pre{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:8px;font:inherit}
+.sec{display:none}.sec.on{display:block}
+@media(max-width:600px){main{padding:10px}header h1{font-size:15px}}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">💎</span>المالية+</h1><span class="sp"></span><a href="/admin/f/finance">المالية</a>&nbsp;·&nbsp;<a href="/admin/hq">← المقر</a></header>
+<main>
+<div class="mut" style="margin-bottom:8px">10 أدوات لسامي ووعد وفادي — كل رقم من الدفاتر الحقيقية، واللي ناقص بنحكي عنه ناقص. الرسائل مسودات بس، إنت اللي ببعت.</div>
+<div class="tabs" id="tabs"></div>
+<div id="secs"></div>
+</main>
+<script>
+const API = "/admin/f-api/finance-plus";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const get = (p) => fetch(API + p, { credentials: "same-origin" }).then((r) => r.json());
+const post = (p, b) => fetch(API + p, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }).then((r) => r.json());
+const NAMES = { sami: "سامي", waad: "وعد", fadi: "فادي" };
+const COLS = {
+  order_id: "طلب #", page: "الصفحة", area: "المنطقة", amount: "المبلغ", age_days: "العمر (يوم)", ref: "المرجع", bucket: "الفئة",
+  type: "النوع", tracking: "البوليصة", courier: "الشركة", expected: "المتوقع", actual: "الفعلي", diff: "الفرق",
+  party_or_category: "الجهة/البند", first: "الأولى", second: "الثانية", gap_h: "الفرق (ساعة)",
+  key: "المنطقة/الصفحة", shipped: "مشحون", returned: "مرتجع", fees_burned: "أجور محروقة", lost_sales: "بيع ضايع", return_rate: "نسبة %",
+  product: "الصنف", orders: "طلبات", avg_unit_price: "سعر الحبة", unit_cost: "التكلفة", margin_pct: "الهامش %", verdict: "الحكم",
+  src: "المصدر", id: "#", day: "اليوم", category: "البند", why: "ليش مشبوه", check: "الفحص", status: "الحالة", detail: "التفاصيل",
+  overdue_days: "متأخر (يوم)", score: "الأولوية"
+};
+const EXTRA = {
+  leaks: () => `<div class="row"><label class="mut">أقدم من</label><input id="q_min_age" type="number" value="7" style="width:70px"><span class="mut">يوم</span></div>`,
+  margin: () => `<div class="row"><label class="mut">أقل هامش مقبول %</label><input id="q_min_margin" type="number" value="20" style="width:70px"></div>`,
+  runway: () => `<div class="row"><label class="mut">ماذا لو المصاريف زادت %</label><input id="q_burn" type="number" value="0" style="width:70px"><label><input id="q_courier_stops" type="checkbox"> شركة التوصيل وقفت تدفع</label></div>`
+};
+function qs(k) {
+  const p = new URLSearchParams();
+  document.querySelectorAll(`#s_${k} [id^=q_]`).forEach((el) => p.set(el.id.slice(2), el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value));
+  return p.toString() ? "?" + p : "";
+}
+const tagOf = (v) => /خسارة|خطر|ناقص الشغل|أجرة زايدة|فرق مبلغ/.test(v) ? "bad" : /ضعيف|ناقص|انتبه|قريب/.test(v) ? "w" : /تمام|سليم|آمن/.test(v) ? "ok" : "";
+function table(rows, k) {
+  if (!rows || !rows.length) return `<div class="mut">ما في بنود — ممتاز أو البيانات ناقصة (شوف التنبيهات فوق).</div>`;
+  const keys = Object.keys(rows[0]).filter((c) => c !== "draft");
+  const hasDraft = "draft" in rows[0];
+  const rev = k === "leaks" ? "cod_leak" : k === "dups" ? "dup" : "";
+  return `<div class="tbl"><table><thead><tr>${keys.map((c) => `<th>${COLS[c] || c}</th>`).join("")}${hasDraft ? "<th>مسودة</th>" : ""}${rev ? "<th></th>" : ""}</tr></thead><tbody>` +
+    rows.map((r, i) => `<tr>${keys.map((c) => { const v = r[c]; const t = typeof v === "string" ? tagOf(v) : ""; return `<td>${t && (c === "verdict" || c === "status" || c === "type") ? `<span class="tag ${t}">${esc(v)}</span>` : esc(v)}</td>`; }).join("")}` +
+      (hasDraft ? `<td><button class="b g" onclick='cp(${JSON.stringify(r.draft).replace(/'/g, "&#39;")})'>📋 انسخ</button></td>` : "") +
+      (rev ? `<td><button class="b g" onclick="rv('${rev}','${esc(r.order_id ?? r.ref)}','${k}')">✓ راجعته</button></td>` : "") + `</tr>`).join("") + `</tbody></table></div>`;
+}
+function cp(t) { navigator.clipboard?.writeText(t); alert("انسخت المسودة — ابعتها إنت من واتساب/ماسنجر:\n\n" + t); }
+async function rv(kind, ref, k) { await post("/review", { kind, ref }); load(k); }
+async function load(k) {
+  const box = document.getElementById("b_" + k); box.innerHTML = `<div class="mut">جاري الحساب…</div>`;
+  try {
+    const d = await get("/" + k + qs(k));
+    if (!d.ok) throw new Error(d.error || "خطأ");
+    box.innerHTML = (d.missing || []).map((m) => `<div class="miss">⚠️ ${esc(m)}</div>`).join("") +
+      `<div class="stats">${Object.entries(d.stats || {}).map(([l, v]) => `<div class="stat"><span>${esc(l)}</span><b>${esc(v ?? "—")}</b></div>`).join("")}</div>` +
+      (d.level ? `<div class="row">الحكم: <span class="tag ${tagOf(d.level)}">${esc(d.level)}</span></div>` : "") +
+      (d.note ? `<div class="miss">💡 ${esc(d.note)}</div>` : "") +
+      table(d.items, k) + (d.pages && d.pages.length ? `<h3 style="font-size:14px;margin:14px 0 0">حسب الصفحة (طرود مزامنة)</h3>` + table(d.pages, "") : "");
+  } catch (e) { box.innerHTML = `<div class="miss">تعذّر التحميل: ${esc(e.message)}</div>`; }
+}
+function show(k) {
+  document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("on", s.id === "s_" + k));
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
+  try { localStorage.setItem("finplus_tab", k); } catch {}
+  const b = document.getElementById("b_" + k); if (!b.dataset.loaded) { b.dataset.loaded = 1; load(k); }
+}
+(async () => {
+  const { features } = await get("/features");
+  document.getElementById("tabs").innerHTML = features.map((f) => `<button data-k="${f.key}" onclick="show('${f.key}')">${esc(f.name)}</button>`).join("");
+  document.getElementById("secs").innerHTML = features.map((f) => `<section class="sec card" id="s_${f.key}"><h2>${esc(f.name)}</h2><div class="mut">${esc(f.desc)} — المسؤول: ${NAMES[f.owner] || ""}</div>${EXTRA[f.key] ? EXTRA[f.key]() : ""}<div class="row"><button class="b" onclick="load('${f.key}')">🔄 احسب</button></div><div id="b_${f.key}"></div></section>`).join("");
+  let k = features[0].key; try { const s = localStorage.getItem("finplus_tab"); if (s && features.some((f) => f.key === s)) k = s; } catch {}
+  show(k);
+})();
+</script>
+</body>
+</html>

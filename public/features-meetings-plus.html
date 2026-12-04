@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قاعة الاجتماعات بلس</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;align-items:center}
+header h1{margin:0;font-size:17px}header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin-bottom:12px;padding-bottom:4px}
+.tabs button{flex:none;border:1px solid var(--line);background:#fff;border-radius:18px;padding:7px 14px;font:inherit;cursor:pointer;color:var(--mut)}
+.tabs button.on{background:var(--blue2);color:var(--blue);border-color:#b9d3ff;font-weight:600}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;box-shadow:0 1px 2px #0000000d}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--soft);border-radius:8px;padding:10px}.stat b{display:block;font-size:20px}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 10px;border-bottom:1px solid #ebedf0;text-align:right;white-space:nowrap}th{background:#f7f8fa}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--green);font-weight:600}.warn{color:#b07d00;font-weight:600}
+.miss{background:#fff8e1;border:1px dashed var(--amber);padding:10px;border-radius:8px;margin-top:10px}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+button.b{background:var(--blue);color:#fff;border:0;border-radius:6px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+textarea{width:100%;min-height:220px}
+.hm td{padding:0;width:3.5%;height:22px;text-align:center;font-size:10px;border:1px solid #fff}
+</style>
+</head>
+<body>
+<header><h1>🧭 قاعة الاجتماعات بلس</h1><span class="mut">هادي — تقارير ومحاضر وKPI</span><span class="sp"></span><a href="/admin">← رجوع</a></header>
+<main>
+<div class="tabs" id="tabs"></div>
+<div class="card" id="box">...</div>
+</main>
+<script>
+const API = "/admin/f-api/meetings-plus";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const get = p => fetch(API + p, {credentials:"same-origin"}).then(r => r.json());
+const post = (p, b) => fetch(API + p, {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify(b||{})}).then(r => r.json());
+const miss = m => m ? `<div class="miss">⚠️ بيانات ناقصة: ${esc(m)}</div>` : "";
+const tbl = (cols, rows) => `<div class="tbl"><table><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr>${cols.map(c=>`<td>${c[1](r)}</td>`).join("")}</tr>`).join(""):`<tr><td colspan="${cols.length}" class="mut">ما في شي</td></tr>`}</tbody></table></div>`;
+const stat = (l, v) => `<div class="stat"><span class="mut">${l}</span><b>${esc(v ?? "ناقص")}</b></div>`;
+const DAYS = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+const T = {
+ agenda: ["📋 جدول الأعمال", "بنود الاجتماع مرتبة بالأولوية + مسودة محضر جاهزة للنسخ", async () => { const d = await get("/agenda");
+   return tbl([["الأولوية", r=>["","🔴 عاجل","🟠 مهم","🟡 متابعة"][r.prio]], ["البند", r=>esc(r.topic)]], d.items) + `<div class="row"><b>مسودة المحضر</b><button class="b" onclick="navigator.clipboard.writeText(document.getElementById('memo').value)">نسخ</button></div><textarea id="memo">${esc(d.memo)}</textarea>`; }],
+ anomalies: ["🚨 كاشف الشذوذ", "اليوم لهاي الساعة مقابل نفس اليوم ونفس الساعة بآخر 4 أسابيع", async () => { const d = await get("/anomalies");
+   return miss(d.missing) + tbl([["المؤشر", r=>r.metric], ["اليوم", r=>r.today], ["المعتاد", r=>r.usual], ["الفرق", r=>`<span class="${r.flag}">${r.diff_pct}%</span>`]], d.items||[]) + ((d.silent_pages||[]).length ? `<h3>صفحات ساكتة اليوم</h3>` + tbl([["الصفحة", r=>esc(r.page)], ["معدلها", r=>r.usual]], d.silent_pages) : ""); }],
+ forecast: ["🔮 توقّع آخر الشهر", "حسب سرعة آخر 14 يوم، مقابل الأهداف النشطة", async () => { const d = await get("/forecast");
+   return `<div class="stats">${stat("طلبات لهلأ", d.so_far.orders)}${stat("مبيعات لهلأ", d.so_far.revenue)}${stat("المتوقع طلبات", d.projection.orders)}${stat("المتوقع مبيعات", d.projection.revenue)}${stat("أيام باقية", d.days_left)}</div>` + miss(d.missing) +
+   tbl([["الهدف", r=>esc(r.title)], ["المستهدف", r=>r.target], ["لهلأ", r=>r.current], ["المتوقع", r=>r.projected], ["الحالة", r=>r.hit?'<span class="good">على الطريق</span>':'<span class="bad">متأخر</span>'], ["المطلوب/يوم", r=>r.needed_per_day]], d.goals); }],
+ stuck: ["⏱️ طلبات عالقة", "مفتوحة أكثر من 24 ساعة — مرتبة حسب العمر والقيمة", async () => { const d = await get("/stuck");
+   return `<div class="stats">${stat("عدد العالق", d.count)}${stat("قيمة بخطر (د.أ)", d.value_at_risk)}</div>` + tbl([["#", r=>r.id], ["الصفحة", r=>esc(r.page)], ["الحالة", r=>esc(r.status)], ["المبلغ", r=>r.total??"ناقص"], ["المنطقة", r=>esc(r.area)], ["العمر (ساعة)", r=>`<span class="${r.age_h>72?'bad':'warn'}">${r.age_h}</span>`], ["الأولوية", r=>r.score]], d.items); }],
+ leak: ["💬 تسريب المحادثات", "زبائن حكوا آخر 7 أيام وما طلبوا — لكل صفحة", async () => { const d = await get("/chat-leak");
+   return miss(d.missing) + `<div class="stats">${stat("ضايعين", d.total_lost)}${stat("نسبة التحويل %", d.conv_pct)}${stat("قيمة ممكن نسترجعها", d.lost_value_est)}</div><div class="mut">${esc(d.note||"")}</div>` + tbl([["الصفحة", r=>esc(r.page)], ["حكوا", r=>r.talkers], ["طلبوا", r=>r.buyers], ["ضايعين", r=>r.lost], ["تحويل %", r=>r.conv_pct]], d.items||[]); }],
+ heatmap: ["🔥 ساعات الذروة", "طلبات آخر 8 أسابيع حسب اليوم والساعة — للإعلانات والمناوبات", async () => { const d = await get("/heatmap");
+   const mx = Math.max(1, ...d.grid.flat());
+   const hm = `<div class="tbl"><table class="hm"><tr><td></td>${[...Array(24).keys()].map(h=>`<td>${h}</td>`).join("")}</tr>${d.grid.map((row,i)=>`<tr><td style="width:60px">${DAYS[i]}</td>${row.map(n=>`<td style="background:rgba(8,102,255,${n/mx})" title="${n}">${n||""}</td>`).join("")}</tr>`).join("")}</table></div>`;
+   return miss(d.missing) + hm + `<h3>أضعف ساعات (رسائل كثير وطلبات قليلة)</h3>` + tbl([["الساعة", r=>r.h+":00"], ["رسائل", r=>r.msgs], ["طلبات", r=>r.orders], ["تحويل %", r=>r.conv]], d.weak_hours); }],
+ cohorts: ["👥 رجوع الزبائن", "الزبائن الجدد كل شهر — كم % رجع اشترى بعد شهر/شهرين/3", async () => { const d = await get("/cohorts");
+   const c = v => v==null ? '<span class="mut">—</span>' : `<span class="${v>=20?'good':v<8?'bad':'warn'}">${v}%</span>`;
+   return miss(d.missing) + tbl([["الشهر", r=>r.month], ["زبائن جدد", r=>r.new_customers], ["+1 شهر", r=>c(r.m1)], ["+2", r=>c(r.m2)], ["+3", r=>c(r.m3)]], d.items||[]); }],
+ whatif: ["🧮 ماذا لو", "حرّك الأرقام وشوف أثرها على المبيعات الشهرية — مبنية على آخر 30 يوم الحقيقية", async () => `
+   <div class="row">تقليل الإلغاء %<input id="w1" type="number" value="30" style="width:80px"> رفع متوسط الطلب %<input id="w2" type="number" value="10" style="width:80px"> زيادة الطلبات %<input id="w3" type="number" value="0" style="width:80px"><button class="b" onclick="runWI()">احسب</button></div><div id="wio"></div>`, runWI],
+ decisions: ["✅ سجل القرارات", "كل قرار باجتماع: مين المسؤول، الموعد، والمؤشر قبل وبعد", async () => { const d = await get("/decisions");
+   return `<div class="row"><input id="dt" placeholder="القرار" style="flex:1;min-width:200px"><input id="do" placeholder="المسؤول" style="width:110px"><input id="dd" type="number" value="7" style="width:70px" title="أيام"><select id="dm"><option value="">بدون مؤشر</option>${d.metrics.map(m=>`<option>${m}</option>`).join("")}</select><button class="b" onclick="addD()">إضافة</button></div>
+   <div class="stats">${stat("مفتوحة", d.open)}${stat("متأخرة", d.overdue)}</div>` + tbl([["القرار", r=>esc(r.decision)], ["المسؤول", r=>esc(r.owner)], ["الموعد", r=>`<span class="${r.overdue?'bad':''}">${new Date(r.due_at).toLocaleDateString("ar-JO")}</span>`], ["المؤشر", r=>esc(r.metric)], ["قبل", r=>r.baseline??"—"], ["هلأ", r=>r.current??"—"], ["", r=>r.status==="منفّذ"?'<span class="good">منفّذ</span>':`<button class="b" onclick="closeD(${r.id})">تم</button>`]], d.items); }],
+ health: ["🩺 ثقة البيانات", "شو الناقص بالبيانات اللي بيخلي التقارير غلط", async () => { const d = await get("/data-health");
+   return `<div class="stats">${stat("نقاط الثقة /100", d.score)}</div>` + tbl([["الفحص", r=>r.label], ["ناقص", r=>`${r.bad} / ${r.total}`], ["الحالة", r=>`<span class="${r.level==='ok'?'good':r.level}">${r.level==='ok'?'سليم':r.level==='missing'?'ما في بيانات':r.pct+'%'}</span>`], ["شو نعمل", r=>esc(r.fix)]], d.checks) +
+   tbl([["الجدول", r=>r.table], ["آخر تحديث قبل (يوم)", r=>`<span class="${r.level==='ok'?'good':'bad'}">${r.days??"ناقص"}</span>`]], d.freshness); }],
+};
+async function runWI(){ const d = await get(`/what-if?cancel_cut=${w1.value}&aov_up=${w2.value}&orders_up=${w3.value}`); const o = document.getElementById("wio");
+  if (d.missing) { o.innerHTML = miss(d.missing); return; }
+  o.innerHTML = tbl([["", r=>r[0]], ["الآن", r=>r[1]], ["السيناريو", r=>r[2]]], [["طلبات/شهر", d.baseline.orders, d.scenario.orders], ["إلغاء %", d.baseline.cancel_pct, d.scenario.cancel_pct], ["متوسط الطلب", d.baseline.aov, d.scenario.aov], ["مبيعات/شهر", d.baseline.revenue, d.scenario.revenue]]) + `<div class="stats">${stat("فرق شهري (د.أ)", d.delta_month)}${stat("فرق سنوي (د.أ)", d.delta_year)}</div>`; }
+async function addD(){ const r = await post("/decisions", {decision:dt.value, owner:doo(), due_days:Number(dd.value), metric:dm.value}); if(!r.ok) alert(r.error); show("decisions"); }
+function doo(){ return document.getElementById("do").value; }
+async function closeD(id){ const note = prompt("شو صار؟ (نتيجة القرار)") || ""; await post(`/decisions/${id}/close`, {note}); show("decisions"); }
+let cur = "agenda";
+async function show(k){ cur = k; document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on", b.dataset.k===k));
+  const [t, sub, fn, after] = T[k]; box.innerHTML = `<h2>${t}</h2><div class="mut">${sub}</div><div class="mut">...جاري التحميل</div>`;
+  try { box.innerHTML = `<h2>${t}</h2><div class="mut">${sub}</div>` + await fn(); if (after) after(); } catch(e) { box.innerHTML += `<div class="miss">صار خطأ: ${esc(e.message)}</div>`; } }
+tabs.innerHTML = Object.entries(T).map(([k,v])=>`<button data-k="${k}" onclick="show('${k}')">${v[0]}</button>`).join("");
+show("agenda");
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>خدمة العملاء بلس</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--line:#dadde1;--soft:#f5f6f7;--blue:#0866ff;--blue2:#e7f0ff;--green:#31a24c;--bad:#e41e3f;--amber:#f7b928;--r:10px;--sh:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);height:56px;padding:0 16px;display:flex;gap:12px;align-items:center}
+header h1{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}.logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#0866ff,#0a4fd1);color:#fff;display:grid;place-items:center}
+header .sp{flex:1}header a{color:var(--mut);text-decoration:none;font-size:13px}
+main{max-width:1280px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:2px;overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:14px;padding:0 6px}
+.tabs button{white-space:nowrap;border:0;background:none;padding:12px 12px;font:inherit;font-weight:600;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent}
+.tabs button.on{color:var(--blue);border-bottom-color:var(--blue)}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px;box-shadow:var(--sh)}
+.card h2{margin:0 0 4px;font-size:16px}.mut{color:var(--mut);font-size:12.5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+.stat{background:var(--soft);border-radius:8px;padding:10px 12px}.stat span{font-size:12px;color:var(--mut)}.stat b{display:block;font-size:20px;margin-top:2px}
+.tblwrap{overflow:auto;border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 10px;border-bottom:1px solid #ebedf0;text-align:right;vertical-align:top}
+th{background:#f7f8fa;font-weight:600;font-size:12.5px;white-space:nowrap}
+.pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;background:#e4e6eb}.pill.bad{background:#ffebee;color:var(--bad)}.pill.ok{background:#e6f4ea;color:var(--green)}.pill.warn{background:#fff6dd;color:#8a6100}
+button.b{border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;background:var(--blue2);color:var(--blue)}
+.draft{background:var(--soft);border-radius:6px;padding:6px 8px;font-size:12.5px;margin-top:4px}
+.bar{height:8px;background:var(--blue);border-radius:4px}
+.miss{background:#fff6dd;border:1px solid #f3dc9a;border-radius:8px;padding:10px;color:#6b4e00}
+.heat td{padding:0;width:3.6%;height:22px;text-align:center;font-size:10px;color:#fff}
+.check{display:flex;gap:10px;align-items:center;padding:10px;border-bottom:1px solid #ebedf0}.check.done span{text-decoration:line-through;color:var(--mut)}
+input[type=checkbox]{accent-color:var(--blue);width:18px;height:18px}
+@media (max-width:600px){main{padding:10px}th,td{padding:6px}}
+</style>
+</head>
+<body>
+<header><h1><span class="logo">🚀</span>خدمة العملاء بلس</h1><span class="sp"></span><a href="/admin/f/service">← الشكاوى والتذاكر</a></header>
+<main>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+<p class="mut">كل الأرقام من بيانات المنصة الحقيقية. المسودات للنسخ فقط — ما في أي إرسال تلقائي للزباين.</p>
+</main>
+<script>
+const API = "/admin/f-api/service-plus";
+const j = async (u, o) => { const r = await fetch(API + u, o); return r.json(); };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const v = (x, suf = "") => x == null ? "—" : esc(x) + suf;
+const stat = (l, x) => `<div class="stat"><span>${l}</span><b>${x}</b></div>`;
+const miss = (d) => d && d.missing ? `<div class="miss">⚠️ ${esc(d.missing)}</div>` : "";
+const table = (heads, rows) => rows.length ? `<div class="tblwrap"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<p class="mut">ما في شي هون حالياً 👌</p>`;
+const copyBtn = (t) => `<div class="draft">${esc(t)}</div><button class="b" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent);this.textContent='✓ انسخت'">📋 نسخ المسودة</button>`;
+
+const TABS = [
+  ["checklist", "✅ وردية اليوم", async () => { const d = await j("/checklist");
+    return `<div class="card"><h2>قائمة الوردية الذكية — ${esc(d.day)}</h2><p class="mut">مبنية تلقائياً من كل الأدوات. أشّر على اللي خلّصته.</p>
+    ${d.all_clear ? `<p>🎉 ما في شي مستعجل اليوم.</p>` : d.items.map((x) => `<label class="check ${x.done ? "done" : ""}"><input type="checkbox" ${x.done ? "checked" : ""} onchange="toggle('${esc(x.key)}')"><span>${esc(x.text)}</span>${x.link.startsWith("#") ? `<button class="b" onclick="go('${x.link.slice(1)}')">افتح</button>` : `<a href="${esc(x.link)}">افتح</a>`}</label>`).join("")}
+    <p class="mut">متبقي: ${d.remaining}</p></div>`; }],
+  ["speed", "⏱️ دقيقة الذهب", async () => { const d = await j("/speed"); const mx = Math.max(1, ...d.buckets.map((b) => b.rate || 0));
+    return `<div class="card"><h2>سرعة الرد ← نسبة الطلب (آخر ${d.days} يوم)</h2><p class="mut">كل محادثة: كم استنى الزبون أول رد، وهل طلب خلال 7 أيام.</p>${miss(d)}
+    <div class="stats">${stat("محادثات", d.total_conversations)}${stat("تحويل الرد السريع (&lt;5د)", v(d.fast_rate, "%"))}${stat("طلبات ضايعة تقديراً", v(d.what_if.extra_orders))}${stat("إيراد ضايع تقديراً", v(d.what_if.extra_revenue, " د.أ"))}</div>
+    ${table(["مدة أول رد", "محادثات", "طلبوا", "نسبة", ""], d.buckets.map((b) => `<tr><td>${b.label}</td><td>${b.convs}</td><td>${b.ordered}</td><td>${v(b.rate, "%")}</td><td style="width:30%"><div class="bar" style="width:${(b.rate || 0) / mx * 100}%"></div></td></tr>`))}
+    <p class="mut">${esc(d.what_if.note)}</p></div>`; }],
+  ["silent", "🤫 سألوا وسكتوا", async () => { const d = await j("/silent");
+    return `<div class="card"><h2>زباين سألوا عن سعر/توصيل وما طلبوا (آخر ${d.hours} ساعة)</h2><p class="mut">مرتّبين حسب احتمال الاسترجاع (زبون قديم + آخر كلمة إله).</p><div class="stats">${stat("زباين", d.count)}</div>
+    ${table(["الصفحة", "آخر سؤال", "ساكت من", "زبون قديم", "مسودة"], d.items.map((x) => `<tr><td>${esc(x.page_name)}${x.in_handoff ? ' <span class="pill warn">تدخّل</span>' : ""}</td><td>${esc(x.last_question)}${x.last_was_customer ? ' <span class="pill bad">آخر كلمة إله!</span>' : ""}</td><td>${x.silent_hours} س</td><td>${x.past_delivered ? `<span class="pill ok">${x.past_delivered} طلب</span>` : "جديد"}</td><td>${copyBtn(x.draft)}</td></tr>`))}</div>`; }],
+  ["heatmap", "🔥 ساعات الضغط", async () => { const d = await j("/heatmap"); const mx = Math.max(1, ...d.grid.flat());
+    return `<div class="card"><h2>متى الزباين بيكتبوا؟ (آخر ${d.days} يوم، بتوقيت الأردن)</h2>${miss(d)}
+    <div class="tblwrap"><table class="heat"><thead><tr><th></th>${[...Array(24).keys()].map((h) => `<th style="font-size:10px;padding:2px">${h}</th>`).join("")}</tr></thead><tbody>${d.grid.map((r, i) => `<tr><th style="font-size:11px">${d.days_ar[i]}</th>${r.map((n) => `<td title="${n}" style="background:rgba(8,102,255,${n ? .12 + .88 * n / mx : 0})">${n || ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <h3 style="font-size:14px">ساعات الضغط + الرد البطيء (أولوية وجود موظف)</h3>${table(["الساعة", "رسائل واردة", "وسيط أول رد"], d.slow_peaks.map((x) => `<tr><td>${x.hour}:00</td><td>${x.inbound}</td><td>${v(x.median_reply_min, " د")}</td></tr>`))}</div>`; }],
+  ["handoffs", "🙋 تسريب التدخّل", async () => { const d = await j("/handoffs");
+    return `<div class="card"><h2>زباين البوت موقّف عنهم وما حدا رد</h2>${miss(d)}<div class="stats">${stat("مفتوح", v(d.open))}${stat("حرج (موقّف +2س)", v(d.critical))}${stat("زبون مستني", v(d.waiting))}</div>
+    ${table(["الصفحة", "السبب", "مقتطف", "العمر", "مستني", "الحالة"], (d.items || []).map((x) => `<tr><td>${esc(x.page_name)}</td><td>${esc(x.reason)}</td><td>${esc(x.snippet)}</td><td>${x.age_hours} س</td><td>${x.customer_waiting ? x.waiting_min + " د" : "—"}</td><td><span class="pill ${x.level === "حرج" ? "bad" : x.level === "عاجل" ? "warn" : ""}">${x.level}${x.paused ? " · موقوف" : ""}</span></td></tr>`))}
+    <h3 style="font-size:14px">أسباب التدخّل (30 يوم)</h3>${table(["السبب", "عدد"], (d.reasons || []).map((r) => `<tr><td>${esc(r.reason)}</td><td>${r.n}</td></tr>`))}<a href="/admin/handoffs">افتح صفحة التدخّل البشري ←</a></div>`; }],
+  ["anger", "😡 رادار الغضب", async () => { const d = await j("/anger");
+    return `<div class="card"><h2>زباين زعلانين (آخر ${d.hours} ساعة)</h2><p class="mut">الأعلى خطراً: زعلان وعنده طلب لسا ما انسلّم — الحق عليه قبل ما يلغي.</p><div class="stats">${stat("زباين زعلانين", d.count)}${stat("طلبات بخطر", d.at_risk_orders)}</div>
+    ${table(["الصفحة", "آخر رسالة", "الكلمات", "الطلب", "مسودة"], d.items.map((x) => `<tr><td>${esc(x.page_name)}<br><span class="mut">قبل ${x.minutes_ago} د</span></td><td>${esc(x.last_msg)}</td><td>${x.words.map((w) => `<span class="pill bad">${esc(w)}</span>`).join(" ")}</td><td>${x.order ? `#${x.order.id} · ${esc(x.order.status)} · ${v(x.order.total)}` : "—"}</td><td>${copyBtn(x.draft)}</td></tr>`))}</div>`; }],
+  ["reviews", "⭐ إنقاذ التقييمات", async () => { const d = await j("/reviews");
+    return `<div class="card"><h2>تقييمات سيئة بدها متابعة (آخر ${d.days} يوم)</h2>${miss(d)}<div class="stats">${stat("كل التقييمات", v(d.total))}${stat("المعدّل", v(d.avg))}${stat("≤3 نجوم", v(d.low))}${stat("يتيمة (بلا تذكرة ولا رد)", v(d.orphans))}</div>
+    ${table(["الصفحة", "التقييم", "التعليق", "قبل", "متابعة", "مسودة"], (d.items || []).map((x) => `<tr><td>${esc(x.page_name)}</td><td>${"⭐".repeat(x.rating)}</td><td>${esc(x.comment)}</td><td>${x.days_ago} يوم</td><td>${x.has_ticket ? `<span class="pill ok">تذكرة #${x.ticket_id}</span>` : ""} ${x.replied_after ? '<span class="pill ok">انرد</span>' : ""} ${x.orphan ? '<span class="pill bad">يتيم</span>' : ""}</td><td>${copyBtn(x.draft)}</td></tr>`))}</div>`; }],
+  ["wismo", "📦 وين طلبي؟", async () => { const d = await j("/wismo");
+    return `<div class="card"><h2>مؤشر تأخير التوصيل من أسئلة الزباين (آخر ${d.days} يوم)</h2><p class="mut">كل ما زادت نسبة "وين طلبي" بمنطقة، يعني التوصيل هناك بطيء أو التواصل ناقص.</p>${miss(d)}
+    <div class="stats">${stat("رسائل وين طلبي", d.messages)}${stat("طلبات انسأل عنها", d.orders_asked)}${stat("بلا طلب مربوط", d.unmatched)}</div>${d.tip ? `<div class="miss">💡 ${esc(d.tip)}</div><br>` : ""}
+    ${table(["المنطقة", "طلبات انسأل عنها", "من أصل", "النسبة", "عدد الأسئلة", "وسيط عمر الطلب عند أول سؤال"], d.areas.map((a) => `<tr><td>${esc(a.area)}</td><td>${a.orders_asked}</td><td>${v(a.orders_total)}</td><td>${v(a.ask_rate, "%")}</td><td>${a.asks}</td><td>${v(a.median_hours_at_first_ask, " س")}</td></tr>`))}</div>`; }],
+  ["loops", "🔁 البوت بيكرر", async () => { const d = await j("/loops");
+    return `<div class="card"><h2>البوت عاد نفس الرد 3 مرات أو أكثر لنفس الزبون (آخر ${d.days} أيام)</h2><p class="mut">${esc(d.tip)}</p><div class="stats">${stat("حالات تكرار", d.loops)}${stat("زباين تأثروا", d.customers)}</div>
+    <h3 style="font-size:14px">أكثر الردود المتكررة</h3>${table(["الرد", "عند كم زبون"], d.top_phrases.map((p) => `<tr><td>${esc(p.reply)}</td><td>${p.customers}</td></tr>`))}
+    <h3 style="font-size:14px">الحالات</h3>${table(["الصفحة", "الرد", "تكرر", "آخر مرة"], d.items.map((x) => `<tr><td>${esc(x.page_name)}</td><td>${esc(x.reply)}</td><td><span class="pill bad">${x.n}×</span></td><td>قبل ${x.hours_ago} س</td></tr>`))}<a href="/admin/f/botquality">افتح جودة البوت ←</a></div>`; }],
+  ["funnel", "🧪 قمع الصفحات", async () => { const d = await j("/funnel");
+    return `<div class="card"><h2>من المحادثة للتسليم — لكل صفحة (آخر ${d.days} يوم)</h2><p class="mut">"التسريب" = المرحلة اللي بتخسر فيها أكثر نسبة.</p>${miss(d)}
+    ${table(["الصفحة", "محادثات", "انرد عليها", "طلبوا", "انسلّم", "ملغي", "إيراد مسلّم", "نسبة الطلب", "التسريب"], d.pages.map((p) => `<tr><td>${esc(p.page_name)}</td><td>${p.conversations}</td><td>${p.replied} <span class="mut">(${v(p.reply_rate, "%")})</span></td><td>${p.ordered} <span class="mut">(${v(p.order_rate, "%")})</span></td><td>${p.delivered} <span class="mut">(${v(p.delivery_rate, "%")})</span></td><td>${p.cancelled}</td><td>${v(p.revenue)}</td><td>${v(p.order_rate, "%")}</td><td>${p.leak ? `<span class="pill warn">${p.leak}</span>` : "—"}</td></tr>`))}</div>`; }]
+];
+let cur = (location.hash || "#checklist").slice(1);
+function go(id) { cur = TABS.some((t) => t[0] === id) ? id : "checklist"; location.hash = cur; render(); }
+async function render() {
+  document.getElementById("tabs").innerHTML = TABS.map((t) => `<button class="${t[0] === cur ? "on" : ""}" onclick="go('${t[0]}')">${t[1]}</button>`).join("");
+  const view = document.getElementById("view"); view.innerHTML = `<div class="card mut">جاري التحميل…</div>`;
+  try { view.innerHTML = await TABS.find((t) => t[0] === cur)[2](); } catch (e) { view.innerHTML = `<div class="card miss">صار خطأ بالتحميل: ${esc(e.message)}</div>`; }
+}
+async function toggle(k) { await j(`/checklist/${encodeURIComponent(k)}/toggle`, { method: "POST" }); render(); }
+render();
+</script>
+</body>
+</html>
