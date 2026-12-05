@@ -1249,19 +1249,19 @@ let magicCache = { at: 0, data: null };
 function magicKpi() {
   const t0 = startOfDay(), y0 = t0 - DAY, w0 = Date.now() - 7 * DAY, pw0 = w0 - 7 * DAY;
   const ord = (a, b, extra = "") => one(`SELECT COUNT(*) n, COALESCE(SUM(total),0) s FROM orders WHERE created_at>=? AND created_at<? ${extra}`, a, b) || { n: 0, s: 0 };
-  const NC = "AND status NOT LIKE '%ملغ%'";
+  const NC = "AND status NOT LIKE '%ملغ%' AND status NOT LIKE '%مرتجع%' AND status NOT LIKE '%رفض%' AND status NOT LIKE '%ضايع%' AND LOWER(status) NOT LIKE '%cancel%'";   // نفس CANCEL_RX
   const td = ord(t0, Date.now() + 1, NC), yd = ord(y0, t0, NC);
   const tw = ord(w0, Date.now() + 1, NC), pw = ord(pw0, w0, NC);
   const kpi = {};
   kpi.sales = { label: "مبيعات اليوم", value: r2(td.s), unit: "د", trend: pct(td.s, yd.s) };
   kpi.accounting = { label: "إيراد الأسبوع", value: r2(tw.s), unit: "د", trend: pct(tw.s, pw.s) };
   kpi.executive = { label: "طلبات الأسبوع", value: tw.n, unit: "طلب", trend: pct(tw.n, pw.n) };
-  const del = (a, b) => (one("SELECT COUNT(*) n FROM orders WHERE created_at>=? AND created_at<? AND status='تم التسليم'", a, b) || { n: 0 }).n;
+  const del = (a, b) => (one("SELECT COUNT(*) n FROM orders WHERE created_at>=? AND created_at<? AND (status LIKE '%تسليم%' OR status LIKE '%مسلّم%' OR status LIKE '%مسلم%' OR LOWER(status) LIKE '%delivered%')", a, b) || { n: 0 }).n;
   kpi.shipping = { label: "تسليم الأسبوع", value: del(w0, Date.now() + 1), unit: "طلب", trend: pct(del(w0, Date.now() + 1), del(pw0, w0)) };
   if (hasT("inventory")) { const low = one("SELECT COUNT(*) n FROM inventory WHERE stock<=low") || { n: 0 }; const tot = one("SELECT COUNT(*) n FROM inventory") || { n: 0 }; kpi.warehouse = { label: "أصناف ناقصة", value: low.n, unit: `/${tot.n}`, trend: low.n ? -low.n * 10 : 0 }; }
   const msg = (a, b) => (one("SELECT COUNT(*) n FROM messages WHERE direction='in' AND created_at>=? AND created_at<?", a, b) || { n: 0 }).n;
   kpi.service = { label: "رسائل الزباين اليوم", value: msg(t0, Date.now() + 1), unit: "رسالة", trend: pct(msg(t0, Date.now() + 1), msg(y0, t0)) };
-  const cust = (a, b) => (one("SELECT COUNT(DISTINCT sender_id) n FROM orders WHERE created_at>=? AND created_at<?", a, b) || { n: 0 }).n;
+  const cust = (a, b) => (one(`SELECT COUNT(DISTINCT sender_id) n FROM orders WHERE created_at>=? AND created_at<? ${NC}`, a, b) || { n: 0 }).n;
   kpi.crm = { label: "زباين الأسبوع", value: cust(w0, Date.now() + 1), unit: "زبون", trend: pct(cust(w0, Date.now() + 1), cust(pw0, w0)) };
   const nm = (a, b) => (one("SELECT COUNT(DISTINCT sender_id) n FROM messages WHERE direction='in' AND created_at>=? AND created_at<?", a, b) || { n: 0 }).n;
   kpi.marketing = { label: "محادثات جديدة (أسبوع)", value: nm(w0, Date.now() + 1), unit: "محادثة", trend: pct(nm(w0, Date.now() + 1), nm(pw0, w0)) };
@@ -1277,13 +1277,13 @@ function magicTarget(now = Date.now()) {
   return r2(g.target / days);   // نصيب اليوم من الهدف
 }
 function magicFame() {
-  const w0 = Date.now() - 7 * DAY, fame = {};
-  const p = one("SELECT page_name name, COUNT(*) orders, COALESCE(SUM(total),0) sales FROM orders WHERE created_at>=? AND status NOT LIKE '%ملغ%' AND COALESCE(page_name,'')<>'' GROUP BY page_name ORDER BY sales DESC LIMIT 1", w0);
+  const w0 = Date.now() - 7 * DAY, fame = {}, NC = "AND status NOT LIKE '%ملغ%' AND status NOT LIKE '%مرتجع%' AND status NOT LIKE '%رفض%' AND status NOT LIKE '%ضايع%' AND LOWER(status) NOT LIKE '%cancel%'";
+  const p = one(`SELECT page_name name, COUNT(*) orders, COALESCE(SUM(total),0) sales FROM orders WHERE created_at>=? ${NC} AND COALESCE(page_name,'')<>'' GROUP BY page_name ORDER BY sales DESC LIMIT 1`, w0);
   if (p) fame.page = { name: p.name, sales: r2(p.sales), orders: p.orders };
-  const c = one("SELECT sender_id sid, COUNT(*) orders, COALESCE(SUM(total),0) sales FROM orders WHERE created_at>=? AND status NOT LIKE '%ملغ%' GROUP BY sender_id ORDER BY sales DESC LIMIT 1", w0);
+  const c = one(`SELECT sender_id sid, COUNT(*) orders, COALESCE(SUM(total),0) sales FROM orders WHERE created_at>=? ${NC} GROUP BY sender_id ORDER BY sales DESC LIMIT 1`, w0);
   if (c) { const tail = String(c.sid || "").slice(-3); fame.customer = { name: `زبون ★${tail ? "…" + tail : ""}`, sales: r2(c.sales), orders: c.orders }; }   // 🔒 بدون اسم أو رقم
   if (hasT("ads_memory")) { const a = safe(() => db.prepare("SELECT * FROM ads_memory ORDER BY rowid DESC LIMIT 1").get(), null); const nmv = a && (a.ad_name || a.name || a.title); if (nmv) fame.ad = { name: String(nmv).slice(0, 40) }; }
-  const rec = one("SELECT MAX(s) best FROM (SELECT COALESCE(SUM(total),0) s FROM orders WHERE created_at<? AND status NOT LIKE '%ملغ%' GROUP BY CAST((created_at+10800000)/86400000 AS INTEGER))", startOfDay());
+  const rec = one(`SELECT MAX(s) best FROM (SELECT COALESCE(SUM(total),0) s FROM orders WHERE created_at<? ${NC} GROUP BY CAST((created_at+10800000)/86400000 AS INTEGER))`, startOfDay());
   if (rec && rec.best > 0) fame.best_day_sales = r2(rec.best);
   return fame;
 }

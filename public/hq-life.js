@@ -29,14 +29,15 @@
     ctx.scene.add(S.root);
     try { S.rooms = (window.__hq.roomsInfo() || []).filter(function (r) { return r && r.id !== "corridor" && r.id !== "reception" && !/^lounge/.test(r.id); }); } catch (e) { S.rooms = []; }
     buildCat(); buildPlants(); buildFame(); buildHud();
+    S.onFeed = function (e) { if (S && e.detail) applyFeed(e.detail); }; addEventListener("hq-feed", S.onFeed);   // 🔗 الفيد المشترك من hq-magic
     fetchFeed();
-    S.timer = setInterval(fetchFeed, 60000);
+    S.timer = setInterval(function () { if (!window.__hqFeed || Date.now() - window.__hqFeed.at > 60000) fetchFeed(); }, 60000);   // احتياط لو magic مش شغّال
     try { var r = window.__hq.renderer; if (r) r.shadowMap.needsUpdate = true; } catch (e) {}
   };
 
   function mat(c, o) { var m = new S.T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o || {})); S.disp.push(m); return m; }
   function geo(g) { S.disp.push(g); return g; }
-  function mesh(g, m, x, y, z, parent) { var o = new S.T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = !S.low; (parent || S.root).add(o); return o; }
+  function mesh(g, m, x, y, z, parent) { var o = new S.T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = false; (parent || S.root).add(o); return o; }
 
   /* ---------------- cat ---------------- */
   function buildCat() {
@@ -128,9 +129,12 @@
     if (!S.plants) return;
     if (!cA) { cA = new S.T.Color(0x9a8a3a); cB = new S.T.Color(0x2fbf4f); }
     for (var i = 0; i < S.plants.length; i++) {
-      var p = S.plants[i]; p.cur += (p.growth - p.cur) * Math.min(1, dt * 0.5);
-      p.mat.color.copy(cA).lerp(cB, p.cur);
-      var s = 0.75 + p.cur * 0.55; p.leaves.scale.set(s, s, s);
+      var p = S.plants[i];
+      if (Math.abs(p.growth - p.cur) > 0.001) {   // ⚡ بس لما في تغيير فعلي
+        p.cur += (p.growth - p.cur) * Math.min(1, dt * 0.5);
+        p.mat.color.copy(cA).lerp(cB, p.cur);
+        var s = 0.75 + p.cur * 0.55; p.leaves.scale.set(s, s, s);
+      }
       if (!S.low) p.leaves.rotation.z = Math.sin(S.t * 0.8 + p.seed) * 0.04;
     }
   }
@@ -187,11 +191,15 @@
   /* ---------------- feed ---------------- */
   function fetchFeed() {
     if (!window.fetch) return;
-    fetch(FEED_URL, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    var sh = window.__hqFeed; if (sh && sh.data && Date.now() - sh.at < 30000) return applyFeed(sh.data);
+    fetch(FEED_URL, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(applyFeed).catch(function () {});
+  }
+  function applyFeed(j) {
+    (function () {
       if (!S || !j || typeof j !== "object") return;
       S.feed = j; updatePlantsTarget(); drawFame();
       if (S.cat && S.cat.mode !== "walk" && Math.random() < 0.3) { S.cat.mode = "walk"; pickTarget(); }
-    }).catch(function () {});
+    })();
   }
 
   /* ---------------- HUD ---------------- */
@@ -331,16 +339,17 @@
     src.connect(lp); lp.connect(g); g.connect(master); master.connect(ac.destination); src.start();
     var clickLen = Math.floor(ac.sampleRate * 0.02), cb = ac.createBuffer(1, clickLen, ac.sampleRate), cd = cb.getChannelData(0);
     for (var j = 0; j < clickLen; j++) cd[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / clickLen, 6);
-    S.snd = { ac: ac, src: src, master: master, click: cb, next: 0.5 };
+    var cf = ac.createBiquadFilter(); cf.type = "bandpass"; cf.frequency.value = 3500; var cg = ac.createGain(); cg.gain.value = 0.05; cf.connect(cg); cg.connect(master);   // ⚡ فلتر/gain واحد مشترك للنقرات
+    S.snd = { ac: ac, src: src, master: master, click: cb, cf: cf, cg: cg, next: 0.5 };
     if (S.sndBtn) S.sndBtn.textContent = "🔊";
   }
   function tickSound(dt) {
-    var s = S.snd; s.next -= dt; if (s.next > 0) return;
+    var s = S.snd; if (S.low) return;   // low: بدون نقرات كيبورد
+    s.next -= dt; if (s.next > 0) return;
     s.next = Math.random() < 0.15 ? 1.5 + Math.random() * 3 : 0.08 + Math.random() * 0.18; // typing bursts
     try {
-      var b = s.ac.createBufferSource(), g = s.ac.createGain(), f = s.ac.createBiquadFilter();
-      b.buffer = s.click; f.type = "bandpass"; f.frequency.value = 2500 + Math.random() * 2500; g.gain.value = 0.04 + Math.random() * 0.03;
-      b.connect(f); f.connect(g); g.connect(s.master); b.start();
+      var b = s.ac.createBufferSource(); b.buffer = s.click; b.playbackRate.value = 0.8 + Math.random() * 0.5;
+      b.connect(s.cf); b.start();
     } catch (e) {}
   }
 
@@ -360,7 +369,7 @@
   M.dispose = function () {
     if (!S) return;
     if (S.photo) togglePhoto(); if (S.tour) toggleTour(); if (S.snd) toggleSound();
-    clearInterval(S.timer); window.removeEventListener("keydown", S.onKey);
+    clearInterval(S.timer); window.removeEventListener("keydown", S.onKey); if (S.onFeed) removeEventListener("hq-feed", S.onFeed);
     S.ctx.scene.remove(S.root);
     S.disp.forEach(function (d) { try { d.dispose(); } catch (e) {} });
     S.ui.forEach(function (el) { el.remove(); });

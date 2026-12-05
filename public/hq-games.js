@@ -123,12 +123,14 @@
     const bulbM = mat({ color: 0xffffff, emissive: 0xffc77a, emissiveIntensity: 2.5 });
     const bulb = new THREE.Mesh(own(new THREE.SphereGeometry(0.045, 12, 8)), bulbM); bulb.position.y = 2.07; pend.add(bulb);
     S.lights = [];
-    if (!LOW) { const pl = new THREE.PointLight(0xffc27a, 3.2, 4, 2); pl.position.set(CH.x, 2.0, CH.z); root.add(pl); S.lights.push(pl); }
-    if (Q === "ultra" || Q === "high") { const pl2 = new THREE.PointLight(0xffb070, 1.8, 3.5, 2); pl2.position.set(G.x - 0.6, 1.6, G.z); root.add(pl2); S.lights.push(pl2); }
+    // ⚡ بدون PointLight حقيقي (كل ضوء نقطي بيكلّف كل مواد المكتب) — توهّج مزيّف: لمبة emissive + هالة additive
+    if (!LOW) { const gc = document.createElement("canvas"); gc.width = gc.height = 64; const gx = gc.getContext("2d"); const gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,210,140,.9)"); gr.addColorStop(0.35, "rgba(255,180,100,.35)"); gr.addColorStop(1, "rgba(255,160,80,0)"); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
+      const gt = own(new THREE.CanvasTexture(gc)); const gm = own(new THREE.SpriteMaterial({ map: gt, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      const glow = new THREE.Sprite(gm); glow.position.y = 2.05; glow.scale.set(1.3, 1.3, 1); pend.add(glow); }
     // string (fairy) lights along back wall: instanced emissive bulbs with twinkle
     const NB = LOW ? 18 : Q === "medium" ? 32 : 48;
     const fairyM = own(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    const fl = new THREE.InstancedMesh(own(new THREE.SphereGeometry(0.03, 8, 6)), fairyM, NB); fl.frustumCulled = false;
+    const fl = new THREE.InstancedMesh(own(new THREE.SphereGeometry(0.03, 8, 6)), fairyM, NB);
     const bz = backZ - side * 0.16, span = (r.x1 - r.x0) - 1.2;
     S.fairy = { mesh: fl, n: NB, base: [], phase: new Float32Array(NB), col: new THREE.Color() };
     const pals = [0xffd27a, 0xff9e6b, 0xfff1c9, 0xffb35c];
@@ -137,6 +139,7 @@
       CH.tmpM.makeTranslation(x, y, bz); fl.setMatrixAt(i, CH.tmpM);
       S.fairy.base.push(new THREE.Color(pals[i % 4])); S.fairy.phase[i] = Math.random() * 6.28; fl.setColorAt(i, S.fairy.base[i]);
     }
+    fl.instanceMatrix.needsUpdate = true; fl.computeBoundingSphere();   // culling شغّال: ما بترسم لما الغرفة وراك
     root.add(fl);
     const wire = new THREE.Mesh(own(new THREE.BoxGeometry(span, 0.006, 0.006)), dark); wire.position.set(r.x0 + 0.6 + span / 2, 3.05, bz); root.add(wire);
 

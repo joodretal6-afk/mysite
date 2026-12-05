@@ -215,7 +215,7 @@
   #roomLabel { top:auto; left:auto; right:18px; bottom:248px; transform:none; width:220px; text-align:center; font-size:13px; font-weight:700; color:var(--ivory); background:var(--glass); border:0; box-shadow:var(--ring); padding:5px 12px; border-radius:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #miniMap { right:18px; bottom:18px; filter:drop-shadow(0 10px 22px rgba(0,0,0,.6)); }
   /* لوحة المستوى والمهام */
-  #engHud { top:74px; right:14px; width:300px; background:var(--glass); border:0; box-shadow:var(--ring); border-radius:var(--r); padding:11px 13px 12px; font-size:13px; }
+  #engHud { top:calc(74px + var(--tbOff, 0px)); right:14px; width:300px; background:var(--glass); border:0; box-shadow:var(--ring); border-radius:var(--r); padding:11px 13px 12px; font-size:13px; }
   #engHud .eh-top b { color:var(--gold2); font-size:14px; font-weight:800; }
   #engHud button { border:0; background:rgba(255,255,255,.06); border-radius:8px; padding:3px 8px; transition:background .15s; }
   #engHud button:hover { background:rgba(240,217,164,.16); }
@@ -230,7 +230,7 @@
   #ehMissions li.trk { outline:0; background:linear-gradient(90deg,rgba(212,181,122,.04),rgba(212,181,122,.16)); box-shadow:inset -3px 0 0 var(--gold); }
   #ehMissions button.go { border:0; background:rgba(212,181,122,.16); color:var(--gold2); }
   /* شريط الوجهة */
-  #questBar { top:74px; background:var(--glass); border:0; box-shadow:var(--ring); border-radius:22px; padding:7px 16px; font-size:14px; gap:10px; }
+  #questBar { top:calc(74px + var(--tbOff, 0px)); background:var(--glass); border:0; box-shadow:var(--ring); border-radius:22px; padding:7px 16px; font-size:14px; gap:10px; }
   #questBar .arr { color:var(--gold2); font-size:18px; }
   #questBar b { color:var(--ivory); font-weight:700; }
   #engCards { top:120px; }
@@ -255,7 +255,7 @@
   #blFab { left:18px !important; bottom:18px !important; z-index:6 !important; background:var(--glass) !important; color:var(--ivory) !important; font:500 13.5px "Tajawal","Segoe UI",Tahoma,sans-serif !important; box-shadow:var(--ring) !important; border-radius:22px !important; padding:9px 14px !important; }
   #blFab b { background:#c9463d !important; font-weight:700; }
   #blPanel { background:var(--panel) !important; font-family:"Tajawal","Segoe UI",Tahoma,sans-serif !important; box-shadow:var(--ring), 0 30px 80px rgba(0,0,0,.6) !important; }
-  #slHud { top:74px !important; background:var(--glass) !important; border:0 !important; box-shadow:var(--ring) !important; font-family:"Tajawal","Segoe UI",Tahoma,sans-serif !important; }
+  #slHud { top:calc(74px + var(--tbOff, 0px)) !important; background:var(--glass) !important; border:0 !important; box-shadow:var(--ring) !important; font-family:"Tajawal","Segoe UI",Tahoma,sans-serif !important; }
   /* عدّاد الأداء: صغير وهادي فوق اليسار */
   #hqFps { top:16px; left:16px; font:500 11px ui-monospace,Menlo,monospace; color:var(--mute); background:var(--glass); padding:5px 9px; border-radius:9px; box-shadow:var(--ring); max-width:210px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:rtl; }
   /* شاشة البداية والتحميل */
@@ -4036,6 +4036,10 @@ function buildWorld() {
       try { if (m.tick) m.tick(dt, MODS.t); }
       catch (e) { const n = (MODS.errs.get(m) || 0) + 1; MODS.errs.set(m, n); console.warn("hq-mod", m.name, e && e.message); if (n >= 3) { m.__dead = true; try { m.dispose && m.dispose(); } catch {} } } }
   }
+  // 📐 لو أزرار الموديولات لفّت الشريط العلوي لسطرين، بننزّل لوحات المهام تحته (بدون تداخل)
+  function fitTopbar() { const tb = document.getElementById("topbar"); if (!tb) return; const off = Math.max(0, Math.round(tb.getBoundingClientRect().bottom) - 56); document.documentElement.style.setProperty("--tbOff", off + "px"); }
+  addEventListener("resize", fitTopbar); setTimeout(fitTopbar, 1500); setTimeout(fitTopbar, 5000);
+  try { new ResizeObserver(fitTopbar).observe(document.getElementById("topbar")); } catch {}
   addEventListener("pagehide", () => { for (const m of window.__hqMods || []) if (m && m.__on && !m.__dead) { m.__dead = true; try { m.dispose && m.dispose(); } catch {} } });
   return {
     unlock() { lockedForUI = true; if (controls.isLocked) controls.unlock(); $("overlay").style.display = "none"; },

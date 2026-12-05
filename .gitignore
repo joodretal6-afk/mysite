@@ -16,3 +16,4 @@ data/**/*.db
 # فيديوهات المنتجات المرفوعة (تُخزَّن على القرص الدائم فقط)
 data/product-videos/
 .claude/worktrees/
+.claude/settings.local.json

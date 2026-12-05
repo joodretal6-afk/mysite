@@ -162,14 +162,17 @@
         else { parCol[j * 3] = r; parCol[j * 3 + 1] = g; parCol[j * 3 + 2] = b; }
         plife[j * 2] = conf ? 3.5 : 1.4; plife[j * 2 + 1] = plife[j * 2];
       }
+      parLive += n;
     }
-    var parActive = false;
+    var parActive = false, parLive = 0;
     function updateParticles(dt) {
-      var any = false;
+      if (parLive <= 0 && !parActive) return;   // ⚡ ما في ولا جزيء حي — ما بنلف على البفر
+      var any = false, live = 0;
       for (var j = 0; j < pmax; j++) {
         var L = plife[j * 2]; if (L <= 0) continue;
         any = true; L -= dt; plife[j * 2] = L;
         if (L <= 0) { parPos[j * 3 + 1] = -999; continue; }
+        live++;
         var k = j * 3, drag = 1 - 1.2 * dt;
         pv[k] *= drag; pv[k + 2] *= drag; pv[k + 1] -= 4.5 * dt;
         parPos[k] += pv[k] * dt; parPos[k + 1] += pv[k + 1] * dt; parPos[k + 2] += pv[k + 2] * dt;
@@ -179,7 +182,7 @@
         parCol[k] = Math.max(0, parCol[k] - fade); parCol[k + 1] = Math.max(0, parCol[k + 1] - fade); parCol[k + 2] = Math.max(0, parCol[k + 2] - fade);
       }
       if (any || parActive) { parPts.geometry.attributes.position.needsUpdate = true; parPts.geometry.attributes.color.needsUpdate = true; }
-      parActive = any;
+      parActive = any; parLive = live;
     }
 
     // ---------- holograms ----------
@@ -352,6 +355,8 @@
       if (!alive || document.hidden) return;
       fetch(FEED, { credentials: "same-origin", cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
         if (!j || !alive) return;
+        window.__hqFeed = { data: j, at: Date.now() };   // 🔗 مشترك مع life/roof (بدل ما كل واحد يعمل poll)
+        try { dispatchEvent(new CustomEvent("hq-feed", { detail: j })); } catch (e) {}
         if (j.health && j.health !== health) { health = j.health; moodT = 99; }
         try { handleEvents(j.events); } catch (e) {}
         try { updateKpis(j.kpi); } catch (e) {}
@@ -377,11 +382,11 @@
       for (var i = 0; i < ORBS; i++) orbs.push({ on: false, d: 0, id: null, r: 1, g: 1, b: 1, state: 0, fade: 0, hold: 0, speed: 5, dirty: false });
       var P = pointsLayer(PARTS, 0.22); parPts = P.pts; parPos = P.pos; parCol = P.col;
       pmax = PARTS; pv = new Float32Array(PARTS * 3); plife = new Float32Array(PARTS * 2);
-      scene.traverse(function (o) { if (o.isHemisphereLight && !hemi) hemi = o; else if (o.isAmbientLight && !amb) amb = o; });
+      scene.traverse(function (o) { if (o.isHemisphereLight && !hemi && !/^roof/.test(o.name)) hemi = o; else if (o.isAmbientLight && !amb) amb = o; });
       if (hemi) { baseHemi = hemi.color.clone(); baseGround = hemi.groundColor.clone(); lastHemiSet = hemi.color.clone(); }
       if (amb) { baseAmb = amb.color.clone(); lastAmbSet = amb.color.clone(); }
       computeMood();
-      poll(); timer = setInterval(poll, 5000);
+      poll(); timer = setInterval(poll, Q === "low" ? 15000 : 9000);
     };
     self.tick = function (dt, t) {
       if (!alive) return;

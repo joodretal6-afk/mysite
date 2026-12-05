@@ -27,7 +27,7 @@
     S.prevAlt = window.__hqMapAlt; S.alt = (x, z) => Math.abs(z - RZ) < 200 ? { b: [RX - W / 2 - 2, RX + W / 2 + 2, RZ - D / 2 - 2, RZ + D / 2 + 2], rooms: [{ id: "roof", name: "🌇 السطح", x0: RX - W / 2, x1: RX + W / 2, z0: RZ - D / 2, z1: RZ + D / 2, color: "#7a5a3a" }] } : (S.prevAlt ? S.prevAlt(x, z) : null);
     window.__hqMapAlt = S.alt;
     const keep = (o) => { S.objs.push(o); return o; };
-    const mesh = (geo, mat, x, y, z, p = G) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); p.add(m); if (!S.low) { m.castShadow = true; m.receiveShadow = true; } return m; };
+    const mesh = (geo, mat, x, y, z, p = G) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); p.add(m); return m; };   // ⚡ الظلال ما بتتحدث تلقائياً — بدون cast/receive إلا للأرضية
     const mat = (o) => keep(new THREE.MeshStandardMaterial(o));
     const geo = (g) => keep(g);
     const wood = mat({ color: 0x9a6a3e, roughness: 0.8 }), woodD = mat({ color: 0x6b4526, roughness: 0.85 });
@@ -67,7 +67,7 @@
 
     // 🏢 جسم البرج تحت السطح + أرضية السطح
     mesh(geo(new THREE.BoxGeometry(W + 1, 100, D + 1)), stone, RX, -50.05, RZ).receiveShadow = true;
-    const deck = mesh(geo(new THREE.BoxGeometry(W - 10, 0.12, D - 8)), wood, RX + 2, 0.06, RZ); deck.castShadow = false;
+    const deck = mesh(geo(new THREE.BoxGeometry(W - 10, 0.12, D - 8)), wood, RX + 2, 0.06, RZ); deck.castShadow = false; deck.receiveShadow = !S.low;
     for (let i = 0; i < 12; i++) mesh(geo(new THREE.BoxGeometry(W - 10, 0.01, 0.04)), woodD, RX + 2, 0.125, RZ - (D - 8) / 2 + 0.55 + i * ((D - 8) / 12)).castShadow = false;
 
     // 🧱 حافة زجاجية + colliders (ما في وقوع)
@@ -123,9 +123,9 @@
     const lg = geo(new THREE.BufferGeometry()); lg.setAttribute("position", new THREE.Float32BufferAttribute(lineGeoPts, 3)); G.add(new THREE.LineSegments(lg, keep(new THREE.LineBasicMaterial({ color: 0x222222 }))));
 
     // 🔆 إضاءة: دافئة للغروب (أضواء حقيقية بس على غير low)
-    const hemi = new THREE.HemisphereLight(0xffb98a, 0x3a2a50, S.low ? 1.2 : 0.7); hemi.position.set(RX, 20, RZ); G.add(hemi); S.lights.push(hemi);
-    const dl = new THREE.DirectionalLight(0xff9a5a, S.low ? 1.2 : 1.8); dl.position.set(RX, 18, RZ - 30); dl.target.position.set(RX, 0, RZ); G.add(dl, dl.target); S.lights.push(dl);
-    if (!S.low) { const n = Q === "ultra" ? 3 : 2; for (let i = 0; i < n; i++) { const p = new THREE.PointLight(0xffc27a, 4, 14, 2); p.position.set(RX - 8 + i * 9, 3, RZ + (i % 2 ? -3 : 3)); G.add(p); S.lights.push(p); } }
+    // ⚡ عدد الأضواء ثابت دايماً (ما في recompile للشيدرات بالطلوع/النزول): الضوين بالمشهد من البداية بشدّة 0، وبس الشدّة بتتغير. بدون PointLight — اللمبات emissive
+    const hemi = new THREE.HemisphereLight(0xffb98a, 0x3a2a50, 0); hemi.name = "roof-hemi"; hemi.position.set(RX, 20, RZ); hemi.userData.on = S.low ? 1.2 : 0.7; scene.add(hemi); S.lights.push(hemi);
+    const dl = new THREE.DirectionalLight(0xff9a5a, 0); dl.name = "roof-sun"; dl.position.set(RX, 18, RZ - 30); dl.target.position.set(RX, 0, RZ); dl.userData.on = S.low ? 1.2 : 1.8; scene.add(dl, dl.target); S.lights.push(dl, dl.target);
 
     // 🌇 كرسي الغروب (بيقعد الكاميرا مطلّة على الشمس)
     const SX = RX + 2, SZ_ = Z0 + 2.6;
@@ -158,6 +158,7 @@
     const fade = document.createElement("div"); fade.style.cssText = "position:fixed;inset:0;background:#120b1e;opacity:0;pointer-events:none;transition:opacity .45s;z-index:9998"; document.body.appendChild(fade); S.fade = fade;
     const tb = document.getElementById("topbar"); if (tb) { const b = document.createElement("button"); b.id = "roofBtn"; b.textContent = "🌇 السطح"; b.title = "مصعد السطح"; if (tb.firstElementChild) b.className = tb.querySelector("button")?.className || ""; b.onclick = (e) => { e.stopPropagation(); S.on ? goDown() : goRoof(); }; tb.appendChild(b); S.btn = b; }
     if (ctx.renderer || (window.__hq && window.__hq.renderer)) try { (ctx.renderer || window.__hq.renderer).shadowMap.needsUpdate = true; } catch {}
+    addEventListener("hq-feed", onFeed); loadFeed();   // النافورة بتعرف مبيعات اليوم من أول لحظة
     window.__hqRoof = { goRoof, goDown, state: () => ({ on: S.on, seated: S.seated, music: !!S.music, today: S.today }) };
   }
 
@@ -172,8 +173,14 @@
     S.fTex.needsUpdate = true;
   }
 
+  // 🔗 الفيد مشترك: hq-magic بيجيبه مرة وبيبثّه (window.__hqFeed + حدث hq-feed). لو magic مش شغّال، بنجيبه بنفسنا
+  function onFeed(e) { if (S.C) applyFeed(e.detail); }
   async function loadFeed() {
-    try { const r = await fetch(`${API}/magic/feed`, { credentials: "same-origin" }); if (!r.ok) return; const j = await r.json(); const t = j && j.today;
+    const sh = window.__hqFeed; if (sh && sh.data && Date.now() - sh.at < 30000) return applyFeed(sh.data);
+    try { const r = await fetch(`${API}/magic/feed`, { credentials: "same-origin" }); if (!r.ok) return; applyFeed(await r.json()); } catch {}
+  }
+  function applyFeed(j) {
+    try { const t = j && j.today;
       if (t && typeof t === "object") { S.today = { orders: Number(t.orders) || 0, sales: Number(t.sales) || 0, target: Number(t.target) || 0 };
         const ratio = S.today.target > 0 ? S.today.sales / S.today.target : (S.today.sales > 0 ? 0.5 : 0);
         S.jetTarget = 0.35 + Math.min(1.4, ratio) * 2.4; } else { S.today = null; S.jetTarget = 0.35; }
@@ -184,14 +191,14 @@
   function fadeThen(fn) { if (S.pending) return; S.fade.style.opacity = "1"; S.pending = setTimeout(() => { S.pending = null; try { fn(); } catch (e) { console.warn("roof", e); } S.fade.style.opacity = "0"; }, 480); }
   function goRoof() {
     if (S.on || !S.C) return; const C = S.C;
-    fadeThen(() => { S.on = true; S.group.visible = true; for (const it of S.roofIts) C.interact.push(it);
+    fadeThen(() => { S.on = true; S.group.visible = true; for (const l of S.lights) if (l.isLight) l.intensity = l.userData.on; for (const it of S.roofIts) C.interact.push(it);
       C.teleport(X0 + 2.2, RZ, -Math.PI / 2); if (S.btn) S.btn.textContent = "🛗 انزل"; loadFeed(); S.feedT = 0;
       try { if (window.__hq.renderer) window.__hq.renderer.shadowMap.needsUpdate = true; } catch {}
       C.toast("🌇 وصلت السطح! اقعد على كرسي الغروب، أو شغّل الموسيقى 🎶"); });
   }
   function goDown() {
     if (!S.on || !S.C) return; const C = S.C;
-    fadeThen(() => { standUp(true); S.on = false; S.group.visible = false; for (const it of S.roofIts) { const i = C.interact.indexOf(it); if (i >= 0) C.interact.splice(i, 1); }
+    fadeThen(() => { standUp(true); S.on = false; S.group.visible = false; for (const l of S.lights) if (l.isLight) l.intensity = 0; for (const it of S.roofIts) { const i = C.interact.indexOf(it); if (i >= 0) C.interact.splice(i, 1); }
       C.teleport(ELEV.x + 1.6, ELEV.z, -Math.PI / 2); if (S.btn) S.btn.textContent = "🌇 السطح"; C.toast("🛗 رجعت للمكتب"); });
   }
   function toggleSeat() { S.seated ? standUp() : sitDown(); }
@@ -242,8 +249,9 @@
     for (const it of [...S.its, ...(S.roofIts || [])]) { const i = C.interact.indexOf(it); if (i >= 0) C.interact.splice(i, 1); }
     for (const c of S.cols) { const i = C.colliders.indexOf(c); if (i >= 0) C.colliders.splice(i, 1); }
     for (const g of [S.group, S.hqElev]) if (g) { g.parent && g.parent.remove(g); g.traverse(x => { if (x.geometry) x.geometry.dispose(); const m = x.material; if (m) (Array.isArray(m) ? m : [m]).forEach(mm => { mm.map && mm.map.dispose(); mm.dispose(); }); }); }
+    for (const l of S.lights) { l.parent && l.parent.remove(l); try { l.dispose && l.dispose(); } catch {} } S.lights = [];
     for (const o of S.objs) try { o.dispose && o.dispose(); } catch {}
-    S.fade && S.fade.remove(); S.btn && S.btn.remove(); delete window.__hqRoof;
+    removeEventListener("hq-feed", onFeed); S.fade && S.fade.remove(); S.btn && S.btn.remove(); delete window.__hqRoof;
     Object.assign(S, { group: null, hqElev: null, objs: [], cols: [], its: [], roofIts: [], btn: null, fade: null, C: null });
   }
 
