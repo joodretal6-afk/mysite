@@ -463,9 +463,10 @@
     }
     function gotoPage(p){ curOff=Math.max(0,p)*perPage; load(false); document.getElementById('orders').scrollIntoView({behavior:'smooth',block:'start'}); }
 
-    function editRow(id){const o=ordersById[id];if(!o)return;ed_id.value=id;ed_order.value=o.order_string||'';ed_total.value=o.total||0;ed_area.value=o.area||'';ed_phone.value=o.phone||'';document.getElementById('editModal').classList.add('show');}
-    function closeEdit(){document.getElementById('editModal').classList.remove('show');}
-    async function saveEdit(){const id=ed_id.value;const body={order_string:ed_order.value,total:ed_total.value,area:ed_area.value,phone:ed_phone.value};const b=document.getElementById('ed-save');b.disabled=true;b.textContent='جاري الحفظ...';try{const r=await fetch('/admin/api/orders/'+id+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw 0;closeEdit();load();loadDash();}catch{alert('فشل الحفظ');}b.disabled=false;b.textContent='💾 حفظ';}
+    const $=id=>document.getElementById(id);
+    function editRow(id){const o=ordersById[id];if(!o)return;$('ed-id').value=id;$('ed-order').value=o.order_string||'';$('ed-total').value=o.total||0;$('ed-area').value=o.area||'';$('ed-phone').value=o.phone||'';$('editModal').classList.add('show');}
+    function closeEdit(){$('editModal').classList.remove('show');}
+    async function saveEdit(){const id=$('ed-id').value;const body={order_string:$('ed-order').value,total:$('ed-total').value,area:$('ed-area').value,phone:$('ed-phone').value};const b=$('ed-save');b.disabled=true;b.textContent='جاري الحفظ...';try{const r=await fetch('/admin/api/orders/'+id+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw 0;closeEdit();load();loadDash();}catch{alert('فشل الحفظ');}b.disabled=false;b.textContent='💾 حفظ';}
     async function del(id){if(!confirm('حذف الطلب؟'))return;await fetch('/admin/api/orders/'+id,{method:'DELETE'});load();loadDash();}
     async function shipLoges(id,btn){const o=ordersById[id];if(!o)return;
       if(!confirm('إرسال الطلب #'+id+' لشركة التوصيل LogesTechs؟\nالمنطقة: '+(o.area||'—')+' · الرقم: '+(o.phone||'—')+' · التحصيل: '+(o.total||0)+' د'))return;
