@@ -297,4 +297,21 @@ const ymd2 = (ms) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10);
   db.prepare("DELETE FROM capi_datasets").run(); A.rate.until = Date.now() + 300000;
   let ce; try { await A.ensureDataset("777"); } catch (e) { ce = e; } ok(ce && ce.cooling && !db.prepare("SELECT 1 FROM capi_datasets WHERE page_id='777'").get(), "وقت التهدئة ما بنسجّل فشل (بتنجح لما تخلص)");
   A.rate.until = 0; }
+// ── 👥 قوائم الأرقام (مشترين / بعتوا رقم وما كمّلوا / الكل) + أعمار صفحة
+{ for (let i = 0; i < 22; i++) db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,status,phone,created_at) VALUES (?,?,?,?,?,?,?,?)").run("PR", "ريفان", "q" + i, "x", 17, i % 2 ? "ناقص" : "ملغي", "07955500" + String(i).padStart(2, "0"), Date.now());
+  db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,status,phone,created_at) VALUES (?,?,?,?,?,?,?,?)").run("PR", "ريفان", "q0b", "x", 17, "جديد", "0795550000", Date.now());
+  const L = A.customerLists({}), pr = L.pages.find(p => p.page_id === "PR");
+  ok(pr && pr.interested === 21 && pr.buyers === 1 && pr.all === 22, "قوائم الصفحة: اللي بعتوا رقم وما كمّلوا (بدون اللي رجع اشترى) + المشترين + الكل");
+  const pl = A.planAudience({ kind: "interested", page_id: "PR" }); ok(pl.hashes.length === 21 && pl.hashes.every(h => /^[0-9a-f]{64}$/.test(h)), "جمهور «بعتوا رقمهم وما كمّلوا» مشفّر SHA-256");
+  ok(A.planAudience({ kind: "phones", scope: "all", page_id: "PR" }).hashes.length === 22, "جمهور كل اللي بعتوا رقم");
+  const H = { get: () => null };
+  A._setFetch(async (u) => { const p = new URL(u).pathname.split("/v21.0/")[1];
+    if (p.endsWith("/adsets")) return { ok: true, status: 200, headers: H, json: async () => ({ data: [{ id: "s1", campaign_id: "C1", promoted_object: { page_id: "PR" } }, { id: "s2", campaign_id: "C2", promoted_object: { page_id: "OTHER" } }] }) };
+    if (p.endsWith("/insights")) return { ok: true, status: 200, headers: H, json: async () => ({ data: [
+      { campaign_id: "C1", age: "25-34", gender: "female", spend: "10", actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "20" }, { action_type: "purchase", value: "5" }] },
+      { campaign_id: "C1", age: "35-44", gender: "female", spend: "6", actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "6" }] },
+      { campaign_id: "C2", age: "18-24", gender: "male", spend: "50", actions: [{ action_type: "purchase", value: "40" }] }] }) };
+    return { ok: true, status: 200, headers: H, json: async () => ({ data: [] }) }; });
+  const ag = await A.pageAges({ page_id: "PR", range: "90d" });
+  ok(ag.groups.length === 2 && ag.groups[0].age === "25-34" && ag.groups[0].purchases === 5 && ag.totals.messages === 26 && ag.groups[0].cost_per_purchase === 2, "أعمار زباين صفحة ريفان من فيسبوك (بس حملاتها)"); }
 console.log(`\n${fail ? "🔴" : "🟢"} نجح ${pass} / فشل ${fail}`); wipe(); process.exit(fail ? 1 : 0);

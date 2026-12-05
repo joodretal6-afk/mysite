@@ -312,12 +312,43 @@ export function normalizeJoPhone(raw) {
   return /^9627[789]\d{7}$/.test(d) ? d : null;
 }
 export const hashPhone = (e164) => crypto.createHash("sha256").update(String(e164)).digest("hex");
-export function buyersHashes({ page_id = null, days = 365 } = {}) {
-  const rows = db.prepare(`SELECT DISTINCT phone FROM orders WHERE phone <> '' AND status NOT IN ('ملغي','ناقص') AND created_at >= ? ${page_id ? "AND page_id = ?" : ""}`)
-    .all(...[Date.now() - Number(days || 365) * DAY, ...(page_id ? [String(page_id)] : [])]);
+const DONE_SQL = "status NOT IN ('ملغي','ناقص')";
+/** scope: buyers = اشتروا فعلاً · interested = بعتوا رقمهم/بلّشوا طلب وما كمّلوا (ناقص/ملغي) ومش مشترين · all = كل اللي بعتوا رقم */
+function phoneRows(scope, page_id, since) {
+  const pg = page_id ? "AND page_id = ?" : "", args = [since, ...(page_id ? [String(page_id)] : [])];
+  if (scope === "interested") return db.prepare(`SELECT DISTINCT phone FROM orders o WHERE phone <> '' AND status IN ('ملغي','ناقص') AND created_at >= ? ${pg}
+      AND NOT EXISTS (SELECT 1 FROM orders b WHERE b.phone = o.phone AND b.${DONE_SQL})`).all(...args);
+  if (scope === "all") return db.prepare(`SELECT DISTINCT phone FROM orders WHERE phone <> '' AND created_at >= ? ${pg}`).all(...args);
+  return db.prepare(`SELECT DISTINCT phone FROM orders WHERE phone <> '' AND ${DONE_SQL} AND created_at >= ? ${pg}`).all(...args);
+}
+export function buyersHashes({ page_id = null, days = 365, scope = "buyers" } = {}) {
+  const rows = phoneRows(scope, page_id, Date.now() - Number(days || 365) * DAY);
   const set = new Set(); let bad = 0;
   for (const r of rows) { const n = normalizeJoPhone(r.phone); if (n) set.add(hashPhone(n)); else bad++; }
   return { hashes: [...set], valid: set.size, invalid: bad };
+}
+/** قوائم أرقام الزباين لكل صفحة (من عنا — بتشتغل حتى لو مفتاح فيسبوك واقف) */
+export function customerLists({ days = 365 } = {}) {
+  const since = Date.now() - Number(days || 365) * DAY;
+  const pages = db.prepare(`SELECT page_id, MAX(page_name) name FROM orders WHERE created_at >= ? GROUP BY page_id`).all(since);
+  const row = (pid) => { const o = {}; for (const sc of ["buyers", "interested", "all"]) o[sc] = buyersHashes({ page_id: pid, days, scope: sc }).valid; return o; };
+  return { days, note: "buyers=اشتروا · interested=بعتوا رقم وما كمّلوا · all=كل اللي بعتوا رقم. فيسبوك بده 20 رقم على الأقل للقائمة، والأفضل 100+ للشبيه.",
+    total: row(null), pages: pages.map(p => ({ page_id: p.page_id, name: p.name, ...row(p.page_id) })) };
+}
+/** أعمار وجنس الناس اللي راسلوا/اشتروا من إعلانات صفحة معيّنة (أرقام فيسبوك الحقيقية) */
+export async function pageAges({ page_id, range = "90d" } = {}) {
+  const sets = await adsets({}); const ids = new Set(sets.filter(s => !page_id || String(s.page_id) === String(page_id)).map(s => String(s.campaign_id)));
+  if (page_id && !ids.size) throw E("ما لقيت حملات لهالصفحة بالحساب");
+  const rows = await graphAll(`${acct()}/insights`, { level: "campaign", fields: "campaign_id,spend,actions", breakdowns: "age,gender", limit: 500, use_unified_attribution_setting: true, ...datesOf({ range }) });
+  const m = new Map(); let tot = { spend: 0, messages: 0, purchases: 0 };
+  for (const i of rows) { if (page_id && !ids.has(String(i.campaign_id))) continue;
+    const k = `${i.age} · ${i.gender === "female" ? "نساء" : i.gender === "male" ? "رجال" : "غير محدد"}`, x = m.get(k) || { group: k, age: i.age, gender: i.gender, spend: 0, messages: 0, purchases: 0 };
+    const sp = Number(i.spend || 0), ms = act(i.actions, /^onsite_conversion\.messaging_conversation_started_7d$/), pu = act(i.actions, /^(purchase|onsite_conversion\.purchase|offsite_conversion\.fb_pixel_purchase|onsite_web_purchase)$/);
+    x.spend += sp; x.messages += ms; x.purchases += pu; tot.spend += sp; tot.messages += ms; tot.purchases += pu; m.set(k, x); }
+  const groups = [...m.values()].map(g => ({ ...g, spend: r2(g.spend), share_messages: tot.messages ? r2(100 * g.messages / tot.messages) : 0, share_purchases: tot.purchases ? r2(100 * g.purchases / tot.purchases) : 0,
+    cost_per_message: g.messages ? r2(g.spend / g.messages) : null, cost_per_purchase: g.purchases ? r2(g.spend / g.purchases) : null })).sort((a, b) => (b.purchases - a.purchases) || (b.messages - a.messages));
+  return { page_id: page_id || "كل الصفحات", range, campaigns: ids.size, totals: { ...tot, spend: r2(tot.spend) }, groups,
+    note: "الأعمار من فيسبوك للناس اللي راسلوا/اشتروا من الإعلانات (المشتريات بتوصل فيسبوك عن طريق CAPI). إحنا ما بنسجّل عمر الزبون بالطلب." };
 }
 
 // ═══ 📖 القراءة ═══
@@ -685,13 +716,15 @@ export function planAudience(spec = {}) {
     return { summary: `جمهور مخصص «${name}»`, details: `🌐 زوار الموقع (Pixel ${s.pixel_id}) آخر ${days} يوم`,
       payload: { name, prefill: 1, rule: { inclusions: { operator: "or", rules: [{ event_sources: [{ id: String(s.pixel_id), type: "pixel" }], retention_seconds: days * 86400, filter: { operator: "and", filters: [{ field: "url", operator: "i_contains", value: "" }] } }] } } } };
   }
-  if (kind === "buyers") {
-    const b = buyersHashes({ page_id: s.page_id || null, days });
-    if (b.valid < 20) throw E(`عدد المشترين بأرقام صحيحة ${b.valid} بس — فيسبوك بده عدد أكبر عشان يطابق (منصح نستنى)`);
-    const name = s.name || `مازن — مشترين حقيقيين${s.page_id ? " " + s.page_id : ""} (${b.valid})`;
+  if (kind === "buyers" || kind === "interested" || kind === "phones") {
+    const scope = kind === "interested" ? "interested" : kind === "phones" ? (["buyers", "interested", "all"].includes(s.scope) ? s.scope : "all") : "buyers";
+    const LAB = { buyers: "مشترين حقيقيين", interested: "بعتوا رقمهم وما كمّلوا", all: "كل اللي بعتوا رقمهم" }[scope];
+    const b = buyersHashes({ page_id: s.page_id || null, days, scope });
+    if (b.valid < 20) throw E(`عدد الأرقام الصحيحة (${LAB}) ${b.valid} بس — فيسبوك بده 20 على الأقل عشان يطابق`);
+    const name = s.name || `مازن — ${LAB}${s.page_id ? " " + s.page_id : ""} (${b.valid})`;
     return { summary: `قائمة زباين «${name}» (${b.valid} رقم مشفّر)`, count: b.valid,
-      details: `🔐 قائمة مشترين من طلبات البوت: ${b.valid} رقم صحيح (${b.invalid} رقم غلط انشال)\nالأرقام بتتوحّد 9627XXXXXXXX وبتتشفّر SHA-256 قبل ما تطلع — ولا رقم خام بيوصل فيسبوك، وفيسبوك بيطابقها وبيمسح الهاش بعد المطابقة.\nبتستعمل للاستثناء (ما نعلن لزبون اشترى) ولبذرة الجمهور الشبيه.`,
-      payload: { name, subtype: "CUSTOM", customer_file_source: "USER_PROVIDED_ONLY", description: "مشترين حقيقيين من طلبات الماسنجر" }, hashes: b.hashes };
+      details: `🔐 قائمة «${LAB}» من طلبات البوت: ${b.valid} رقم صحيح (${b.invalid} رقم غلط انشال)\nالأرقام بتتوحّد 9627XXXXXXXX وبتتشفّر SHA-256 قبل ما تطلع — ولا رقم خام بيوصل فيسبوك، وفيسبوك بيطابقها وبيمسح الهاش بعد المطابقة.\nبتستعمل للاستثناء (ما نعلن لزبون اشترى) ولبذرة الجمهور الشبيه.`,
+      payload: { name, subtype: "CUSTOM", customer_file_source: "USER_PROVIDED_ONLY", description: LAB + " — من طلبات الماسنجر" }, hashes: b.hashes };
   }
   if (kind === "video") {
     const vids = list_(s.video_ids).map(String).filter(v => /^\d+$/.test(v)); if (!vids.length) throw E("اختار فيديو واحد على الأقل (video_ids)");
