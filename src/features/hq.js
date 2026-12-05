@@ -20,6 +20,9 @@ import { FILE_RULES, sourcesText, parseFileLine, createFile, setEmployeesProvide
 import { exportFromText, exportOrders, asText as exportText, asXlsx as exportXlsx, pagesList as exportPages } from "./hq-export.js";
 import * as botlab from "./hq-botlab.js";
 import * as hqAds from "./hq-ads.js";   // 🎯 الإعلانات والأداء (مازن)
+import { recent as busRecent } from "./bus.js";   // ✨ أحداث الشركة الحيّة للمقر
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { router as salesRouter } from "./hq-sales.js";   // 🛍️ طابق المبيعات   // 🎓 تعليم البوت + 📋 متابعة الطلبات الناقصة
 
 export const slug = "hq";
@@ -516,7 +519,11 @@ export const router = Router();
 router.use(express.json({ limit: "200kb" }));
 router.use("/engage", engageRouter);   // 🎯 مهام يومية، نقاط، أوسمة، فعاليات حيّة
 router.use(botlab.router);
-router.use(salesRouter);   // 🛍️ /sales/*   // 🎓 /botlab/* و 📋 /followups/*
+router.use(salesRouter);
+// ✨ وحدات المقر الإضافية (ملفات ثابتة) — نفس نمط /sales/ui.js
+const PUB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../public");
+for (const m of ["layout", "magic", "roof", "games", "life"]) router.get(`/${m}/ui.js`, (req, res) => { res.type("application/javascript"); res.set("Cache-Control", "no-cache"); res.sendFile(path.join(PUB, `hq-${m}.js`)); });
+router.get("/magic/feed", (req, res) => { try { res.json({ ok: true, ...magicFeed() }); } catch (e) { res.json({ ok: false, error: e && e.message, events: [], kpi: {}, today: null, health: "good", fame: {} }); } });   // 🛍️ /sales/*   // 🎓 /botlab/* و 📋 /followups/*
 // ═══ ⚡ صوت لحظي (Realtime): الموظف بيسمع وبيرد بنفس اللحظة زي الإنسان، وبتقدر تقاطعه ═══
 //   السيرفر بيجهّز جلسة قصيرة العمر (مفتاح مؤقت) فيها شخصية الموظف وبياناته الحقيقية،
 //   والمتصفح بيتصل مباشرة بالصوت (WebRTC). المفتاح الأصلي ما بيطلع من السيرفر أبداً.
@@ -1231,3 +1238,64 @@ router.get("/asset/:name", (req, res) => {
   if (!HQ_ASSETS[n] && !kitOk) return res.status(404).end();
   res.set("Cache-Control", "private, max-age=604800").type(HQ_ASSETS[n] || (n.endsWith(".jpg") ? "image/jpeg" : "model/gltf-binary")).sendFile(pathx.resolve("public/hq-assets", n));
 });
+
+
+// ═════════ ✨ تغذية «السحر الحي» بالمقر: أرقام حقيقية فقط، مخزّنة 10 ثواني ═════════
+const hasT = (t) => !!one("SELECT 1 x FROM sqlite_master WHERE type='table' AND name=?", t);
+const CANCEL_RX = /ملغ|مرتجع|رفض|ضايع|cancel/i, DONE_RX = /تم التسليم|مسلّم|delivered/i;
+const normStatus = (st) => DONE_RX.test(String(st || "")) ? "delivered" : CANCEL_RX.test(String(st || "")) ? "cancelled" : String(st || "");
+const pct = (a, b) => b > 0 ? Math.round(((a - b) / b) * 100) : (a > 0 ? 100 : 0);
+let magicCache = { at: 0, data: null };
+function magicKpi() {
+  const t0 = startOfDay(), y0 = t0 - DAY, w0 = Date.now() - 7 * DAY, pw0 = w0 - 7 * DAY;
+  const ord = (a, b, extra = "") => one(`SELECT COUNT(*) n, COALESCE(SUM(total),0) s FROM orders WHERE created_at>=? AND created_at<? ${extra}`, a, b) || { n: 0, s: 0 };
+  const NC = "AND status NOT LIKE '%ملغ%'";
+  const td = ord(t0, Date.now() + 1, NC), yd = ord(y0, t0, NC);
+  const tw = ord(w0, Date.now() + 1, NC), pw = ord(pw0, w0, NC);
+  const kpi = {};
+  kpi.sales = { label: "مبيعات اليوم", value: r2(td.s), unit: "د", trend: pct(td.s, yd.s) };
+  kpi.accounting = { label: "إيراد الأسبوع", value: r2(tw.s), unit: "د", trend: pct(tw.s, pw.s) };
+  kpi.executive = { label: "طلبات الأسبوع", value: tw.n, unit: "طلب", trend: pct(tw.n, pw.n) };
+  const del = (a, b) => (one("SELECT COUNT(*) n FROM orders WHERE created_at>=? AND created_at<? AND status='تم التسليم'", a, b) || { n: 0 }).n;
+  kpi.shipping = { label: "تسليم الأسبوع", value: del(w0, Date.now() + 1), unit: "طلب", trend: pct(del(w0, Date.now() + 1), del(pw0, w0)) };
+  if (hasT("inventory")) { const low = one("SELECT COUNT(*) n FROM inventory WHERE stock<=low") || { n: 0 }; const tot = one("SELECT COUNT(*) n FROM inventory") || { n: 0 }; kpi.warehouse = { label: "أصناف ناقصة", value: low.n, unit: `/${tot.n}`, trend: low.n ? -low.n * 10 : 0 }; }
+  const msg = (a, b) => (one("SELECT COUNT(*) n FROM messages WHERE direction='in' AND created_at>=? AND created_at<?", a, b) || { n: 0 }).n;
+  kpi.service = { label: "رسائل الزباين اليوم", value: msg(t0, Date.now() + 1), unit: "رسالة", trend: pct(msg(t0, Date.now() + 1), msg(y0, t0)) };
+  const cust = (a, b) => (one("SELECT COUNT(DISTINCT sender_id) n FROM orders WHERE created_at>=? AND created_at<?", a, b) || { n: 0 }).n;
+  kpi.crm = { label: "زباين الأسبوع", value: cust(w0, Date.now() + 1), unit: "زبون", trend: pct(cust(w0, Date.now() + 1), cust(pw0, w0)) };
+  const nm = (a, b) => (one("SELECT COUNT(DISTINCT sender_id) n FROM messages WHERE direction='in' AND created_at>=? AND created_at<?", a, b) || { n: 0 }).n;
+  kpi.marketing = { label: "محادثات جديدة (أسبوع)", value: nm(w0, Date.now() + 1), unit: "محادثة", trend: pct(nm(w0, Date.now() + 1), nm(pw0, w0)) };
+  const inc = (one("SELECT COUNT(*) n FROM orders WHERE status IN ('ناقص','بحاجة متابعة') AND created_at>=?", w0) || { n: 0 }).n;
+  kpi.operations = { label: "طلبات بحاجة متابعة", value: inc, unit: "طلب", trend: inc ? -inc * 5 : 0 };
+  return { kpi, td, yd };
+}
+function magicTarget(now = Date.now()) {
+  if (!hasT("goals")) return null;
+  const g = one("SELECT target, from_at, to_at FROM goals WHERE status='نشط' AND metric='revenue' AND to_at>=? AND (from_at IS NULL OR from_at<=?) ORDER BY to_at LIMIT 1", now, now);
+  if (!g || !(g.target > 0)) return null;
+  const days = Math.max(1, Math.round(((g.to_at || now) - (g.from_at || now)) / DAY));
+  return r2(g.target / days);   // نصيب اليوم من الهدف
+}
+function magicFame() {
+  const w0 = Date.now() - 7 * DAY, fame = {};
+  const p = one("SELECT page_name name, COUNT(*) orders, COALESCE(SUM(total),0) sales FROM orders WHERE created_at>=? AND status NOT LIKE '%ملغ%' AND COALESCE(page_name,'')<>'' GROUP BY page_name ORDER BY sales DESC LIMIT 1", w0);
+  if (p) fame.page = { name: p.name, sales: r2(p.sales), orders: p.orders };
+  const c = one("SELECT sender_id sid, COUNT(*) orders, COALESCE(SUM(total),0) sales FROM orders WHERE created_at>=? AND status NOT LIKE '%ملغ%' GROUP BY sender_id ORDER BY sales DESC LIMIT 1", w0);
+  if (c) { const tail = String(c.sid || "").slice(-3); fame.customer = { name: `زبون ★${tail ? "…" + tail : ""}`, sales: r2(c.sales), orders: c.orders }; }   // 🔒 بدون اسم أو رقم
+  if (hasT("ads_memory")) { const a = safe(() => db.prepare("SELECT * FROM ads_memory ORDER BY rowid DESC LIMIT 1").get(), null); const nmv = a && (a.ad_name || a.name || a.title); if (nmv) fame.ad = { name: String(nmv).slice(0, 40) }; }
+  const rec = one("SELECT MAX(s) best FROM (SELECT COALESCE(SUM(total),0) s FROM orders WHERE created_at<? AND status NOT LIKE '%ملغ%' GROUP BY CAST((created_at+10800000)/86400000 AS INTEGER))", startOfDay());
+  if (rec && rec.best > 0) fame.best_day_sales = r2(rec.best);
+  return fame;
+}
+export function magicFeed() {
+  const now = Date.now();
+  const events = busRecent({ type: "order.*", since: now - 2 * 60000, limit: 60 }).reverse().map(e => ({ type: e.type, at: e.at, entity_id: e.entity_id, page_id: e.page_id,
+    data: { ...(e.data && typeof e.data === "object" ? e.data : {}), status: normStatus(e.data && (e.data.status || e.data.to)) } }));
+  if (magicCache.data && now - magicCache.at < 10000) return { ...magicCache.data, events };
+  const { kpi, td } = magicKpi();
+  const open = hasT("handoffs") ? (one("SELECT COUNT(*) n FROM handoffs WHERE status='open'") || { n: 0 }).n : 0;
+  const health = open >= 8 ? "bad" : open >= 3 ? "warn" : "good";
+  const data = { kpi, today: { orders: td.n, sales: r2(td.s), target: magicTarget(now) }, health, open_handoffs: open, fame: magicFame(), at: now };
+  magicCache = { at: now, data };
+  return { ...data, events };
+}
