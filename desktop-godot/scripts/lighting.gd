@@ -42,7 +42,7 @@ var _sky_cache: Dictionary = {}
 var _fog_day: float = 0.008
 ## Auto-exposure ranges: (min ISO, max ISO, target scale)
 const EXPO_DAY := Vector3(60.0, 1600.0, 0.22)
-const EXPO_NIGHT := Vector3(45.0, 600.0, 0.32)
+const EXPO_NIGHT := Vector3(45.0, 600.0, 0.24)
 const NIGHT_AMBIENT := 0.5
 const NIGHT_FIXTURE_BOOST := 1.2
 
@@ -346,7 +346,7 @@ func update_time_of_day(instant: bool = false) -> void:
 	world.set_meta("amman_hour", hour)
 	for n in get_tree().get_nodes_in_group("city_windows"):
 		if n is GeometryInstance3D and (n as GeometryInstance3D).material_override is StandardMaterial3D:
-			((n as GeometryInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier = 1.5 * _night_f
+			((n as GeometryInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier = 0.3 * _night_f
 	for n in get_tree().get_nodes_in_group("night_only"):
 		if n is Node3D:
 			(n as Node3D).visible = _night_f > 0.5
@@ -401,9 +401,9 @@ func _apply_night_lights() -> void:
 func _night_sky() -> ProceduralSkyMaterial:
 	var m := ProceduralSkyMaterial.new()
 	m.sky_top_color = Color(0.008, 0.012, 0.03)
-	m.sky_horizon_color = Color(0.3, 0.2, 0.14)
+	m.sky_horizon_color = Color(0.22, 0.15, 0.1)
 	m.sky_curve = 0.06
-	m.sky_energy_multiplier = 1.0
+	m.sky_energy_multiplier = 0.75
 	m.ground_bottom_color = Color(0.02, 0.015, 0.012)
 	m.ground_horizon_color = Color(0.16, 0.11, 0.08)
 	m.ground_curve = 0.04
