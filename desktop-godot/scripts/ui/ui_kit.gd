@@ -42,6 +42,11 @@ static func font(weight: String = "Regular") -> Font:
 		f = load(p)
 	if f == null:
 		f = ThemeDB.fallback_font
+	else:
+		var emoji := SystemFont.new()
+		emoji.font_names = PackedStringArray(["Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji", "Twemoji"])
+		var fb: Array[Font] = [emoji]
+		f.fallbacks = fb
 	_fonts[weight] = f
 	return f
 
