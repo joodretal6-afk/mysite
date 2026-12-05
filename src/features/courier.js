@@ -111,6 +111,7 @@ try {
   );
   CREATE INDEX IF NOT EXISTS courier_log_acc ON courier_sync_log(account_id, started_at);`);
 } catch (e) { console.error("courier tables:", e && e.message); }
+try { db.exec(`ALTER TABLE courier_accounts ADD COLUMN fail_streak INTEGER NOT NULL DEFAULT 0`); } catch {}
 
 // ══════════ التشفير ══════════
 let KEY = null;
@@ -390,8 +391,15 @@ export async function syncAccount(id) {
   const fin = Date.now();
   db.prepare(`UPDATE courier_sync_log SET finished_at=?, ok=?, fetched=?, new_parcels=?, matched=?, status_updates=?, deducted=?, restocked=?, error=? WHERE id=?`)
     .run(fin, ok ? 1 : 0, c.fetched, c.new_parcels, c.matched, c.status_updates, c.deducted, c.restocked, error, logId);
-  db.prepare("UPDATE courier_accounts SET last_sync_at=?, last_status=?, last_error=? WHERE id=?")
-    .run(ok ? fin : account.last_sync_at, ok ? "ناجحة" : "فشلت", error, account.id);
+  // 🛑 تسجيل الدخول للبوابة بيفشل دايماً (reCAPTCHA) — بعد 3 محاولات فاشلة متتالية
+  //    منوقف المزامنة التلقائية لهالحساب عشان ما يعبّي السجل فشل. الربط الصح
+  //    صار بالمفتاح (API) + زر الشحن، مش بتسجيل الدخول.
+  const streak = ok ? 0 : (Number(account.fail_streak) || 0) + 1;
+  const autoOff = !ok && streak >= 3;
+  db.prepare("UPDATE courier_accounts SET last_sync_at=?, last_status=?, last_error=?, fail_streak=?, active=? WHERE id=?")
+    .run(ok ? fin : account.last_sync_at, ok ? "ناجحة" : (autoOff ? "موقوفة تلقائياً (استعمل المفتاح + زر الشحن)" : "فشلت"),
+      autoOff ? "تسجيل الدخول للبوابة ما بيزبط (حماية reCAPTCHA). الربط الصح بالمفتاح + زر 🚚 على الطلب." : error,
+      streak, autoOff ? 0 : account.active, account.id);
   delete c.failed;
   return { ok, ...c, error, log_id: logId };
 }
