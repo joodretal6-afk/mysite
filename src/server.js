@@ -430,6 +430,19 @@ app.post("/whatsapp", async (req, res) => {
 });
 
 // ═══════════════════════════════════════════════════════════
+// 🚚 LogesTechs: استقبال تحديثات حالة الطرود وتحديث بوالصنا تلقائياً
+// ═══════════════════════════════════════════════════════════
+app.post("/logestechs/webhook", async (req, res) => {
+  try {
+    const L = await import("./features/logestechs.js");
+    if (!L.verifyWebhook(req.headers)) return res.status(401).json({ ok: false, error: "unauthorized" });
+    const { setStatus } = await import("./features/delivery.js");
+    const r = L.handleWebhook(req.body || {}, { setStatus });
+    res.json(r);
+  } catch (e) { console.error("LogesTechs webhook:", e && e.message); res.status(200).json({ ok: false, error: e && e.message }); }
+});
+
+// ═══════════════════════════════════════════════════════════
 // 🎣 وضع الالتقاط — الطلب بيوصلك حتى لو مش بوتنا اللي رد
 //
 // المشكلة اللي بيحلها: ذكاء ميتا (Meta Business Agent) بيرد
