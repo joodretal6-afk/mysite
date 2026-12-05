@@ -19,6 +19,7 @@ import { PAGES } from "./bot/brain.js";
 import { jordanNow } from "./bot/utils.js";
 import { sendText, notifyTelegram } from "./bot/messenger.js";
 import { whatsappEnabled, handleWhatsAppMessage } from "./bot/whatsapp.js";
+import "./bot/addressBot.js";   // 🧭 البوت الثاني: مكمّل العناوين الناقصة (جولة دورية)
 import { captureEnabled, captureDelayMs, archiveExternal, captureOrderFrom,
          isOurOwnEcho } from "./bot/capture.js";
 
