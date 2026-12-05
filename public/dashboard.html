@@ -452,7 +452,8 @@
           <td><div class="act">
             <a href="/admin/invoice/${o.id}" target="_blank" title="فاتورة">🧾</a>
             ${(function(){var L=o.messenger_url||((o.page_id&&o.sender_id)?('https://www.facebook.com/'+encodeURIComponent(o.page_id)+'/inbox/?selected_item_id='+encodeURIComponent(o.sender_id)):'');return L?('<a class="wa" href="'+L+'" target="_blank" rel="noopener" title="افتح محادثة الزبون مباشرة">💬 محادثة</a>'):'<span title="لا يوجد معرّف محادثة لهذا الطلب" style="opacity:.35">💬</span>';})()}
-            ${o.status==='ناقص'?`<button title="تحويل من ناقص إلى جديد" onclick="toNew(${o.id})">✅</button>`:''}
+            ${o.status==='ناقص'?`<button title="تحويل من ناقص إلى جديد" onclick="toNew(${o.id})">✅</button>
+            <button title="كمّل العنوان من كلام الزبون (البوت الثاني)" onclick="complOne(${o.id},this)">🧭</button>`:''}
             ${o.shipped
               ?`<span class="shipped st-${o.ship_status||'pending'}" title="بوليصة ${esc(o.waybill)}">${shipLabel(o.ship_status)}</span>`
               :`<button title="أرسل لشركة التوصيل (LogesTechs)" onclick="shipLoges(${o.id},this)">🚚</button>`}
@@ -496,6 +497,13 @@
         load();
       }catch(e){alert('⚠️ '+(e.message||'فشل الإرسال'));load();}
       btn.disabled=false;btn.textContent=t;}
+    async function complOne(id,btn){
+      const t=btn.textContent;btn.disabled=true;btn.textContent='⏳';
+      try{const r=await fetch('/admin/api/orders/'+id+'/complete-address',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        const d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
+        if(d.completed){alert('✅ تم تكملة العنوان:\n'+d.address+'\n(صار الطلب «جديد»)');load();loadDash();}
+        else{alert('🧭 ما قدرت أكمّل بدون تخمين.\nالسبب: '+(d.reason||'العنوان مش موجود بكلام الزبون')+'\n\nافتح المحادثة واسأل الزبون عن تكملة العنوان.');btn.disabled=false;btn.textContent=t;}
+      }catch(e){alert('⚠️ '+(e.message||'فشل'));btn.disabled=false;btn.textContent=t;}}
     async function completeAddr(btn){
       const t=btn.textContent;btn.disabled=true;btn.textContent='⏳ جاري الفحص...';
       try{const r=await fetch('/admin/api/orders/complete-addresses',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
