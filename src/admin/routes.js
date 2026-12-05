@@ -827,6 +827,24 @@ adminRouter.post("/api/orders/ship-bulk", requireAuth, async (req, res) => {
   } catch (e) { res.status(502).json({ error: String(e && e.message || e) }); }
 });
 
+// 🧹 حذف كل الطلبات اللي بدون رقم هاتف (بدون confirm = بس عدّ، معاينة)
+adminRouter.post("/api/orders/delete-no-phone", requireAuth, requireAdmin, (req, res) => {
+  try {
+    // "بدون رقم" = فاضي، أو أقل من 7 أرقام بعد تصفية الرموز (مش رقم حقيقي)
+    const rows = db.prepare("SELECT id, phone FROM orders").all();
+    const bad = rows.filter(o => {
+      const digits = String(o.phone || "").replace(/\D/g, "");
+      return digits.length < 7;
+    }).map(o => o.id);
+    if (req.body?.confirm !== true) return res.json({ ok: true, dryRun: true, count: bad.length });
+    let deleted = 0;
+    const del = db.prepare("DELETE FROM orders WHERE id=?");
+    db.transaction(() => { for (const id of bad) { del.run(id); deleted++; } })();
+    logActivity(req.user, "حذف طلبات بدون رقم", `حُذف ${deleted} طلب`);
+    res.json({ ok: true, deleted });
+  } catch (e) { res.status(500).json({ error: String(e && e.message || e) }); }
+});
+
 // تعديل حقول أوردر (الطلب/الحساب/العنوان/التلفون)
 adminRouter.post("/api/orders/:id/edit", requireAuth, (req, res) => {
   const { order_string, total, area, phone } = req.body || {};

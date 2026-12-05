@@ -283,6 +283,7 @@
           <button class="btn xls" onclick="exp('xlsx')">⬇ Excel</button>
           <button class="btn csv" onclick="exp('csv')">⬇ CSV</button>
           <button class="btn primary" onclick="shipBulk(this)" title="إنشاء بوليصة LogesTechs لكل الطلبات المعروضة (حسب اليوم/الصفحة/الحالة) — كل طلب حسب صفحته">🚚 شحن المعروض</button>
+          <button class="btn ghost" onclick="delNoPhone(this)" title="حذف نهائي لكل الطلبات اللي بدون رقم هاتف">🧹 حذف الطلبات بدون رقم</button>
         </div>
         <div style="overflow:auto">
           <table>
@@ -469,6 +470,18 @@
         const d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
         alert('✅ تم إنشاء البوليصة'+(d.barcode?' — باركود: '+d.barcode:'')+'\nرح تظهر بصفحة «ربط شركة التوصيل» وتتحدّث حالتها تلقائياً.');
       }catch(e){alert('⚠️ '+(e.message||'فشل الإرسال'));}
+      btn.disabled=false;btn.textContent=t;}
+    async function delNoPhone(btn){
+      const t=btn.textContent;btn.disabled=true;btn.textContent='⏳';
+      try{
+        let r=await fetch('/admin/api/orders/delete-no-phone',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        let d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
+        if(!d.count){alert('ما في طلبات بدون رقم هاتف 👍');btn.disabled=false;btn.textContent=t;return;}
+        if(!confirm('⚠️ حذف نهائي: في '+d.count+' طلب بدون رقم هاتف.\nهل تأكيد الحذف؟ ما بينرجعوا.')){btn.disabled=false;btn.textContent=t;return;}
+        r=await fetch('/admin/api/orders/delete-no-phone',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});
+        d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
+        alert('✅ تم حذف '+d.deleted+' طلب بدون رقم.');load();loadDash();
+      }catch(e){alert('⚠️ '+(e.message||'فشل'));}
       btn.disabled=false;btn.textContent=t;}
     async function toNew(id){if(!confirm('تحويل الطلب #'+id+' من «ناقص» إلى «جديد»؟'))return;
       try{const r=await fetch('/admin/api/orders/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'جديد'})});if(!r.ok)throw 0;load();loadDash();}catch{alert('فشل التحويل');}}
