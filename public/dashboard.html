@@ -107,7 +107,11 @@
     .act button:hover, .act a:hover{ background:var(--hover); }
     .act .wa{ width:auto; padding:0 12px; gap:5px; color:#fff; background:#25b862; border-color:transparent; font-weight:700; font-size:12.5px; white-space:nowrap; }
     .act .wa:hover{ background:#1fa255; filter:brightness(1.03); }
-    .act .shipped{ display:inline-flex; align-items:center; gap:4px; padding:0 10px; height:32px; border-radius:9px; background:#e6f7ec; color:#1a8f4a; border:1px solid #bde9cc; font-weight:700; font-size:12px; white-space:nowrap; }
+    .act .shipped{ display:inline-flex; align-items:center; gap:4px; padding:0 10px; height:32px; border-radius:9px; background:#eef2f7; color:#4a5768; border:1px solid #d9e0ea; font-weight:700; font-size:12px; white-space:nowrap; }
+    .act .shipped.st-delivered{ background:#e6f7ec; color:#1a8f4a; border-color:#bde9cc; }
+    .act .shipped.st-in_transit{ background:#e9f1ff; color:#2563c9; border-color:#c7dbff; }
+    .act .shipped.st-returned, .act .shipped.st-cancelled{ background:#fdeaea; color:#c0392b; border-color:#f3c4c0; }
+    .act .shipped.st-stuck, .act .shipped.st-postponed{ background:#fff4e0; color:#b9770e; border-color:#f3deb0; }
     @media(prefers-color-scheme:dark){ :root:not([data-theme="light"]) .act .shipped{ background:color-mix(in srgb,#1a8f4a 22%,transparent); color:#7fe0a3; border-color:color-mix(in srgb,#1a8f4a 45%,transparent); } }
     .rowsub{ font-size:11px; color:var(--mut); }
     .pager{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:14px; margin-top:6px; border-top:1px solid var(--hair); }
@@ -437,7 +441,7 @@
             ${(function(){var L=o.messenger_url||((o.page_id&&o.sender_id)?('https://www.facebook.com/'+encodeURIComponent(o.page_id)+'/inbox/?selected_item_id='+encodeURIComponent(o.sender_id)):'');return L?('<a class="wa" href="'+L+'" target="_blank" rel="noopener" title="افتح محادثة الزبون مباشرة">💬 محادثة</a>'):'<span title="لا يوجد معرّف محادثة لهذا الطلب" style="opacity:.35">💬</span>';})()}
             ${o.status==='ناقص'?`<button title="تحويل من ناقص إلى جديد" onclick="toNew(${o.id})">✅</button>`:''}
             ${o.shipped
-              ?`<span class="shipped" title="مشحون لشركة التوصيل — بوليصة ${esc(o.waybill)}">📦 مشحون</span>`
+              ?`<span class="shipped st-${o.ship_status||'pending'}" title="بوليصة ${esc(o.waybill)}">${shipLabel(o.ship_status)}</span>`
               :`<button title="أرسل لشركة التوصيل (LogesTechs)" onclick="shipLoges(${o.id},this)">🚚</button>`}
             <button title="تعديل" onclick="editRow(${o.id})">✏️</button>
             <button title="حذف" onclick="del(${o.id})">🗑</button>
@@ -463,6 +467,8 @@
     }
     function gotoPage(p){ curOff=Math.max(0,p)*perPage; load(false); document.getElementById('orders').scrollIntoView({behavior:'smooth',block:'start'}); }
 
+    const SHIP_LABELS={pending:'📦 بالتجهيز',in_transit:'🚚 بالطريق',delivered:'✅ تم التسليم',returned:'↩️ مرتجع',cancelled:'✖️ ملغي',postponed:'⏸️ مؤجل',stuck:'⚠️ عالق'};
+    function shipLabel(s){return SHIP_LABELS[s]||'📦 مشحون';}
     const $=id=>document.getElementById(id);
     function editRow(id){const o=ordersById[id];if(!o)return;$('ed-id').value=id;$('ed-order').value=o.order_string||'';$('ed-total').value=o.total||0;$('ed-area').value=o.area||'';$('ed-phone').value=o.phone||'';$('editModal').classList.add('show');}
     function closeEdit(){$('editModal').classList.remove('show');}
