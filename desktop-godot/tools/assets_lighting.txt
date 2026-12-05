@@ -1,0 +1,9 @@
+# Lighting HDRIs (Poly Haven, CC0) used by scripts/lighting.gd for the day/night sky.
+# Only "puresky" (no ground objects) so the view from the top floor stays believable.
+# Format: hdri <slug> <res>
+hdri kloofendal_43d_clear_puresky 4k
+hdri qwantani_puresky 4k
+hdri qwantani_dawn_puresky 4k
+hdri qwantani_sunset_puresky 4k
+hdri qwantani_dusk_2_puresky 4k
+hdri industrial_sunset_puresky 4k
