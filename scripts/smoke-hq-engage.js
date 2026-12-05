@@ -38,7 +38,7 @@ ok(xp() === 0, "بلا أفعال ⇒ صفر نقاط");
 const D2 = NOW + DAY;
 let sq = 0; const mk = (o) => { const s = "s" + (++sq); return saveOrder({ page_id: "p1", page_name: "أجبان", sender_id: s, session_key: "p1_" + s, order_string: "شلل", area: "عمان", messenger_url: "", ...o }); };
 mk({ total: 20, phone: "0790000001", status: "ناقص", created_at: D2 - 2 * DAY });
-mk({ total: 20, phone: "", status: "ناقص", created_at: D2 - 3600000 });
+mk({ total: 20, phone: "0790000009", status: "ناقص", created_at: D2 - 3600000 });
 mk({ total: 25, phone: "0790000002", status: "جديد", created_at: D2 - 7200000 });
 mk({ total: 30, phone: "0799999999", status: "تم التسليم", created_at: D2 - 60 * DAY });
 mk({ total: 35, phone: "0799999999", status: "تم التسليم", created_at: D2 - 45 * DAY });
