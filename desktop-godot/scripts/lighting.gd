@@ -39,6 +39,12 @@ var _lamp_lights: Array[OmniLight3D] = []
 var _extra_probes: Array[ReflectionProbe] = []
 var _base_energy: Dictionary = {}  # instance_id -> original light energy
 var _sky_cache: Dictionary = {}
+var _fog_day: float = 0.008
+## Auto-exposure ranges: (min ISO, max ISO, target scale)
+const EXPO_DAY := Vector3(60.0, 1600.0, 0.4)
+const EXPO_NIGHT := Vector3(15.0, 400.0, 0.45)
+const NIGHT_AMBIENT := 0.35
+const NIGHT_FIXTURE_BOOST := 2.0
 
 func setup(w: Node3D, _registry: Dictionary) -> void:
 	world = w
@@ -72,6 +78,9 @@ func _parse_args() -> void:
 				"dawn": _hour_override = 6.2
 				"sunset": _hour_override = 17.6
 				"night": _hour_override = 22.0
+				var v:
+					if str(v).is_valid_float():
+						_hour_override = clampf(str(v).to_float(), 0.0, 23.99)
 	if _hour_override < 0.0 and world and world.has_meta("force_hour"):
 		_hour_override = float(world.get_meta("force_hour"))
 
@@ -319,14 +328,21 @@ func update_time_of_day(instant: bool = false) -> void:
 	sky_mat.energy_multiplier = lerpf(0.08, 1.0, smoothstep(-11.0, 0.0, _elev)) if key == "dusk" else lerpf(0.6, 1.0, smoothstep(0.0, 20.0, _elev))
 	# Rotate the panorama so the HDRI's bright side roughly follows the sun azimuth.
 	env.sky_rotation = Vector3(0, deg_to_rad(-sp.y), 0)
-	env.ambient_light_energy = lerpf(1.0, 0.8, _night_f)
 	env.fog_light_color = Color(0.62, 0.7, 0.82).lerp(Color(0.12, 0.11, 0.13), _night_f)
 	env.fog_light_energy = lerpf(1.0, 0.6, _night_f)
 	env.volumetric_fog_albedo = Color(0.92, 0.94, 1.0).lerp(Color(0.6, 0.55, 0.5), _night_f)
 	# Exposure range: allow the eye to open up at night so interior lights read naturally.
-	cam_attr.auto_exposure_min_sensitivity = lerpf(60.0, 100.0, _night_f)
-	cam_attr.auto_exposure_max_sensitivity = lerpf(420.0, 260.0, _night_f)
-	cam_attr.auto_exposure_scale = lerpf(0.5, 0.45, _night_f)
+	# Godot's auto-exposure clamps the *measured luminance* to [min,max] sensitivity:
+	# a high max lets the camera stop down for bright daylight (no blow-out); a low min
+	# lets it open up at night so lamp-lit interiors read naturally (not crushed).
+	cam_attr.auto_exposure_min_sensitivity = lerpf(EXPO_DAY.x, EXPO_NIGHT.x, _night_f)
+	cam_attr.auto_exposure_max_sensitivity = lerpf(EXPO_DAY.y, EXPO_NIGHT.y, _night_f)
+	cam_attr.auto_exposure_scale = lerpf(EXPO_DAY.z, EXPO_NIGHT.z, _night_f)
+	# Night: warm low ambient (light bouncing off ceilings) instead of a near-black sky.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if _night_f < 0.5 else Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = _kelvin(3200.0)
+	env.ambient_light_energy = lerpf(1.0, NIGHT_AMBIENT, _night_f)
+	env.volumetric_fog_density = lerpf(_fog_day, _fog_day * 0.35, _night_f)
 	_apply_night_lights()
 	world.set_meta("is_night", _night_f > 0.5)
 	world.set_meta("amman_hour", hour)
@@ -375,10 +391,10 @@ func _apply_night_lights() -> void:
 		var id := (l as Object).get_instance_id()
 		if not _base_energy.has(id):
 			_base_energy[id] = (l as Light3D).light_energy
-		(l as Light3D).light_energy = float(_base_energy[id]) * lerpf(1.0, 1.1, _night_f)
+		(l as Light3D).light_energy = float(_base_energy[id]) * lerpf(1.0, NIGHT_FIXTURE_BOOST, _night_f)
 	for l in _lamp_lights:
 		if is_instance_valid(l):
-			l.light_energy = lerpf(0.35, 0.7, _night_f)
+			l.light_energy = lerpf(0.5, 1.6, _night_f)
 
 ## Moonless city night: deep blue zenith, warm sodium/LED light-pollution band at the horizon.
 func _night_sky() -> ProceduralSkyMaterial:
@@ -414,14 +430,16 @@ func _add_lamp_lights() -> void:
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 22.0
 		l.distance_fade_length = 8.0
-		l.position = Vector3(0, 0.38, 0)
+		l.position = Vector3(0, 1.5 if str(n.name).to_lower().contains("floor") else 0.38, 0)
+		if str(n.name).to_lower().contains("floor"):
+			l.omni_range = 4.0
 		n.add_child(l)
 		_lamp_lights.append(l)
 
 func _find_lamps(n: Node, out: Array[Node3D]) -> void:
 	for c in n.get_children():
 		var nm := str(c.name).to_lower()
-		if c is Node3D and (nm.contains("table-lamp") or nm.contains("table_lamp") or nm.contains("desk_lamp") or nm.contains("desklamp")):
+		if c is Node3D and nm.contains("lamp") and not nm.contains("light"):
 			var has_light := false
 			for cc in c.get_children():
 				if cc is Light3D:
@@ -515,7 +533,8 @@ func apply_quality(qname: String) -> void:
 	env.ssao_enabled = bool(p.get("ssao", true))
 	env.ssil_enabled = bool(p.get("ssil", not low))
 	env.volumetric_fog_enabled = bool(p.get("volumetric_fog", not low))
-	env.volumetric_fog_density = 0.0 if low else float(p.get("fog_density", 0.008))
+	_fog_day = 0.0 if low else float(p.get("fog_density", 0.008))
+	env.volumetric_fog_density = lerpf(_fog_day, _fog_day * 0.35, _night_f)
 	env.glow_enabled = true
 	# Without SDFGI, lift ambient so rooms aren't dark; with it let GI do the work.
 	env.ambient_light_sky_contribution = 1.0 if not env.sdfgi_enabled else 0.75
