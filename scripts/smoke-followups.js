@@ -37,7 +37,7 @@ const F = await import("../src/bot/followups.js");
 const GAZA = Object.keys(PAGES).find(k => PAGES[k].name === "أجبان غزة");
 const now = Date.now(), HR = 3600000;
 const order = (sender, extra = {}) => saveOrder({ page_id: GAZA, page_name: "أجبان غزة", sender_id: sender, session_key: GAZA + "_" + sender,
-  order_string: "شخل (1 عبوة)", total: 16, area: "", phone: "", status: "ناقص", messenger_url: "", created_at: now - 60000, ...extra });
+  order_string: "شخل (1 عبوة)", total: 16, area: "", phone: "0790000000", status: "ناقص", messenger_url: "", created_at: now - 60000, ...extra });
 const inMsg = (sender, at) => logMessage({ page_id: GAZA, page_name: "أجبان غزة", sender_id: sender, direction: "in", body: "بدي شخل", created_at: at });
 
 const oA = order("inA"); order("inA", { created_at: now - 120000 }); inMsg("inA", now - 2 * HR);     // داخل النافذة (طلبين ⇒ رسالة وحدة)

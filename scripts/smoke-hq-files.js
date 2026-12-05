@@ -25,7 +25,8 @@ const o = (page_id, page_name, phone, total, status, created_at, order_string = 
   { const sender_id = "s" + (++sn); return saveOrder({ page_id, page_name, sender_id, session_key: page_id + "_" + sender_id, order_string, total, area: "عمان", phone, status, messenger_url: "", created_at }); };
 o("r", "أجبان الرياض", "0791111111", 30, "جديد", now);
 o("r", "أجبان الرياض", "0792222222", 12, "ملغي", now);
-o("r", "أجبان الرياض", "", 50, "جديد", now);
+// طلب قديم بدون رقم (محاكاة بيانات موروثة) — نحقنه مباشرة لأن الحفظ العادي صار يرفض بدون رقم
+db.prepare("INSERT INTO orders (page_id,page_name,sender_id,order_string,total,area,phone,status,created_at) VALUES ('r','أجبان الرياض','sNP','شخل (2) + عكاوي (1)',50,'عمان','','جديد',?)").run(now);
 o("r", "أجبان الرياض", "0793333333", 9, "جديد", now - 3 * D);
 o("g", "أجبان غزة", "0794444444", 20, "جديد", now - 40 * D, "حلوم (4)");
 db.prepare("INSERT INTO stock_items (name, unit, cost, price, reorder_point, active, created_at) VALUES (?,?,?,?,?,1,?)").run("جبنة غنم", "نصية", 9, 12, 5, now);

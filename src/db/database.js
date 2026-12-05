@@ -399,6 +399,14 @@ export function saveOrder(o) {
   if (o.session_key && o.session_key !== `${pageId}_${senderId}`)
     throw new Error(`saveOrder مرفوض: بصمة الجلسة (${o.session_key}) لا تطابق ${pageId}_${senderId}`);
 
+  // 🚫 بطلب المالك: ما بننزّل طلب بدون رقم هاتف نهائياً (العنوان الناقص عادي).
+  //    لما يجي الرقم بعدين بينحفظ الطلب (البوت بيعيد المحاولة كل دور).
+  const phoneDigits = String(o.phone || "").replace(/\D/g, "");
+  if (phoneDigits.length < 7) {
+    console.log(`⏭️ طلب ما انحفظ (بدون رقم هاتف): ${o.page_name} | ${o.order_string}`);
+    return null;
+  }
+
   const createdAt = Number(o.created_at) || Date.now();
   const invoiceCreatedAt = Number(o.invoice_created_at) || createdAt;
   const info = retryDb(() => db.prepare(INSERT_ORDER).run(
