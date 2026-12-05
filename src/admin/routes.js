@@ -788,17 +788,28 @@ adminRouter.post("/api/orders/:id/ship-logestechs", requireAuth, async (req, res
   } catch (e) { res.status(502).json({ error: String(e && e.message || e) }); }
 });
 
-// 🚚📦 إرسال كل الطلبات الجديدة دفعة وحدة — كل طلب حسب صفحته
-adminRouter.post("/api/orders/ship-new-bulk", requireAuth, async (req, res) => {
+// 🚚📦 إرسال دفعة من الطلبات — حسب الفلتر (يوم كامل / صفحة / حالة) — كل طلب على حساب صفحته
+adminRouter.post("/api/orders/ship-bulk", requireAuth, async (req, res) => {
   try {
     const L = await import("../features/logestechs.js");
     const linked = L.keyMap();
-    const { rows } = listOrders({ status: "جديد", limit: 0, offset: 0 });
+    const b = req.body || {};
+    // اليوم الكامل من 12 ص لـ 12 ص اليوم اللي بعده
+    let from, to;
+    if (b.date) { const d = new Date(b.date + "T00:00:00"); from = d.getTime(); to = from + 86400000 - 1; }
+    else { if (b.from) from = new Date(b.from).getTime(); if (b.to) to = new Date(b.to).getTime() + 86400000 - 1; }
+    const SHIPPABLE = ["جديد", "تم التواصل", "تم الشحن"];   // مش «ناقص» ولا «ملغي» ولا «تم التسليم»
+    const { rows } = listOrders({
+      page_id: b.page_id || undefined,
+      status: (b.status && b.status !== "all") ? b.status : undefined,
+      from, to, limit: 0, offset: 0
+    });
     const shipped = new Set(db.prepare("SELECT order_id FROM courier_parcels WHERE order_id IS NOT NULL").all().map(r => r.order_id));
     const out = { total: rows.length, sent: 0, skipped: 0, failed: 0, reasons: {} };
     const note = (k) => { out.reasons[k] = (out.reasons[k] || 0) + 1; };
     for (const o of rows) {
       if (shipped.has(o.id)) { out.skipped++; note("مُرسلة مسبقاً"); continue; }
+      if (!SHIPPABLE.includes(o.status)) { out.skipped++; note("حالة مش قابلة للشحن (" + o.status + ")"); continue; }
       if (!linked[String(o.page_id)]) { out.skipped++; note("صفحة بدون مفتاح"); continue; }
       const city = String(o.area || "").split(/[,،\-]/)[0].trim();
       if (!o.phone || !city) { out.skipped++; note("ناقص رقم/منطقة"); continue; }
