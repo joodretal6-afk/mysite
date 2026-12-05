@@ -782,7 +782,7 @@ adminRouter.post("/api/orders/:id/ship-logestechs", requireAuth, async (req, res
     const already = db.prepare("SELECT ref FROM courier_parcels WHERE order_id=?").get(o.id);
     if (already) return res.status(409).json({ error: `الطلب #${o.id} مشحون مسبقاً — بوليصة ${already.ref}`, alreadyShipped: true, barcode: already.ref });
     const L = await import("../features/logestechs.js");
-    if (!L.isLinked(String(o.page_id))) return res.status(400).json({ error: `صفحة «${o.page_name || o.page_id}» مش مربوطة بمفتاح LogesTechs — زبّط LOGESTECHS_KEYS` });
+    if (!L.isLinked(String(o.page_id))) return res.status(400).json({ error: `صفحة «${o.page_name || o.page_id}» (رقمها ${o.page_id}) مش مربوطة بمفتاح LogesTechs — زِد بـ LOGESTECHS_KEYS السطر: ${o.page_id}:المفتاح` });
     const b = req.body || {};
     const city = String(b.city || o.area || "").split(/[,،\-]/)[0].trim();
     if (!o.phone) return res.status(400).json({ error: "الطلب بدون رقم هاتف" });
