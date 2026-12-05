@@ -522,7 +522,7 @@ router.use(botlab.router);
 router.use(salesRouter);
 // ✨ وحدات المقر الإضافية (ملفات ثابتة) — نفس نمط /sales/ui.js
 const PUB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../public");
-for (const m of ["layout", "magic", "roof", "games", "life", "analytics", "ops", "delight"]) router.get(`/${m}/ui.js`, (req, res) => { res.type("application/javascript"); res.set("Cache-Control", "no-cache"); res.sendFile(path.join(PUB, `hq-${m}.js`)); });
+for (const m of ["layout", "magic", "roof", "games", "life", "analytics", "ops", "delight", "people", "finance", "marketing", "smart"]) router.get(`/${m}/ui.js`, (req, res) => { res.type("application/javascript"); res.set("Cache-Control", "no-cache"); res.sendFile(path.join(PUB, `hq-${m}.js`)); });
 router.get("/magic/feed", (req, res) => { try { res.json({ ok: true, ...magicFeed() }); } catch (e) { res.json({ ok: false, error: e && e.message, events: [], kpi: {}, today: null, health: "good", fame: {} }); } });   // 🛍️ /sales/*   // 🎓 /botlab/* و 📋 /followups/*
 // ═══ ⚡ صوت لحظي (Realtime): الموظف بيسمع وبيرد بنفس اللحظة زي الإنسان، وبتقدر تقاطعه ═══
 //   السيرفر بيجهّز جلسة قصيرة العمر (مفتاح مؤقت) فيها شخصية الموظف وبياناته الحقيقية،
