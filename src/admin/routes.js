@@ -741,6 +741,17 @@ adminRouter.get("/api/orders", requireAuth, (req, res) => {
     limit: (lim > 0 ? lim : 100000),
     offset: off
   });
+  // 📦 نعلّم الطلبات اللي انشحنت لشركة التوصيل (عشان ما تتبعت مرتين)
+  try {
+    const rows = result?.rows || [];
+    const ids = rows.map(o => o.id).filter(Boolean);
+    if (ids.length) {
+      const map = new Map();
+      for (const p of db.prepare(`SELECT order_id, ref, status FROM courier_parcels WHERE order_id IN (${ids.map(() => "?").join(",")})`).all(...ids))
+        if (p.order_id != null) map.set(p.order_id, p);
+      for (const o of rows) { const p = map.get(o.id); if (p) { o.shipped = true; o.waybill = p.ref; o.ship_status = p.status || ""; } }
+    }
+  } catch (e) { console.error("orders shipped-flag:", e && e.message); }
   res.json(result);
 });
 
@@ -768,6 +779,8 @@ adminRouter.post("/api/orders/:id/ship-logestechs", requireAuth, async (req, res
   try {
     const o = getOrder(req.params.id);
     if (!o) return res.status(404).json({ error: "الطلب غير موجود" });
+    const already = db.prepare("SELECT ref FROM courier_parcels WHERE order_id=?").get(o.id);
+    if (already) return res.status(409).json({ error: `الطلب #${o.id} مشحون مسبقاً — بوليصة ${already.ref}`, alreadyShipped: true, barcode: already.ref });
     const L = await import("../features/logestechs.js");
     if (!L.isLinked(String(o.page_id))) return res.status(400).json({ error: `صفحة «${o.page_name || o.page_id}» مش مربوطة بمفتاح LogesTechs — زبّط LOGESTECHS_KEYS` });
     const b = req.body || {};
