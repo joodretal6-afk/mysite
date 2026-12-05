@@ -24,7 +24,7 @@ import {
   addGoal, listGoalsWithProgress, setGoalStatus, deleteGoal,
   setPageToken, getPageTokenOverrides, deletePageToken,
   listStudies, setStudyStatus, deleteStudy,
-  findPhonesInRange, dashboardData
+  findPhonesInRange, dashboardData, db
 } from "../db/database.js";
 import { askAdvisor } from "../bot/advisor.js";
 import { askMarket, runCouncil, priceScenarios, generateWinnerDNA, findMeMoney } from "../bot/market.js";
@@ -785,6 +785,34 @@ adminRouter.post("/api/orders/:id/ship-logestechs", requireAuth, async (req, res
     });
     logActivity(req.user, "شحن LogesTechs", `أوردر #${o.id} → بوليصة ${r.barcode || r.id || ""}`);
     res.json({ ok: true, barcode: r.barcode || r.pkgBarcode || r.id || null, result: r });
+  } catch (e) { res.status(502).json({ error: String(e && e.message || e) }); }
+});
+
+// 🚚📦 إرسال كل الطلبات الجديدة دفعة وحدة — كل طلب حسب صفحته
+adminRouter.post("/api/orders/ship-new-bulk", requireAuth, async (req, res) => {
+  try {
+    const L = await import("../features/logestechs.js");
+    const linked = L.keyMap();
+    const { rows } = listOrders({ status: "جديد", limit: 0, offset: 0 });
+    const shipped = new Set(db.prepare("SELECT order_id FROM courier_parcels WHERE order_id IS NOT NULL").all().map(r => r.order_id));
+    const out = { total: rows.length, sent: 0, skipped: 0, failed: 0, reasons: {} };
+    const note = (k) => { out.reasons[k] = (out.reasons[k] || 0) + 1; };
+    for (const o of rows) {
+      if (shipped.has(o.id)) { out.skipped++; note("مُرسلة مسبقاً"); continue; }
+      if (!linked[String(o.page_id)]) { out.skipped++; note("صفحة بدون مفتاح"); continue; }
+      const city = String(o.area || "").split(/[,،\-]/)[0].trim();
+      if (!o.phone || !city) { out.skipped++; note("ناقص رقم/منطقة"); continue; }
+      try {
+        await L.createShipment(String(o.page_id), {
+          receiverName: "زبون", receiverPhone: o.phone, city, cod: Number(o.total) || 0,
+          description: String(o.order_string || "").slice(0, 300), invoiceNumber: String(o.id),
+          page_id: String(o.page_id), page_name: o.page_name || ""
+        });
+        out.sent++;
+      } catch (e) { out.failed++; note(String(e && e.message || e).slice(0, 60)); }
+    }
+    logActivity(req.user, "شحن جماعي LogesTechs", `أُرسل ${out.sent} / تخطّى ${out.skipped} / فشل ${out.failed}`);
+    res.json({ ok: true, ...out });
   } catch (e) { res.status(502).json({ error: String(e && e.message || e) }); }
 });
 

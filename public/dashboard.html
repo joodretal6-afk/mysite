@@ -282,6 +282,7 @@
           <button class="btn ghost" onclick="reset()">مسح</button>
           <button class="btn xls" onclick="exp('xlsx')">⬇ Excel</button>
           <button class="btn csv" onclick="exp('csv')">⬇ CSV</button>
+          <button class="btn primary" onclick="shipAllNew(this)" title="إنشاء بوليصة LogesTechs لكل الطلبات الجديدة — كل طلب حسب صفحته">🚚 شحن كل الجديد</button>
         </div>
         <div style="overflow:auto">
           <table>
@@ -431,6 +432,7 @@
           <td><div class="act">
             <a href="/admin/invoice/${o.id}" target="_blank" title="فاتورة">🧾</a>
             ${(function(){var L=o.messenger_url||((o.page_id&&o.sender_id)?('https://www.facebook.com/'+encodeURIComponent(o.page_id)+'/inbox/?selected_item_id='+encodeURIComponent(o.sender_id)):'');return L?('<a class="wa" href="'+L+'" target="_blank" rel="noopener" title="افتح محادثة الزبون مباشرة">💬 محادثة</a>'):'<span title="لا يوجد معرّف محادثة لهذا الطلب" style="opacity:.35">💬</span>';})()}
+            ${o.status==='ناقص'?`<button title="تحويل من ناقص إلى جديد" onclick="toNew(${o.id})">✅</button>`:''}
             <button title="أرسل لشركة التوصيل (LogesTechs)" onclick="shipLoges(${o.id},this)">🚚</button>
             <button title="تعديل" onclick="editRow(${o.id})">✏️</button>
             <button title="حذف" onclick="del(${o.id})">🗑</button>
@@ -467,6 +469,18 @@
         const d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
         alert('✅ تم إنشاء البوليصة'+(d.barcode?' — باركود: '+d.barcode:'')+'\nرح تظهر بصفحة «ربط شركة التوصيل» وتتحدّث حالتها تلقائياً.');
       }catch(e){alert('⚠️ '+(e.message||'فشل الإرسال'));}
+      btn.disabled=false;btn.textContent=t;}
+    async function toNew(id){if(!confirm('تحويل الطلب #'+id+' من «ناقص» إلى «جديد»؟'))return;
+      try{const r=await fetch('/admin/api/orders/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'جديد'})});if(!r.ok)throw 0;load();loadDash();}catch{alert('فشل التحويل');}}
+    async function shipAllNew(btn){
+      if(!confirm('إنشاء بوليصة LogesTechs لكل الطلبات بحالة «جديد»؟\nكل طلب رح ينشحن على حساب صفحته. الطلبات المُرسلة مسبقاً أو بدون منطقة/رقم رح تتخطّى.'))return;
+      const t=btn.textContent;btn.disabled=true;btn.textContent='⏳ جاري الشحن...';
+      try{const r=await fetch('/admin/api/orders/ship-new-bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        const d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
+        let msg='✅ تم الشحن: '+d.sent+'\n⏭️ تخطّى: '+d.skipped+'\n❌ فشل: '+d.failed;
+        const rs=Object.entries(d.reasons||{});if(rs.length)msg+='\n\nالتفاصيل:\n'+rs.map(([k,v])=>'• '+k+': '+v).join('\n');
+        alert(msg);load();loadDash();
+      }catch(e){alert('⚠️ '+(e.message||'فشل'));}
       btn.disabled=false;btn.textContent=t;}
     function exp(t){window.open('/admin/export.'+t+'?'+qs(),'_blank');}
     function reset(){['search','page_id','status','from','to'].forEach(id=>document.getElementById(id).value='');load();}
