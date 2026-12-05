@@ -11,8 +11,15 @@
 //    وفيه تفصيل أبعد من اسم المحافظة لحاله. وإلا منتركه ناقص كما هو.
 //    وما بنراسل الزبون أبداً — بس قراءة وتعبئة داخلية.
 // ═══════════════════════════════════════════════════════════
-import { db, getChatMessages, updateOrder, busEmit } from "../db/database.js";
+import { db, getChatMessages, updateOrder, busEmit, isBotPaused } from "../db/database.js";
 import { parseAddress } from "./address.js";
+import { CONFIG } from "../config.js";
+
+try { db.exec(`CREATE TABLE IF NOT EXISTS address_nudges (order_id INTEGER PRIMARY KEY, page_id TEXT, sender_id TEXT, at INTEGER)`); } catch (e) { console.error("address_nudges:", e && e.message); }
+
+const NUDGE_DELAY = 4 * 60 * 1000;      // بعد 4 دقايق من حفظ الرقم
+const WINDOW_24H = 24 * 3600 * 1000;    // نافذة ميتا/واتساب المسموحة للرد الحر
+const NUDGE_TEXT = "مرحبا 🌹 ضلّ إشي واحد بس عشان يوصلك طلبك: وين عنوانك بالضبط؟ اكتبلي المنطقة وأقرب معلم (شارع/عمارة).";
 
 // مكوّن أبعد من المحافظة لازم يوجد حتى نعتبر العنوان «كامل كفاية»
 function hasDetailBeyondGovernorate(c) {
@@ -66,8 +73,55 @@ export function completeAddressesTick({ days = 14, limit = 300 } = {}) {
   return out;
 }
 
-// جولة دورية كل 10 دقائق (بتنطفي بـ ADDRESS_BOT_DISABLE=1)
+// آخر وقت راسل فيه الزبون (لنتأكد إننا داخل نافذة 24 ساعة)
+function lastInboundAt(pageId, senderId) {
+  const r = db.prepare("SELECT MAX(created_at) m FROM messages WHERE page_id=? AND sender_id=? AND direction='in'").get(String(pageId), String(senderId));
+  return Number(r?.m) || 0;
+}
+
+/** تذكير الزبون بالعنوان بعد 4 دقايق من الرقم — مرة وحدة، وبس داخل نافذة 24 ساعة */
+export async function nudgeIncomplete({ days = 1 } = {}) {
+  if (CONFIG.GLOBAL_PAUSE) return { sent: 0, reason: "البوت موقوف" };
+  const now = Date.now();
+  const rows = db.prepare(`
+    SELECT o.id, o.page_id, o.sender_id, o.area, o.phone, o.status, o.created_at, o.messenger_url
+    FROM orders o
+    WHERE o.status='ناقص' AND o.created_at>=? AND o.created_at<=?
+      AND o.id NOT IN (SELECT order_id FROM address_nudges)
+  `).all(now - days * 86400000, now - NUDGE_DELAY);
+  let sent = 0;
+  for (const o of rows) {
+    try {
+      if (String(o.phone || "").replace(/\D/g, "").length < 7) continue;
+      // لو صار عنده عنوان كافٍ تجاهل (البوت بيكمّله مش بيراسل)
+      const c = parseAddress(o.area || "").components || {};
+      if (c.area && (c.landmark || c.street || c.building || c.district)) continue;
+      if (isBotPaused(String(o.page_id), String(o.sender_id))) continue;   // المالك ماسك المحادثة
+      if (now - lastInboundAt(o.page_id, o.sender_id) > WINDOW_24H) continue; // برّا النافذة — ممنوع استباقي
+      const isWa = /wa\.me|whatsapp/i.test(String(o.messenger_url || ""));
+      if (isWa) {
+        const { sendWhatsApp } = await import("./whatsapp.js");
+        await sendWhatsApp(String(o.sender_id), NUDGE_TEXT);
+      } else {
+        const { PAGES } = await import("./brain.js");
+        const tok = PAGES[String(o.page_id)]?.PAGE_TOKEN;
+        if (!tok) continue;
+        const { graphSend } = await import("./messenger.js");
+        await graphSend(tok, { recipient: { id: String(o.sender_id) }, messaging_type: "RESPONSE", message: { text: NUDGE_TEXT } });
+      }
+      db.prepare("INSERT OR IGNORE INTO address_nudges (order_id, page_id, sender_id, at) VALUES (?,?,?,?)").run(o.id, String(o.page_id), String(o.sender_id), now);
+      sent++;
+      console.log(`🧭 البوت الثاني سأل الزبون عن العنوان — طلب #${o.id}`);
+    } catch (e) { console.error("addressBot nudge #" + o.id + ":", e && e.message); }
+  }
+  return { sent, scanned: rows.length };
+}
+
+// جولة دورية كل دقيقتين: تكملة تلقائية + تذكير الزبون بعد 4 دقايق (بتنطفي بـ ADDRESS_BOT_DISABLE=1)
 if (!process.env.ADDRESS_BOT_DISABLE) {
-  const t = setInterval(() => { try { completeAddressesTick(); } catch (e) { console.error("addressBot tick:", e && e.message); } }, 10 * 60 * 1000);
+  const t = setInterval(async () => {
+    try { completeAddressesTick(); } catch (e) { console.error("addressBot complete:", e && e.message); }
+    try { await nudgeIncomplete(); } catch (e) { console.error("addressBot nudge:", e && e.message); }
+  }, 2 * 60 * 1000);
   if (t.unref) t.unref();
 }
