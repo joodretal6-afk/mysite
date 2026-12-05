@@ -438,8 +438,7 @@ app.post("/logestechs/webhook", async (req, res) => {
   try {
     const L = await import("./features/logestechs.js");
     if (!L.verifyWebhook(req.headers)) return res.status(401).json({ ok: false, error: "unauthorized" });
-    const { setStatus } = await import("./features/delivery.js");
-    const r = L.handleWebhook(req.body || {}, { setStatus });
+    const r = await L.handleWebhook(req.body || {});
     res.json(r);
   } catch (e) { console.error("LogesTechs webhook:", e && e.message); res.status(200).json({ ok: false, error: e && e.message }); }
 });

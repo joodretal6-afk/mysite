@@ -112,7 +112,17 @@ export async function createShipment(label, data = {}) {
   };
   for (const k of ["senderName", "senderPhone", "weight", "invoiceNumber", "parcelTypeId", "paymentType", "webhookUrl"])
     if (d[k] != null && d[k] !== "") body[k] = d[k];
-  return call(label, "/secure/integration/packages", { method: "POST", body });
+  const r = await call(label, "/secure/integration/packages", { method: "POST", body });
+  // نضيفه للجرد فوراً (الحالة الابتدائية pending) تحت حساب الصفحة لو انذكرت
+  try {
+    const ref = String(r.barcode || r.id || r.packageId || d.invoiceNumber || "").trim();
+    if (ref) {
+      const courier = await import("./courier.js");
+      const acct = courier.ensureApiAccount(d.page_id, d.page_name);
+      courier.ingestParcel(acct, { ref, phone: d.receiverPhone, cod_amount: Number(d.cod || 0), status_raw: "CREATED", status: "pending", updated_at: "" });
+    }
+  } catch (e) { console.error("logestechs ingest on create:", e && e.message); }
+  return r;
 }
 
 // ═══ (3) استقبال تحديثات الحالة (Webhook) ═══
@@ -125,23 +135,43 @@ export function verifyWebhook(headers = {}) {
     if (h(n) && h(n) === want) return true;
   return false;
 }
-export function handleWebhook(body = {}, { setStatus } = {}) {
+// LogesTechs ⇒ مفاتيح حالة وحدة «ربط شركة التوصيل» (courier)
+const COURIER_STATUS = {
+  DELIVERED: "delivered", COMPLETED: "delivered",
+  RETURNED: "returned", RETURNED_TO_SENDER: "returned", RETURN: "returned",
+  CANCELLED: "cancelled", REJECTED: "cancelled", REFUSED: "cancelled",
+  LOST: "stuck", DAMAGED: "stuck",
+  CREATED: "pending", DRAFT: "pending", PENDING: "pending",
+  SHIPPED: "in_transit", OUT_FOR_DELIVERY: "in_transit", IN_TRANSIT: "in_transit",
+  RECEIVED: "in_transit", PICKED_UP: "in_transit", POSTPONED: "postponed"
+};
+export function courierStatus(raw) {
+  const k = String(raw || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+  return COURIER_STATUS[k] || null;
+}
+
+// بيحدّث «جرد» الطرود عبر وحدة courier (مطابقة الطلب + المخزون)، أو delivery القديمة كبديل.
+export async function handleWebhook(body = {}, deps = {}) {
   const barcode = String(body.barcode || body.trackingNumber || body.packageBarcode || "").trim();
   const invoice = String(body.invoiceNumber || "").trim();
+  const ref = barcode || invoice;
   const raw = body.newStatus || body.status;
-  const ar = arStatus(raw);
-  // نلاقي بوليصتنا بالباركود (= tracking عنا) أو برقم الفاتورة
-  let wb = barcode ? db.prepare("SELECT * FROM delivery_waybills WHERE tracking=?").get(barcode) : null;
-  if (!wb && invoice) wb = db.prepare("SELECT * FROM delivery_waybills WHERE tracking=?").get(invoice);
-  if (!wb) return { ok: false, matched: false, reason: "ما في بوليصة عنا بهالباركود", barcode, raw, ar };
-  if (!ar) return { ok: false, matched: true, waybill_id: wb.id, reason: "حالة LogesTechs مش مربوطة عنا", raw };
-  if (wb.status === ar) return { ok: true, matched: true, waybill_id: wb.id, changed: false, status: ar };
-  if (typeof setStatus === "function") {
-    try {
-      setStatus(wb.id, ar, "LogesTechs", `تحديث تلقائي (${raw})${body.driverName ? " · " + body.driverName : ""}`, body.time ? Date.parse(body.time) || Date.now() : Date.now());
-    } catch (e) { return { ok: false, matched: true, waybill_id: wb.id, reason: e.message, raw }; }
+  if (!ref) return { ok: false, matched: false, reason: "ما في باركود بالإشعار", raw };
+  const st = courierStatus(raw);
+
+  const courier = deps.courier || await import("./courier.js").catch(() => null);
+  if (courier?.ingestParcel) {
+    // نلاقي صفحة الطلب من الرقم لنجمع الجرد تحت حساب الصفحة الصح
+    let acct;
+    const phone = body.receiverPhone || body.phone || "";
+    const np = courier.normPhone ? courier.normPhone(phone) : String(phone).replace(/\D/g, "");
+    let ord = null;
+    if (np && np.length >= 9) ord = db.prepare("SELECT id, page_id, page_name FROM orders WHERE phone LIKE ? ORDER BY created_at DESC LIMIT 1").get("%" + np.slice(-9));
+    acct = courier.ensureApiAccount(ord?.page_id, ord?.page_name);
+    const r = courier.ingestParcel(acct, { ref, phone, cod_amount: body.cod != null ? Number(body.cod) : null, status_raw: String(raw || ""), status: st, updated_at: body.time || "" });
+    return { ok: true, matched: true, via: "courier", ...r, raw };
   }
-  return { ok: true, matched: true, waybill_id: wb.id, changed: true, from: wb.status, status: ar };
+  return { ok: false, matched: false, reason: "وحدة الجرد غير متاحة", raw };
 }
 
 // ═══ (4) تسجيل رابط الـ webhook تبعنا عند LogesTechs ═══

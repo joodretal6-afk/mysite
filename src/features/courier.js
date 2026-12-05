@@ -314,6 +314,48 @@ function applyStock(account, ref, kind) {
   return lines.length > 0;
 }
 
+// ══════════ معالجة طرد واحد (مشتركة بين المزامنة والـ API) ══════════
+// p = { ref, phone, cod_amount, status, status_raw, updated_at }  (status = حالتنا الموحّدة)
+export function ingestParcel(account, p, c = {}) {
+  const now = Date.now();
+  const cur = db.prepare("SELECT * FROM courier_parcels WHERE ref=?").get(p.ref);
+  let orderId = cur?.order_id || null;
+  if (!orderId) { orderId = matchOrder(account, p); if (orderId) c.matched = (c.matched || 0) + 1; }
+  let status = cur?.status || "";
+  const st = p.status || null;
+  if (st && (!status || PARCEL_RANK[st] > (PARCEL_RANK[status] ?? -1))) status = st;   // للأمام فقط
+  if (!cur) {
+    db.prepare(`INSERT INTO courier_parcels (account_id,ref,phone,cod_amount,status_raw,status,order_id,remote_updated,first_seen,last_seen)
+      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(account.id, p.ref, normPhone(p.phone), p.cod_amount ?? null, p.status_raw || "", status, orderId, String(p.updated_at ?? ""), now, now);
+    c.new_parcels = (c.new_parcels || 0) + 1;
+  } else {
+    db.prepare("UPDATE courier_parcels SET status_raw=?, status=?, order_id=?, cod_amount=COALESCE(?,cod_amount), remote_updated=?, last_seen=? WHERE id=?")
+      .run(p.status_raw || cur.status_raw, status, orderId, p.cod_amount ?? null, String(p.updated_at ?? cur.remote_updated), now, cur.id);
+  }
+  if (orderId && ORDER_STATUS_FOR[status]) {
+    const o = db.prepare("SELECT status FROM orders WHERE id=?").get(orderId);
+    const want = ORDER_STATUS_FOR[status];
+    if (o && o.status !== want && (ORDER_RANK[want] ?? 0) > (ORDER_RANK[o.status] ?? 0)) {
+      db.prepare("UPDATE orders SET status=?, updated_at=? WHERE id=?").run(want, now, orderId);
+      busEmit("order.status", { entity_id: String(orderId), data: { to: want, from: o.status }, source: "courier", key: "order.status|" + orderId + "|" + want });
+      c.status_updates = (c.status_updates || 0) + 1;
+    }
+  }
+  if (status === "delivered" && applyStock(account, p.ref, "deduct")) c.deducted = (c.deducted || 0) + 1;
+  if ((status === "returned" || status === "cancelled") && applyStock(account, p.ref, "restock")) c.restocked = (c.restocked || 0) + 1;
+  return { ref: p.ref, status, order_id: orderId };
+}
+
+// حساب تلقائي للربط عبر API الرسمي (بدون كلمة سر) — لكل صفحة حساب، وواحد عام للطرود المش مربوطة بصفحة
+export function ensureApiAccount(pageId, pageName) {
+  const pid = String(pageId || "logestechs-api");
+  const ex = db.prepare("SELECT * FROM courier_accounts WHERE page_id=?").get(pid);
+  if (ex) return ex;
+  db.prepare(`INSERT INTO courier_accounts (page_id,page_name,adapter,base_url,username,password_enc,config,pieces_per_parcel,active,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`).run(pid, String(pageName || "LogesTechs API"), "logestechs-api", "", "", "", "{}", 1, 1, Date.now());
+  return db.prepare("SELECT * FROM courier_accounts WHERE page_id=?").get(pid);
+}
+
 // ══════════ المزامنة ══════════
 const running = new Set();
 export async function syncAccount(id) {
@@ -336,31 +378,7 @@ export async function syncAccount(id) {
       for (const p of parcels) {
         const st = ad.mapStatus(p.status_raw, account);
         if (!st) unknown.add(p.status_raw);
-        const cur = db.prepare("SELECT * FROM courier_parcels WHERE ref=?").get(p.ref);
-        const now = Date.now();
-        let orderId = cur?.order_id || null;
-        if (!orderId) { orderId = matchOrder(account, p); if (orderId) c.matched++; }
-        let status = cur?.status || "";
-        if (st && (!status || PARCEL_RANK[st] > (PARCEL_RANK[status] ?? -1))) status = st; // للأمام فقط
-        if (!cur) {
-          db.prepare(`INSERT INTO courier_parcels (account_id,ref,phone,cod_amount,status_raw,status,order_id,remote_updated,first_seen,last_seen)
-            VALUES (?,?,?,?,?,?,?,?,?,?)`).run(account.id, p.ref, normPhone(p.phone), p.cod_amount, p.status_raw, status, orderId, String(p.updated_at ?? ""), now, now);
-          c.new_parcels++;
-        } else {
-          db.prepare("UPDATE courier_parcels SET status_raw=?, status=?, order_id=?, cod_amount=?, remote_updated=?, last_seen=? WHERE id=?")
-            .run(p.status_raw, status, orderId, p.cod_amount, String(p.updated_at ?? ""), now, cur.id);
-        }
-        if (orderId && ORDER_STATUS_FOR[status]) {
-          const o = db.prepare("SELECT status FROM orders WHERE id=?").get(orderId);
-          const want = ORDER_STATUS_FOR[status];
-          if (o && o.status !== want && (ORDER_RANK[want] ?? 0) > (ORDER_RANK[o.status] ?? 0)) {
-            db.prepare("UPDATE orders SET status=?, updated_at=? WHERE id=?").run(want, now, orderId);
-            busEmit("order.status", { entity_id: String(orderId), data: { to: want, from: o.status }, source: "courier", key: "order.status|" + orderId + "|" + want });
-            c.status_updates++;
-          }
-        }
-        if (status === "delivered") if (applyStock(account, p.ref, "deduct")) c.deducted++;
-        if (status === "returned" || status === "cancelled") if (applyStock(account, p.ref, "restock")) c.restocked++;
+        ingestParcel(account, { ...p, status: st }, c);
       }
     })();
     if (unknown.size) error = "حالات غير معروفة (أضفها لـ status_map): " + [...unknown].slice(0, 10).join("، ");
