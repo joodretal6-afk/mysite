@@ -432,6 +432,8 @@ app.post("/whatsapp", async (req, res) => {
 // ═══════════════════════════════════════════════════════════
 // 🚚 LogesTechs: استقبال تحديثات حالة الطرود وتحديث بوالصنا تلقائياً
 // ═══════════════════════════════════════════════════════════
+app.get("/logestechs/webhook", (_req, res) =>
+  res.json({ ok: true, service: "LogesTechs webhook", note: "جاهز ✅ — هالرابط بيستقبل تحديثات الحالة من LogesTechs (POST). فتحه بالمتصفح طبيعي يطلع هيك." }));
 app.post("/logestechs/webhook", async (req, res) => {
   try {
     const L = await import("./features/logestechs.js");
