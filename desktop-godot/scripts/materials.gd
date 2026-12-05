@@ -15,24 +15,24 @@ const PH_DIR := "res://assets/ph/"
 ## name -> spec. ph: Poly Haven slug, owner: owner texture key, tile: metres per repeat,
 ## rough: roughness multiplier/fallback, color: fallback albedo, metal: metallic.
 const SPECS := {
-	"marble": {"ph": "marble_01", "owner": "marble01", "tile": 1.8, "rough": 0.55, "color": Color(0.92, 0.91, 0.89), "clearcoat": 0.25},
+	"marble": {"ph": "marble_01", "owner": "marble01", "tile": 1.8, "rough": 0.35, "color": Color(0.92, 0.91, 0.89), "clearcoat": 0.3, "cc_rough": 0.05},
 	"marble_dark": {"ph": "", "owner": "darkstone", "tile": 1.4, "rough": 0.5, "color": Color(0.12, 0.12, 0.13), "clearcoat": 0.5},
-	"travertine": {"ph": "", "owner": "travertine009", "tile": 1.6, "rough": 0.8, "color": Color(0.85, 0.8, 0.72)},
+	"travertine": {"ph": "", "owner": "travertine009", "tile": 1.6, "rough": 0.35, "color": Color(0.85, 0.8, 0.72), "clearcoat": 0.3, "cc_rough": 0.05},
 	"floor_tile": {"ph": "large_grey_tiles", "owner": "tiles012", "tile": 1.2, "rough": 0.7, "color": Color(0.7, 0.7, 0.68)},
-	"wood_floor": {"ph": "wood_floor", "owner": "woodfloor051", "tile": 2.2, "rough": 0.75, "color": Color(0.55, 0.38, 0.24)},
+	"wood_floor": {"ph": "wood_floor", "owner": "woodfloor051", "tile": 2.2, "rough": 0.45, "color": Color(0.55, 0.38, 0.24), "clearcoat": 0.35, "cc_rough": 0.2},
 	"oak": {"ph": "oak_veneer_01", "owner": "naturalwalnut", "tile": 1.2, "rough": 0.7, "color": Color(0.65, 0.48, 0.32)},
 	"walnut": {"ph": "walnut_veneer", "owner": "walnut066", "tile": 1.0, "rough": 0.65, "color": Color(0.36, 0.23, 0.15)},
 	"walnut_dark": {"ph": "black_walnut_veneer_01", "owner": "blackwalnut01", "tile": 1.0, "rough": 0.6, "color": Color(0.22, 0.14, 0.09)},
 	"walnut_slat": {"ph": "", "owner": "walnutslat", "tile": 1.2, "rough": 0.7, "color": Color(0.35, 0.22, 0.14)},
-	"plaster": {"ph": "white_plaster_02", "owner": "ivoryplaster", "tile": 2.5, "rough": 0.9, "color": Color(0.9, 0.89, 0.86)},
-	"wall_beige": {"ph": "", "owner": "beigewall001", "tile": 2.5, "rough": 0.9, "color": Color(0.82, 0.76, 0.66)},
-	"carpet": {"ph": "", "owner": "carpet016", "tile": 1.0, "rough": 1.0, "color": Color(0.35, 0.35, 0.37)},
-	"carpet_navy": {"ph": "", "owner": "navycarpet", "tile": 1.0, "rough": 1.0, "color": Color(0.12, 0.15, 0.25)},
-	"leather": {"ph": "brown_leather", "owner": "brownleather", "tile": 0.6, "rough": 0.55, "color": Color(0.3, 0.17, 0.1), "sheen": 0.0},
-	"leather_black": {"ph": "", "owner": "leather031", "tile": 0.5, "rough": 0.5, "color": Color(0.07, 0.07, 0.07), "tint": Color(0.13, 0.13, 0.13)},
+	"plaster": {"ph": "white_plaster_02", "owner": "ivoryplaster", "tile": 3.0, "rough": 0.92, "color": Color(0.9, 0.89, 0.86), "nor": 0.25, "no_ao": true, "no_diff": true},
+	"wall_beige": {"ph": "", "owner": "beigewall001", "tile": 3.0, "rough": 0.92, "color": Color(0.82, 0.76, 0.66), "nor": 0.25, "no_ao": true, "no_diff": true},
+	"carpet": {"ph": "", "owner": "carpet016", "tile": 1.6, "rough": 1.0, "color": Color(0.35, 0.35, 0.37)},
+	"carpet_navy": {"ph": "", "owner": "navycarpet", "tile": 1.6, "rough": 1.0, "color": Color(0.16, 0.18, 0.26), "tint": Color(0.82, 0.84, 0.9), "nor": 0.35},
+	"leather": {"ph": "brown_leather", "owner": "brownleather", "tile": 0.6, "rough": 0.6, "clearcoat": 0.15, "color": Color(0.3, 0.17, 0.1), "sheen": 0.0},
+	"leather_black": {"ph": "", "owner": "leather031", "tile": 0.5, "rough": 0.72, "color": Color(0.07, 0.07, 0.07), "tint": Color(0.13, 0.13, 0.13)},
 	"fabric": {"ph": "fabric_pattern_07", "owner": "scubasuede", "tile": 0.5, "rough": 1.0, "color": Color(0.45, 0.45, 0.47), "sheen": 0.4},
 	"velvet": {"ph": "velour_velvet", "owner": "scubasuede", "tile": 0.5, "rough": 1.0, "color": Color(0.2, 0.25, 0.35), "sheen": 0.6},
-	"ceiling": {"ph": "", "owner": "officeceiling003", "tile": 2.4, "rough": 0.95, "color": Color(0.92, 0.92, 0.92)},
+	"ceiling": {"ph": "", "owner": "", "tile": 2.4, "rough": 0.95, "color": Color(0.93, 0.93, 0.92)},
 	"concrete": {"ph": "concrete_floor_02", "owner": "", "tile": 3.0, "rough": 0.85, "color": Color(0.55, 0.55, 0.53)},
 	"concrete_smooth": {"ph": "smooth_concrete_floor", "owner": "", "tile": 3.0, "rough": 0.6, "color": Color(0.6, 0.6, 0.6), "clearcoat": 0.3},
 	"metal_brushed": {"ph": "", "owner": "", "tile": 0.8, "rough": 0.35, "color": Color(0.78, 0.78, 0.8), "metal": 1.0},
@@ -101,6 +101,8 @@ static func get_mat(name: String, tint: Color = Color.WHITE, tile_mul: float = 1
 	var rough := find_map(ph, ow, "rough")
 	var ao := find_map(ph, ow, "ao")
 	var metal_t := find_map(ph, ow, "metal")
+	if spec.get("no_diff", false):
+		diff = null
 	if diff != null:
 		m.albedo_texture = diff
 		m.albedo_color = tint * (spec.get("tint", Color.WHITE) as Color)
@@ -109,14 +111,14 @@ static func get_mat(name: String, tint: Color = Color.WHITE, tile_mul: float = 1
 	if nor != null:
 		m.normal_enabled = true
 		m.normal_texture = nor
-		m.normal_scale = 0.8
+		m.normal_scale = float(spec.get("nor", 0.6))
 	if rough != null:
 		m.roughness_texture = rough
 		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-		m.roughness = clampf(float(spec.get("rough", 0.8)) * 1.15, 0.0, 1.0)
+		m.roughness = clampf(float(spec.get("rough", 0.8)), 0.0, 1.0)
 	else:
 		m.roughness = float(spec.get("rough", 0.8))
-	if ao != null:
+	if ao != null and not spec.get("no_ao", false):
 		m.ao_enabled = true
 		m.ao_texture = ao
 		m.ao_light_affect = 0.3
@@ -131,7 +133,7 @@ static func get_mat(name: String, tint: Color = Color.WHITE, tile_mul: float = 1
 	if spec.has("clearcoat"):
 		m.clearcoat_enabled = true
 		m.clearcoat = float(spec["clearcoat"])
-		m.clearcoat_roughness = 0.15
+		m.clearcoat_roughness = float(spec.get("cc_rough", 0.15))
 	if spec.has("sheen") and float(spec["sheen"]) > 0.0:
 		m.rim_enabled = true
 		m.rim = float(spec["sheen"]) * 0.5
@@ -139,7 +141,7 @@ static func get_mat(name: String, tint: Color = Color.WHITE, tile_mul: float = 1
 	var tile := float(spec.get("tile", 1.0)) * tile_mul
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
-	m.uv1_triplanar_sharpness = 4.0
+	m.uv1_triplanar_sharpness = 8.0
 	m.uv1_scale = Vector3.ONE / tile
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_cache[key] = m
@@ -175,13 +177,35 @@ static func glass(tint: Color = Color(0.85, 0.92, 0.95, 0.12), frosted: bool = f
 	m.albedo_color = Color(tint.r * 0.08, tint.g * 0.08, tint.b * 0.08, tint.a) if not frosted else Color(0.95, 0.96, 0.97, 0.75)
 	m.roughness = 0.03 if not frosted else 0.45
 	m.metallic = 0.0
-	m.metallic_specular = 0.9
+	m.metallic_specular = 0.5
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.refraction_enabled = false
-	m.rim_enabled = not frosted
-	m.rim = 0.25
-	m.rim_tint = 1.0
+	if not frosted:
+		m.roughness = 0.0
+		m.next_pass = glass_reflection()
 	_cache[key] = m
+	return m
+
+## Fresnel reflection layer for clear glass: weak head-on, strong at grazing angles.
+static func glass_reflection() -> ShaderMaterial:
+	if _cache.has("glass_refl"):
+		return _cache["glass_refl"]
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, specular_schlick_ggx;
+void fragment() {
+	float f = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 5.0);
+	ALBEDO = vec3(0.0);
+	ROUGHNESS = 0.0;
+	METALLIC = 0.0;
+	SPECULAR = 0.5;
+	ALPHA = mix(0.04, 0.6, f) * 0.6;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.render_priority = 1
+	_cache["glass_refl"] = m
 	return m
 
 static func aluminium() -> StandardMaterial3D:
@@ -215,7 +239,7 @@ static func screen(accent: Color = Color(0.2, 0.5, 0.9), energy: float = 1.2) ->
 	var img := Image.create(256, 160, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
-	img.fill(Color(0.06, 0.07, 0.09))
+	img.fill(Color(0.1, 0.1, 0.11) * 0.5)
 	img.fill_rect(Rect2i(0, 0, 256, 14), Color(0.13, 0.14, 0.17))
 	img.fill_rect(Rect2i(0, 14, 40, 146), Color(0.09, 0.1, 0.12))
 	for i in 6:
@@ -235,9 +259,12 @@ static func screen(accent: Color = Color(0.2, 0.5, 0.9), energy: float = 1.2) ->
 	m.albedo_color = Color.BLACK
 	m.emission_enabled = true
 	m.emission_texture = t
-	m.emission_energy_multiplier = energy
-	m.roughness = 0.08
-	m.metallic_specular = 0.8
+	m.emission_energy_multiplier = maxf(energy, 1.8)
+	m.roughness = 0.15
+	m.metallic_specular = 0.5
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.5
+	m.clearcoat_roughness = 0.05
 	_cache[key] = m
 	return m
 

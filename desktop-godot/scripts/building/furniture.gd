@@ -385,12 +385,7 @@ static func floor_lamp(parent: Node3D, pos: Vector3, light: bool = true) -> Node
 	var n := _root(parent, pos, 0.0, "FloorLamp")
 	cyl(n, 0.16, 0.16, 0.02, Vector3(0, 0.01, 0), Mat.get_mat("metal_dark"), 24)
 	cyl(n, 0.012, 0.012, 1.5, Vector3(0, 0.76, 0), Mat.gold(), 8)
-	var shade := Mat.color(Color(0.95, 0.9, 0.8), 0.9)
-	shade = shade.duplicate()
-	shade.emission_enabled = true
-	shade.emission = Color(1.0, 0.8, 0.55)
-	shade.emission_energy_multiplier = 0.35
-	cyl(n, 0.16, 0.22, 0.3, Vector3(0, 1.55, 0), shade, 24)
+	cyl(n, 0.16, 0.22, 0.3, Vector3(0, 1.55, 0), shade_mat(), 24)
 	if light:
 		var l := OmniLight3D.new()
 		l.position = Vector3(0, 1.5, 0)
@@ -402,11 +397,23 @@ static func floor_lamp(parent: Node3D, pos: Vector3, light: bool = true) -> Node
 		n.add_child(l)
 	return n
 
+## Translucent fabric/opal diffuser: cream, softly glowing, lit from behind.
+static func shade_mat() -> StandardMaterial3D:
+	var m := Mat.color(Color(0.95, 0.9, 0.8), 0.9).duplicate() as StandardMaterial3D
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.82, 0.6)
+	m.emission_energy_multiplier = 0.6
+	m.backlight_enabled = true
+	m.backlight = Color(0.5, 0.45, 0.38)
+	m.cull_mode = BaseMaterial3D.CULL_BACK
+	return m
+
 static func pendant(parent: Node3D, pos: Vector3, drop: float = 0.9) -> Node3D:
 	var n := _root(parent, pos, 0.0, "Pendant")
 	cyl(n, 0.002, 0.002, drop, Vector3(0, -drop * 0.5, 0), Mat.color(Color.BLACK, 0.5), 4)
-	cyl(n, 0.05, 0.25, 0.22, Vector3(0, -drop - 0.11, 0), Mat.color(Color(0.08, 0.08, 0.08), 0.3, 0.9), 24)
-	cyl(n, 0.2, 0.2, 0.005, Vector3(0, -drop - 0.22, 0), Mat.emissive(Color(1.0, 0.85, 0.65), 1.6), 24)
+	cyl(n, 0.05, 0.25, 0.22, Vector3(0, -drop - 0.11, 0), Mat.color(Color(0.42, 0.36, 0.28), 0.45, 0.7), 24)
+	# recessed diffuser inside the metal shade (closed cylinder, slightly inset so it is never seen edge-on)
+	cyl(n, 0.19, 0.19, 0.02, Vector3(0, -drop - 0.2, 0), shade_mat(), 24)
 	return n
 
 static func shelving_rack(parent: Node3D, pos: Vector3, rot_y: float, w: float = 2.7, h: float = 3.0, d: float = 0.9) -> Node3D:

@@ -22,6 +22,7 @@ theme/custom_font="res://fonts/IBMPlexSansArabic-Regular.ttf"
 
 [internationalization]
 rendering/text_driver="Advanced"
+locale/include_text_server_data=true
 
 [rendering]
 renderer/rendering_method="forward_plus"

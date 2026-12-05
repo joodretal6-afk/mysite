@@ -19,11 +19,11 @@ const PRESETS := {
 		"scale": 1.0, "fsr": false, "lod_threshold": 1.0, "light_shadows": true, "reflection_probes": true,
 		"sdfgi_cascades": 4, "ssr_steps": 48, "fog_density": 0.006},
 	"ultra": {"sdfgi": true, "ssr": true, "ssao": true, "ssil": true, "volumetric_fog": true, "glow": true,
-		"shadow_atlas": 8192, "dir_shadow": 8192, "shadow_filter": 4, "msaa": 2, "taa": true, "fxaa": false,
+		"shadow_atlas": 8192, "dir_shadow": 8192, "shadow_filter": 4, "msaa": 0, "taa": true, "fxaa": false,
 		"scale": 1.0, "fsr": false, "lod_threshold": 0.5, "light_shadows": true, "reflection_probes": true,
 		"sdfgi_cascades": 6, "ssr_steps": 96, "fog_density": 0.008},
 	"cinematic": {"sdfgi": true, "ssr": true, "ssao": true, "ssil": true, "volumetric_fog": true, "glow": true,
-		"shadow_atlas": 16384, "dir_shadow": 16384, "shadow_filter": 5, "msaa": 3, "taa": true, "fxaa": false,
+		"shadow_atlas": 8192, "dir_shadow": 16384, "shadow_filter": 5, "msaa": 1, "taa": true, "fxaa": false,
 		"scale": 1.25, "fsr": false, "lod_threshold": 0.0, "light_shadows": true, "reflection_probes": true,
 		"sdfgi_cascades": 8, "ssr_steps": 256, "fog_density": 0.01},
 }

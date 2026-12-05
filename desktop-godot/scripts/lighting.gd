@@ -41,10 +41,10 @@ var _base_energy: Dictionary = {}  # instance_id -> original light energy
 var _sky_cache: Dictionary = {}
 var _fog_day: float = 0.008
 ## Auto-exposure ranges: (min ISO, max ISO, target scale)
-const EXPO_DAY := Vector3(60.0, 1600.0, 0.4)
-const EXPO_NIGHT := Vector3(15.0, 400.0, 0.45)
-const NIGHT_AMBIENT := 0.35
-const NIGHT_FIXTURE_BOOST := 2.0
+const EXPO_DAY := Vector3(60.0, 1600.0, 0.22)
+const EXPO_NIGHT := Vector3(45.0, 600.0, 0.32)
+const NIGHT_AMBIENT := 0.5
+const NIGHT_FIXTURE_BOOST := 1.2
 
 func setup(w: Node3D, _registry: Dictionary) -> void:
 	world = w
@@ -59,9 +59,7 @@ func setup(w: Node3D, _registry: Dictionary) -> void:
 	_add_extra_probes()
 	_build_postfx()
 	update_time_of_day(true)
-	apply_quality(quality)
-	if s and s.has_signal("changed"):
-		s.changed.connect(func() -> void: apply_quality(str(s.quality)))
+	# Quality is applied by World._apply_settings (Settings is the single source of truth).
 	world.set_meta("lighting", self)
 	world.set_meta("camera_attributes", cam_attr)
 
@@ -105,21 +103,21 @@ func _build_environment() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Filmic tonemap (AgX arrives in 4.4; ACES is the filmic curve in 4.3).
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_white = 6.0
+	env.tonemap_white = 10.0
 	env.tonemap_exposure = 1.0
 	# SSR
 	env.ssr_fade_in = 0.15
 	env.ssr_fade_out = 2.0
-	env.ssr_depth_tolerance = 0.2
+	env.ssr_depth_tolerance = 0.1
 	# SSAO (contact shadows under furniture, corners)
-	env.ssao_radius = 1.2
+	env.ssao_radius = 0.6
 	env.ssao_intensity = 1.6
 	env.ssao_power = 1.5
-	env.ssao_detail = 0.5
+	env.ssao_detail = 1.0
 	env.ssao_horizon = 0.06
 	env.ssao_sharpness = 0.98
-	env.ssao_light_affect = 0.05
-	env.ssao_ao_channel_affect = 0.3
+	env.ssao_light_affect = 0.2
+	env.ssao_ao_channel_affect = 0.6
 	# SSIL (colour bleeding)
 	env.ssil_radius = 4.0
 	env.ssil_intensity = 0.9
@@ -128,16 +126,16 @@ func _build_environment() -> void:
 	# SDFGI tuned for interior scale
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_read_sky_light = true
-	env.sdfgi_bounce_feedback = 0.45
+	env.sdfgi_bounce_feedback = 0.7
 	env.sdfgi_min_cell_size = 0.12
-	env.sdfgi_energy = 1.0
+	env.sdfgi_energy = 1.3
 	env.sdfgi_normal_bias = 1.1
 	env.sdfgi_probe_bias = 1.1
 	env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
 	# Glow: subtle, only real highlights (lamps, sun on chrome)
 	env.glow_enabled = true
 	env.glow_normalized = true
-	env.glow_intensity = 0.55
+	env.glow_intensity = 0.3
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.02
 	env.glow_hdr_threshold = 1.3
@@ -163,14 +161,14 @@ func _build_environment() -> void:
 	env.fog_light_color = Color(0.62, 0.7, 0.82)
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.25
-	env.fog_density = 0.00035
-	env.fog_aerial_perspective = 0.6
+	env.fog_density = 0.0002
+	env.fog_aerial_perspective = 0.85
 	env.fog_sky_affect = 0.0
 	# Colour grading: slightly warm interior, gentle contrast
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.04
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 0.96
 	env.adjustment_color_correction = _grade_lut()
 	world_env.environment = env
 	# Physical-ish camera exposure with auto exposure (eye adaptation)
@@ -302,7 +300,7 @@ func update_time_of_day(instant: bool = false) -> void:
 		dir = _dir_from(maxf(_elev, 1.5), sp.y)
 		var warm := smoothstep(0.0, 35.0, _elev)
 		sun.light_color = _kelvin(lerpf(2600.0, 5800.0, warm))
-		sun.light_energy = lerpf(0.0, 1.0, smoothstep(-2.0, 8.0, _elev)) * lerpf(1.6, 2.4, warm)
+		sun.light_energy = lerpf(0.0, 1.0, smoothstep(-2.0, 8.0, _elev)) * lerpf(1.3, 1.8, warm)
 		sun.light_angular_distance = 0.53
 		sun.light_volumetric_fog_energy = lerpf(3.5, 1.6, warm)
 	else:
@@ -342,10 +340,13 @@ func update_time_of_day(instant: bool = false) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if _night_f < 0.5 else Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = _kelvin(3200.0)
 	env.ambient_light_energy = lerpf(1.0, NIGHT_AMBIENT, _night_f)
-	env.volumetric_fog_density = lerpf(_fog_day, _fog_day * 0.35, _night_f)
+	env.volumetric_fog_density = lerpf(_fog_day * 0.5, _fog_day * 0.3, _night_f)
 	_apply_night_lights()
 	world.set_meta("is_night", _night_f > 0.5)
 	world.set_meta("amman_hour", hour)
+	for n in get_tree().get_nodes_in_group("city_windows"):
+		if n is GeometryInstance3D and (n as GeometryInstance3D).material_override is StandardMaterial3D:
+			((n as GeometryInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier = 1.5 * _night_f
 	for n in get_tree().get_nodes_in_group("night_only"):
 		if n is Node3D:
 			(n as Node3D).visible = _night_f > 0.5
@@ -400,9 +401,9 @@ func _apply_night_lights() -> void:
 func _night_sky() -> ProceduralSkyMaterial:
 	var m := ProceduralSkyMaterial.new()
 	m.sky_top_color = Color(0.008, 0.012, 0.03)
-	m.sky_horizon_color = Color(0.16, 0.11, 0.08)
+	m.sky_horizon_color = Color(0.3, 0.2, 0.14)
 	m.sky_curve = 0.06
-	m.sky_energy_multiplier = 0.6
+	m.sky_energy_multiplier = 1.0
 	m.ground_bottom_color = Color(0.02, 0.015, 0.012)
 	m.ground_horizon_color = Color(0.16, 0.11, 0.08)
 	m.ground_curve = 0.04
@@ -529,12 +530,12 @@ func apply_quality(qname: String) -> void:
 	env.sdfgi_cascades = int(p.get("sdfgi_cascades", 8 if cine else 6))
 	env.sdfgi_min_cell_size = 0.08 if cine else 0.12
 	env.ssr_enabled = bool(p.get("ssr", not low))
-	env.ssr_max_steps = int(p.get("ssr_steps", 96))
+	env.ssr_max_steps = maxi(int(p.get("ssr_steps", 96)), 128)
 	env.ssao_enabled = bool(p.get("ssao", true))
 	env.ssil_enabled = bool(p.get("ssil", not low))
 	env.volumetric_fog_enabled = bool(p.get("volumetric_fog", not low))
 	_fog_day = 0.0 if low else float(p.get("fog_density", 0.008))
-	env.volumetric_fog_density = lerpf(_fog_day, _fog_day * 0.35, _night_f)
+	env.volumetric_fog_density = lerpf(_fog_day * 0.5, _fog_day * 0.3, _night_f)
 	env.glow_enabled = true
 	# Without SDFGI, lift ambient so rooms aren't dark; with it let GI do the work.
 	env.ambient_light_sky_contribution = 1.0 if not env.sdfgi_enabled else 0.75
@@ -548,6 +549,7 @@ func apply_quality(qname: String) -> void:
 		rs.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_4_FRAMES if cine else RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_8_FRAMES)
 	rs.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_ULTRA if qname in ["ultra", "cinematic"] else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50, 300)
 	rs.environment_set_ssr_roughness_quality(RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_HIGH if cine else (RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_MEDIUM if not low else RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_DISABLED))
+	rs.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_ULTRA if qname in ["ultra", "cinematic"] else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50, 300)
 	rs.sub_surface_scattering_set_quality(RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_MEDIUM)
 	rs.environment_glow_set_use_bicubic_upscale(not low)
 	# Interior fixtures: shadows per preset, distance fade for perf
@@ -568,7 +570,7 @@ func apply_quality(qname: String) -> void:
 	for l in _lamp_lights:
 		if is_instance_valid(l):
 			l.visible = not low
-			l.shadow_enabled = cine
+			l.shadow_enabled = qname in ["ultra", "cinematic"]
 	# Probes
 	var probes_on := bool(p.get("reflection_probes", not low))
 	for pr in _extra_probes:

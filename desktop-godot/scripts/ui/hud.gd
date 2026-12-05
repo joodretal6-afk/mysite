@@ -56,6 +56,7 @@ var _tour_token := 0
 var _feed: Dictionary = {}
 var _feed_t := 3.0
 var _seen_events: Dictionary = {}
+var _mm_t := 0.0
 var _clock_t := 0.0
 var _room_id := ""
 
@@ -1078,7 +1079,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if photo_mode:
 		if k == KEY_ESCAPE:
 			stop_photo_mode()
-		elif k == KEY_F12 or k == KEY_ENTER:
+		elif k == KEY_F12 or k == KEY_ENTER or k == KEY_KP_ENTER:
 			save_photo()
 		get_viewport().set_input_as_handled()
 		return
@@ -1111,7 +1112,9 @@ func _on_focus(prompt: String) -> void:
 
 # ───────────────────────── tick ─────────────────────────
 func tick(delta: float) -> void:
-	if minimap and root.visible:
+	_mm_t -= delta
+	if minimap and root.visible and _mm_t <= 0.0:
+		_mm_t = 0.1
 		minimap.queue_redraw()
 	_clock_t -= delta
 	if _clock_t <= 0.0:
@@ -1130,6 +1133,11 @@ func tick(delta: float) -> void:
 
 func _update_clock() -> void:
 	var t := Time.get_datetime_dict_from_system()
+	var lt: Object = world.get_meta("lighting") if world and world.has_meta("lighting") else null
+	if lt and "_hour_override" in lt and float(lt._hour_override) >= 0.0:
+		var h := float(lt._hour_override)
+		clock_lbl.text = "%02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)]
+		return
 	clock_lbl.text = "%02d:%02d" % [t.hour, t.minute]
 
 func _refresh_feed() -> void:
@@ -1155,6 +1163,8 @@ func _refresh_feed() -> void:
 		if _seen_events.has(key):
 			continue
 		_seen_events[key] = true
+		if _seen_events.size() > 500:
+			_seen_events.erase(_seen_events.keys()[0])
 		if first:
 			continue
 		var data: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}

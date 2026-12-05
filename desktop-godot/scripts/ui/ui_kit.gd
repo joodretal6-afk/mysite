@@ -160,6 +160,7 @@ static func label(text: String, size: int = 17, color: Color = TEXT, weight: Str
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
+	l.text_direction = Control.TEXT_DIRECTION_RTL
 	if weight != "Regular":
 		l.add_theme_font_override("font", font(weight))
 	if wrap:

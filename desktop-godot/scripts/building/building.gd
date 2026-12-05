@@ -183,7 +183,7 @@ func _ceiling(parent: Node3D, x0: float, x1: float, z0: float, z1: float, spacin
 	var nx := maxi(1, int(round((x1 - x0) / spacing)))
 	var nz := maxi(1, int(round((z1 - z0) / spacing)))
 	var col := Color(1.0, 0.88, 0.74) if warm else Color(1.0, 0.95, 0.9)
-	var panel_mat := Mat.emissive(col, 2.2)
+	var panel_mat := Mat.emissive(col, 1.0)
 	var frame := Mat.aluminium()
 	var light_every := 1
 	if nx * nz > 6:
@@ -209,7 +209,7 @@ func _ceiling(parent: Node3D, x0: float, x1: float, z0: float, z1: float, spacin
 			l.spot_angle_attenuation = 0.9
 			l.spot_attenuation = 1.2
 			l.light_size = maxf(panel_size.x, panel_size.y)
-			l.light_specular = 0.25
+			l.light_specular = 0.5
 			if shadows and _shadow_budget > 0:
 				l.shadow_enabled = true
 				l.shadow_blur = 1.5
@@ -218,6 +218,18 @@ func _ceiling(parent: Node3D, x0: float, x1: float, z0: float, z1: float, spacin
 			l.add_to_group("hq_lights")
 			l.set_meta("fixture", "panel")
 			parent.add_child(l)
+			# weak upward bounce so the ceiling isn't a dark lid (one per 2 fixtures)
+			if k % 2 == 0:
+				var b := OmniLight3D.new()
+				b.position = Vector3(p.x, H - 0.6, p.z)
+				b.light_color = col
+				b.light_energy = 0.35
+				b.omni_range = 3.5
+				b.light_specular = 0.0
+				b.shadow_enabled = false
+				b.add_to_group("hq_lights")
+				b.set_meta("fixture", "bounce")
+				parent.add_child(b)
 
 func _baseboard(parent: Node3D, from: Vector3, to: Vector3, normal_off: Vector3) -> void:
 	var len := from.distance_to(to)
@@ -391,7 +403,7 @@ func _build_corridor() -> void:
 	_floor(g, 0, x_end, -CZ, CZ, Mat.get_mat("travertine"))
 	# darker stone border strips along the partitions
 	for s in [-1.0, 1.0]:
-		Furn.box(g, Vector3(x_end, 0.004, 0.3), Vector3(x_end * 0.5, 0.002, s * (CZ - 0.15)), Mat.get_mat("marble_dark"))
+		Furn.box(g, Vector3(x_end, 0.004, 0.3), Vector3(x_end * 0.5, 0.002, s * (CZ - 0.15)), Mat.get_mat("granite"))
 	# ceiling with linear light slots
 	Furn.box(g, Vector3(x_end, 0.08, 2 * CZ), Vector3(x_end * 0.5, H + 0.04, 0), Mat.get_mat("ceiling"))
 	var slot := Mat.emissive(Color(1.0, 0.95, 0.88), 2.5)
@@ -553,10 +565,57 @@ func _build_exterior() -> void:
 	mmi.multimesh = mm
 	var fm := Mat.get_mat("facade", Color(0.9, 0.95, 1.0), 1.0).duplicate() as StandardMaterial3D
 	fm.uv1_scale = Vector3.ONE / 14.0
+	# lit office windows at night (~30%, mixed 3000K/4500K); energy driven by Lighting
+	fm.emission_enabled = true
+	fm.emission = Color.WHITE
+	fm.emission_texture = _city_window_tex()
+	fm.emission_energy_multiplier = 0.0
 	mmi.material_override = fm
+	mmi.add_to_group("city_windows")
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.name = "Skyline"
 	g.add_child(mmi)
+	# sodium street lights far below (night only)
+	var sm := MultiMesh.new()
+	sm.transform_format = MultiMesh.TRANSFORM_3D
+	var sph := SphereMesh.new()
+	sph.radius = 1.0
+	sph.height = 2.0
+	sph.radial_segments = 6
+	sph.rings = 3
+	sm.mesh = sph
+	sm.instance_count = 900
+	for i in 900:
+		var ang := rng.randf() * TAU
+		var dist := rng.randf_range(60.0, 1500.0)
+		var sp := Vector3(cx + cos(ang) * dist, FLOOR_Y_GROUND + 6.0, sin(ang) * dist * 0.9)
+		sm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * rng.randf_range(1.2, 2.2)), sp))
+	var smi := MultiMeshInstance3D.new()
+	smi.multimesh = sm
+	var sodium := StandardMaterial3D.new()
+	sodium.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sodium.albedo_color = Color(1.0, 0.55, 0.18)
+	smi.material_override = sodium
+	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	smi.name = "StreetLights"
+	smi.add_to_group("night_only")
+	smi.visible = false
+	g.add_child(smi)
+
+static func _city_window_tex() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	img.fill(Color.BLACK)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	var warm := Color(1.0, 0.72, 0.42)
+	var cool := Color(1.0, 0.9, 0.78)
+	for cy in 16:
+		for cx in 16:
+			if rng.randf() < 0.3:
+				var c := (warm if rng.randf() < 0.55 else cool) * rng.randf_range(0.6, 1.0)
+				img.fill_rect(Rect2i(cx * 4, cy * 4, 3, 2), c)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 func _no_shadows(n: Node) -> void:
 	if n is GeometryInstance3D:

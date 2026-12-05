@@ -11,7 +11,7 @@ const MODULES := [
 	["Live", "res://scripts/live.gd"],
 	["Hud", "res://scripts/ui/hud.gd"],
 ]
-const SHOT_CAMS := ["reception", "corridor", "gm_office", "sales", "roof_view", "aerial"]
+const SHOT_CAMS := ["reception", "corridor", "gm_office", "sales", "warehouse", "roof_view", "aerial", "night_gm"]
 
 var registry: Dictionary = {}
 var offline: bool = false
@@ -34,14 +34,13 @@ func _ready() -> void:
 	await _load_registry()
 	set_meta("registry", registry)
 	set_meta("offline", offline)
-	_apply_settings()
-	var s := get_node_or_null("/root/Settings")
-	if s and s.has_signal("changed"):
-		s.changed.connect(_apply_settings)
 	for m in MODULES:
 		await _setup_module(m[0], m[1])
 	_ensure_environment()
 	_apply_settings()
+	var s := get_node_or_null("/root/Settings")
+	if s and s.has_signal("changed"):
+		s.changed.connect(_apply_settings)
 	_ready_done = true
 	_hide_loading()
 	if _shot_path != "":
@@ -133,9 +132,15 @@ func _apply_settings() -> void:
 		return
 	if s.has_method("apply_viewport"):
 		s.apply_viewport(get_viewport())
-	var we := _find_world_env(self)
-	if we and we.environment and s.has_method("apply_environment"):
-		s.apply_environment(we.environment)
+	# Single application path: Lighting owns the Environment and reads Settings.PRESETS.
+	var lighting := get_module("Lighting")
+	if lighting and lighting.has_method("apply_quality"):
+		lighting.apply_quality(str(s.quality))
+	else:
+		var we := _find_world_env(self)
+		if we and we.environment and s.has_method("apply_environment"):
+			s.apply_environment(we.environment)
+
 	var cam := get_viewport().get_camera_3d()
 	if cam and "fov" in s:
 		cam.fov = s.fov
@@ -232,8 +237,8 @@ func shot_transform(preset: String) -> Array:
 			return [Vector3(rx0 + 1.2, 1.65, float(r.z0) * 0.55 + float(r.z1) * 0.45 - 2.0), Vector3(rx1, 1.3, 0.0)]
 		"corridor":
 			return [Vector3(-11.0, 1.65, -0.9), Vector3(-11.0 + 30.0, 1.5, 0.35)]
-		"gm_office", "sales":
-			var id := "executive" if preset == "gm_office" else "sales"
+		"gm_office", "sales", "warehouse", "night_gm":
+			var id := "executive" if preset in ["gm_office", "night_gm"] else preset
 			var r := _room_or_default(id, {"x0": 80.0, "x1": 92.0, "z0": cz, "z1": cz + 9.0})
 			var x0 := float(r.x0); var x1 := float(r.x1); var z0 := float(r.z0); var z1 := float(r.z1)
 			var north := z1 > 0.0 and z0 >= 0.0
@@ -266,6 +271,10 @@ func _do_screenshot() -> void:
 	add_child(cam)
 	var t: Array = shot_transform(_shot_cam if _shot_cam in SHOT_CAMS else "gm_office")
 	cam.look_at_from_position(t[0], t[1], Vector3.UP)
+	if _shot_cam == "night_gm":
+		var lt := get_module("Lighting")
+		if lt and lt.has_method("set_hour"):
+			lt.set_hour(22.0)
 	cam.make_current()
 	var pl := get_module("Player")
 	if pl is Node:

@@ -3,6 +3,11 @@ extends Node
 
 signal logged_in
 signal request_failed(path: String, message: String)
+signal session_expired
+
+const CRED_PATH := "user://cred.bin"
+const LOGIN_TIMEOUT := 75.0   # Render free tier cold start can take ~60 s
+const LOGIN_RETRIES := 3
 
 const CFG_PATH := "user://settings.cfg"
 const OfflineDataScript := preload("res://scripts/offline_data.gd")
@@ -25,11 +30,25 @@ func _ready() -> void:
 func is_logged_in() -> bool:
 	return offline or cookie != ""
 
+func _cred_key() -> String:
+	return (OS.get_unique_id() + "|hq-desktop").sha256_text()
+
 func saved_password() -> String:
 	var c := ConfigFile.new()
-	if FileAccess.file_exists(CFG_PATH) and c.load(CFG_PATH) == OK and bool(c.get_value("account", "remember", false)):
-		return Marshalls.base64_to_utf8(str(c.get_value("account", "secret", "")))
-	return ""
+	if not (FileAccess.file_exists(CFG_PATH) and c.load(CFG_PATH) == OK and bool(c.get_value("account", "remember", false))):
+		return ""
+	if not FileAccess.file_exists(CRED_PATH):
+		return ""
+	var f := FileAccess.open_encrypted_with_pass(CRED_PATH, FileAccess.READ, _cred_key())
+	if f == null:
+		return ""
+	var pw := f.get_pascal_string()
+	f.close()
+	return pw
+
+func _clear_password() -> void:
+	if FileAccess.file_exists(CRED_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CRED_PATH))
 
 func _persist(user: String, password: String, remember: bool) -> void:
 	var c := ConfigFile.new()
@@ -38,10 +57,15 @@ func _persist(user: String, password: String, remember: bool) -> void:
 	c.set_value("account", "server_url", base_url)
 	c.set_value("account", "username", user)
 	c.set_value("account", "remember", remember)
+	if c.has_section_key("account", "secret"):
+		c.erase_section_key("account", "secret")   # legacy plain/base64 storage
 	if remember:
-		c.set_value("account", "secret", Marshalls.utf8_to_base64(password))
-	elif c.has_section_key("account", "secret"):
-		c.erase_section_key("account", "secret")
+		var f := FileAccess.open_encrypted_with_pass(CRED_PATH, FileAccess.WRITE, _cred_key())
+		if f:
+			f.store_pascal_string(password)
+			f.close()
+	else:
+		_clear_password()
 	c.save(CFG_PATH)
 	var s := get_node_or_null("/root/Settings")
 	if s:
@@ -65,8 +89,16 @@ func login(base: String, user: String, password: String, remember: bool = false)
 	base_url = _norm_base(base)
 	username = user
 	cookie = ""
-	var r := await _request("/admin/login", HTTPClient.METHOD_POST, {"username": user, "password": password}, true)
-	var code: int = r.get("code", 0)
+	var r: Dictionary = {}
+	var code := 0
+	for attempt in LOGIN_RETRIES:
+		r = await _request("/admin/login", HTTPClient.METHOD_POST, {"username": user, "password": password}, true, LOGIN_TIMEOUT)
+		code = int(r.get("code", 0))
+		# 0 = timeout/no connection, 502/503/504 = Render still waking up → retry
+		if code != 0 and code not in [502, 503, 504]:
+			break
+		if attempt < LOGIN_RETRIES - 1:
+			await get_tree().create_timer(3.0).timeout
 	if code == 0:
 		last_error = "تعذّر الوصول للسيرفر — تأكد من الاتصال بالإنترنت أو من عنوان السيرفر"
 		return false
@@ -120,6 +152,8 @@ func get_bytes(path: String) -> PackedByteArray:
 	var r := await _request(path, HTTPClient.METHOD_GET, null)
 	if int(r.get("code", 0)) >= 200 and int(r.get("code", 0)) < 300:
 		return r.get("bytes", PackedByteArray())
+	if int(r.get("code", 0)) == 401:
+		_on_unauthorized()
 	return PackedByteArray()
 
 func _result(path: String, r: Dictionary) -> Dictionary:
@@ -129,14 +163,34 @@ func _result(path: String, r: Dictionary) -> Dictionary:
 		return j
 	if code >= 200 and code < 300 and j is Array:
 		return {"ok": true, "items": j}
+	if code == 401 and not offline:
+		_on_unauthorized()
+		return {}
 	last_error = "HTTP %d %s" % [code, path]
+	if code == 0 and int(r.get("result", 0)) in [HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR, HTTPRequest.RESULT_CANT_CONNECT, HTTPRequest.RESULT_CANT_RESOLVE]:
+		last_error = "تعذّر الاتصال الآمن بالسيرفر (شهادة/بروكسي)" if int(r.get("result", 0)) == HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR else "تعذّر الوصول للسيرفر"
 	push_warning("Api: " + last_error)
 	request_failed.emit(path, last_error)
+	# keep the server's own error message (e.g. {ok:false,error:"..."} with 400/404)
+	if j is Dictionary and code != 0:
+		return {"ok": false, "error": (j as Dictionary).get("error", last_error), "__status": code}
 	return {}
 
-func _request(path: String, method: int, body: Variant, capture_cookie: bool = true) -> Dictionary:
+## Session expired: drop the cookie and return to the login screen.
+func _on_unauthorized() -> void:
+	if cookie == "" and get_tree().current_scene and get_tree().current_scene.scene_file_path.ends_with("boot.tscn"):
+		return
+	cookie = ""
+	last_error = "انتهت الجلسة — سجّل الدخول مرة ثانية"
+	push_warning("Api: 401, session expired")
+	session_expired.emit()
+	var tree := get_tree()
+	if tree.current_scene == null or not tree.current_scene.scene_file_path.ends_with("boot.tscn"):
+		tree.call_deferred("change_scene_to_file", "res://scenes/boot.tscn")
+
+func _request(path: String, method: int, body: Variant, capture_cookie: bool = true, tmo: float = -1.0) -> Dictionary:
 	var http := HTTPRequest.new()
-	http.timeout = timeout_sec
+	http.timeout = tmo if tmo > 0.0 else timeout_sec
 	http.use_threads = true
 	add_child(http)
 	var headers := PackedStringArray(["Accept: application/json", "User-Agent: HQ-Desktop/1.0"])
@@ -157,11 +211,11 @@ func _request(path: String, method: int, body: Variant, capture_cookie: bool = t
 	var rh: PackedStringArray = res[2]
 	var bytes: PackedByteArray = res[3]
 	if result != HTTPRequest.RESULT_SUCCESS:
-		return {"code": 0}
+		return {"code": 0, "result": result}
 	if capture_cookie:
 		_store_cookies(rh)
 	var out := {"code": code, "bytes": bytes}
-	var txt := bytes.get_string_from_utf8()
+	var txt := bytes.get_string_from_utf8().strip_edges().trim_prefix("\ufeff")
 	if txt.length() > 0 and (txt[0] == "{" or txt[0] == "["):
 		out["json"] = JSON.parse_string(txt)
 	return out
@@ -175,10 +229,23 @@ func _store_cookies(headers: PackedStringArray) -> void:
 	var changed := false
 	for h in headers:
 		if h.to_lower().begins_with("set-cookie:"):
-			var pair := h.substr(11).strip_edges().split(";")[0]
+			var attrs := h.substr(11).strip_edges().split(";")
+			var pair := attrs[0].strip_edges()
 			var i := pair.find("=")
 			if i > 0:
-				jar[pair.substr(0, i)] = pair.substr(i + 1)
+				var cname := pair.substr(0, i)
+				var cval := pair.substr(i + 1)
+				var expired := cval == ""
+				for at in attrs:
+					var a := (at as String).strip_edges().to_lower()
+					if a.begins_with("max-age=") and a.substr(8).to_int() <= 0:
+						expired = true
+					elif a.begins_with("expires=") and a.contains("1970"):
+						expired = true
+				if expired:
+					jar.erase(cname)
+				else:
+					jar[cname] = cval
 				changed = true
 	if changed:
 		var parts: Array = []

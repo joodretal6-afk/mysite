@@ -41,6 +41,8 @@ func build(e: Dictionary, scene: PackedScene, female: bool, is_walker: bool, qua
 		elif c is GeometryInstance3D:
 			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if quality == "low" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			(c as GeometryInstance3D).lod_bias = 0.6 if quality == "low" else 1.0
+			if c is MeshInstance3D:
+				_fix_materials(c as MeshInstance3D, quality)
 	if skel:
 		var hi := skel.find_bone("Hips")
 		if hi < 0:
@@ -116,14 +118,41 @@ func _make_body() -> void:
 	add_child(body)
 	cs.position = Vector3(0, 0.88, 0)
 
+## Skin gets subsurface scattering; dark clothing is lifted a little so it never reads as a black silhouette.
+func _fix_materials(mi: MeshInstance3D, quality: String) -> void:
+	if mi.mesh == null:
+		return
+	for k in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(k) as StandardMaterial3D
+		if m == null:
+			continue
+		var n := m.resource_name.to_lower()
+		var dm := m.duplicate() as StandardMaterial3D
+		if n == "skin" or n == "mouth":
+			dm.subsurf_scatter_enabled = quality != "low"
+			dm.subsurf_scatter_strength = 0.3
+			dm.roughness = 0.55
+		elif n.contains("suit") or n.contains("outfit") or n.contains("shirt") or n.contains("trousers") or n.contains("gele"):
+			dm.roughness = 0.9
+			dm.rim_enabled = true
+			dm.rim = 0.2
+			dm.rim_tint = 0.7
+			if dm.albedo_texture == null and dm.albedo_color.get_luminance() < 0.12:
+				dm.albedo_color = dm.albedo_color.lerp(Color(0.25, 0.25, 0.28), 0.5)
+			else:
+				dm.albedo_color = Color(1.25, 1.25, 1.25)
+		elif n.contains("leather"):
+			dm.roughness = 0.45
+		mi.set_surface_override_material(k, dm)
+
 ## Hijab: soft fabric shell around the head + drape over the shoulders, follows the Head bone.
 func _add_hijab(e: Dictionary) -> void:
 	var head := skel.find_bone("Head")
 	var top := skel.find_bone("HeadTop_End")
 	if head < 0:
 		return
-	var palette := [Color(0.12, 0.13, 0.16), Color(0.36, 0.27, 0.24), Color(0.55, 0.47, 0.42), Color(0.2, 0.26, 0.33),
-		Color(0.42, 0.3, 0.35), Color(0.62, 0.6, 0.58), Color(0.26, 0.31, 0.27)]
+	var palette := [Color(0.3, 0.3, 0.34), Color(0.5, 0.38, 0.33), Color(0.68, 0.6, 0.54), Color(0.32, 0.4, 0.5),
+		Color(0.58, 0.42, 0.48), Color(0.78, 0.76, 0.72), Color(0.4, 0.47, 0.41)]
 	var col: Color = palette[abs(str(e.get("id", "")).hash()) % palette.size()]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col

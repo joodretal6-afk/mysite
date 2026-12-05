@@ -75,9 +75,9 @@ func apply_quality(q: String) -> void:
 	if rect == null:
 		return
 	rect.visible = q != "low"
-	mat.set_shader_parameter("grain", 0.022 if q == "cinematic" else 0.014)
-	mat.set_shader_parameter("vignette", 0.26 if q == "cinematic" else 0.18)
-	mat.set_shader_parameter("aberration", 0.0018 if q == "cinematic" else 0.0008)
+	mat.set_shader_parameter("grain", 0.012 if q == "cinematic" else 0.008)
+	mat.set_shader_parameter("vignette", 0.18 if q == "cinematic" else 0.15)
+	mat.set_shader_parameter("aberration", 0.0012 if q == "cinematic" else 0.0)
 	_apply_dof()
 
 func _apply_dof() -> void:

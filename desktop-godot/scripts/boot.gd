@@ -258,6 +258,9 @@ func _prefill() -> void:
 	_remember.button_pressed = s.remember if s else false
 	if api and _remember.button_pressed:
 		_pass.text = api.saved_password()
+	if api and str(api.last_error).begins_with("انتهت"):
+		_err.text = str(api.last_error)
+		_err.visible = true
 	if _user.text == "":
 		_user.grab_focus()
 	elif _pass.text == "":
