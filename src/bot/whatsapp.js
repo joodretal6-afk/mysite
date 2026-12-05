@@ -15,20 +15,32 @@ import { handleInboundOptOut } from "../features/whatsapp.js";
 import { effectiveConfig, trainingAddendum } from "./botTraining.js";   // 🎓 أسعار/قواعد المالك الحية
 import { captureInbound as captureFollowupReply } from "./followups.js";   // 📋 ردود متابعة الطلبات الناقصة
 
+// 📲 أكثر من رقم واتساب: WHATSAPP_NUMBERS="phoneId:pageId,phoneId:pageId" — كل رقم بيرد بأسعار وعروض صفحته
+export function waNumbers() {
+  const m = {};
+  for (const part of String(process.env.WHATSAPP_NUMBERS || "").split(/[,\n;]+/)) {
+    const [ph, pg] = part.split(":").map(x => String(x || "").trim());
+    if (/^\d+$/.test(ph)) m[ph] = /^\d+$/.test(pg || "") ? pg : "";
+  }
+  if (CONFIG.WHATSAPP_PHONE_ID && !(CONFIG.WHATSAPP_PHONE_ID in m)) m[CONFIG.WHATSAPP_PHONE_ID] = CONFIG.WHATSAPP_PAGE_ID || "";
+  return m;
+}
 export function whatsappEnabled() {
-  return Boolean(CONFIG.WHATSAPP_TOKEN && CONFIG.WHATSAPP_PHONE_ID);
+  return Boolean(CONFIG.WHATSAPP_TOKEN && Object.keys(waNumbers()).length);
 }
 
 // الصفحة التي تُستخدم معرفتها (الأسعار/العروض) لمحادثات واتساب — نُرجع {id, cfg}
-function waPage() {
-  let id = (CONFIG.WHATSAPP_PAGE_ID && PAGES[CONFIG.WHATSAPP_PAGE_ID]) ? CONFIG.WHATSAPP_PAGE_ID : null;
+function waPage(phoneId) {
+  const mapped = phoneId ? waNumbers()[String(phoneId)] : "";
+  let id = (mapped && PAGES[mapped]) ? mapped : (CONFIG.WHATSAPP_PAGE_ID && PAGES[CONFIG.WHATSAPP_PAGE_ID]) ? CONFIG.WHATSAPP_PAGE_ID : null;
   if (!id) id = Object.keys(PAGES).find(pid => !CONFIG.DISABLED_PAGES.includes(pid));
   return id ? { id, cfg: PAGES[id] } : null;
 }
 
-export async function sendWhatsApp(to, text) {
+export async function sendWhatsApp(to, text, phoneId = null) {
   if (!whatsappEnabled()) return;
-  const url = `https://graph.facebook.com/${CONFIG.GRAPH_VERSION}/${CONFIG.WHATSAPP_PHONE_ID}/messages`;
+  const from = phoneId && waNumbers()[String(phoneId)] !== undefined ? String(phoneId) : (CONFIG.WHATSAPP_PHONE_ID || Object.keys(waNumbers())[0]);
+  const url = `https://graph.facebook.com/${CONFIG.GRAPH_VERSION}/${from}/messages`;
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -50,9 +62,10 @@ async function saveMem(kv, from, mem) {
 }
 
 // معالجة رسالة واتساب واحدة
-export async function handleWhatsAppMessage(msg, contactName, kv) {
+export async function handleWhatsAppMessage(msg, contactName, kv, phoneId = null) {
   if (CONFIG.GLOBAL_PAUSE) return;   // 🛑 إيقاف عام للبوت
-  const p = waPage();
+  if (phoneId && waNumbers()[String(phoneId)] === undefined) return;   // رقم مش مربوط عنا
+  const p = waPage(phoneId);
   if (!p) return;
   let page = p.cfg;
   try { page = effectiveConfig(p.id) || p.cfg; } catch {}
@@ -65,7 +78,8 @@ export async function handleWhatsAppMessage(msg, contactName, kv) {
   // الحملات التسويقية فوراً (رسمياً)، ونكمّل الرد العادي.
   try { handleInboundOptOut({ page_id: p.id, phone: from, text }); } catch (e) { console.error("optout:", e && e.message); }
 
-  const mem = await loadMem(kv, from);
+  const memKey = phoneId && String(phoneId) !== String(CONFIG.WHATSAPP_PHONE_ID) ? `${phoneId}:${from}` : from;   // كل رقم إله محادثته
+  const mem = await loadMem(kv, memKey);
   mem.history = mem.history || [];
   mem.cart = mem.cart || {};
   mem.history.push({ role: "user", text });
@@ -78,7 +92,7 @@ export async function handleWhatsAppMessage(msg, contactName, kv) {
     reply = await askAI(mem.history, text, null, page, mem, { area: mem.area, phone: mem.phone }, extra);
   } catch (e) { console.error("WA askAI:", e && e.message); }
   mem.history.push({ role: "model", text: reply });
-  await sendWhatsApp(from, reply);
+  await sendWhatsApp(from, reply, phoneId);
 
   // استخراج الطلب وحفظه (تحديث حي مثل الماسنجر)
   try {
@@ -127,5 +141,5 @@ export async function handleWhatsAppMessage(msg, contactName, kv) {
     }
   } catch (e) { console.error("WA extract:", e && e.message); }
 
-  await saveMem(kv, from, mem);
+  await saveMem(kv, memKey, mem);
 }

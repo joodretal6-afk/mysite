@@ -420,7 +420,7 @@ app.post("/whatsapp", async (req, res) => {
         const contactName = value.contacts?.[0]?.profile?.name || "";
         for (const msg of value.messages || []) {
           if (msg.type === "text") {
-            await handleWhatsAppMessage(msg, contactName, SESSIONS_KV)
+            await handleWhatsAppMessage(msg, contactName, SESSIONS_KV, value.metadata?.phone_number_id || null)
               .catch(e => console.error("WA handle:", e && e.message));
           }
         }
