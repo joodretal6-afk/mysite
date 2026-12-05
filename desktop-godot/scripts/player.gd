@@ -128,6 +128,12 @@ func set_input_enabled(on: bool) -> void:
 		velocity.x = 0.0
 		velocity.z = 0.0
 
+func _notification(what: int) -> void:
+	# After Alt-Tab: never re-capture over an open panel; otherwise wait for a click.
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if DisplayServer.get_name() != "headless" and (not input_enabled or what == NOTIFICATION_APPLICATION_FOCUS_OUT):
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled:
 		return

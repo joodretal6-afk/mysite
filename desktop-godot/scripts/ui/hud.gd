@@ -802,19 +802,28 @@ func _approval_card(action: Dictionary) -> void:
 	var ok_b: Button = UI.accent_button("✔ موافق، نفّذ", Callable(), UI.OK)
 	var no_b: Button = UI.button("✕ إلغاء", Callable())
 	ok_b.pressed.connect(func() -> void:
+		if bool(action.get("sensitive", false)) and ok_b.text != "⚠️ أكّد مرة ثانية":
+			ok_b.text = "⚠️ أكّد مرة ثانية"
+			return
 		ok_b.disabled = true
 		no_b.disabled = true
 		status.text = "… جاري التنفيذ"
 		var api := _api()
 		var res: Dictionary = {}
+		var apath := str(action.get("path", ""))
+		if not apath.begins_with("/admin/") or apath.contains(".."):
+			res = {"ok": false, "error": "مسار غير مسموح"}
+			api = null
 		if api:
 			var body: Variant = action.get("body", {})
 			if str(action.get("method", "POST")).to_upper() == "GET":
 				res = await api.get_json(str(action.get("path", "")))
 			else:
 				res = await api.post_json(str(action.get("path", "")), body if body is Dictionary else {})
+		if not is_instance_valid(status):
+			return
 		var good: bool = not res.is_empty() and res.get("ok", true) != false
-		status.text = "✅ تم التنفيذ" if good else "❌ فشل: " + str(res.get("error", "خطأ بالاتصال"))
+		status.text = ("✅ تم التنفيذ" + (" #%s" % str(res.get("id")) if res.get("id") != null else "")) if good else "❌ فشل: " + str(res.get("error", "خطأ بالاتصال"))
 		status.add_theme_color_override("font_color", UI.OK if good else UI.DANGER)
 		toast(status.text, 3.0, UI.OK if good else UI.DANGER))
 	no_b.pressed.connect(func() -> void:

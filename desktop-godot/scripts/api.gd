@@ -136,6 +136,13 @@ func get_json(path: String) -> Dictionary:
 		await get_tree().process_frame
 		return OfflineDataScript.answer_get(path)
 	var r := await _request(path, HTTPClient.METHOD_GET, null)
+	# GETs are idempotent: retry transient failures (no connection / Render waking up)
+	for attempt in 2:
+		var c := int(r.get("code", 0))
+		if c != 0 and c not in [502, 503, 504]:
+			break
+		await get_tree().create_timer(1.5 * (attempt + 1)).timeout
+		r = await _request(path, HTTPClient.METHOD_GET, null)
 	return _result(path, r)
 
 func post_json(path: String, body: Dictionary = {}) -> Dictionary:

@@ -401,9 +401,9 @@ func _apply_night_lights() -> void:
 func _night_sky() -> ProceduralSkyMaterial:
 	var m := ProceduralSkyMaterial.new()
 	m.sky_top_color = Color(0.008, 0.012, 0.03)
-	m.sky_horizon_color = Color(0.22, 0.15, 0.1)
+	m.sky_horizon_color = Color(0.3, 0.2, 0.14)
 	m.sky_curve = 0.06
-	m.sky_energy_multiplier = 0.75
+	m.sky_energy_multiplier = 1.0
 	m.ground_bottom_color = Color(0.02, 0.015, 0.012)
 	m.ground_horizon_color = Color(0.16, 0.11, 0.08)
 	m.ground_curve = 0.04
