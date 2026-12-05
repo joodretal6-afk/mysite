@@ -333,7 +333,7 @@
     // double-sided-ish: a second panel on the back
     var p2 = panel(640, 180, Math.min(3.4, span - 0.6), 0, hh - 0.35, 0, Math.PI, drawArch, false);
     p2.grp.parent && p2.grp.parent.remove(p2.grp); g.add(p2.grp); p2.grp.position.set(0, hh - 0.35, 0); p2.grp.rotation.y = Math.PI;
-    S.arch = { g: g };
+    S.arch = { g: g, panels: [p, p2] };
   }
   function drawArch(c, w, h) {
     bg(c, w, h, "#101826", "#070b12"); setRTL(c);
@@ -470,14 +470,8 @@
   function redrawDynamic() {
     [S.xp, S.boss, S.chal, S.comboP].forEach(function (p) { if (p) p.redraw(); });
     try { if (S.flame && S.flame.lab) S.flame.lab.redraw(); } catch (e) {}
-    S.panels.forEach(function (p) { /* arch panels tagged via draw */ });
-    // arch + flame label
-    try { if (S.arch) { /* arch panels already in S.panels, redraw score panels */ } } catch (e) {}
-    // redraw arch score panels specifically
-    S.panels.forEach(function (p) { });
-    redrawArch();
+    try { if (S.arch && S.arch.panels) S.arch.panels.forEach(function (p) { p.redraw(); }); } catch (e) {}
   }
-  function redrawArch() { S.panels.forEach(function (p) { }); }
 
   /* ============ TICK ============ */
   M.tick = function (dt, t) {
