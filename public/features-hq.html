@@ -215,7 +215,7 @@
   #roomLabel { top:auto; left:auto; right:18px; bottom:248px; transform:none; width:220px; text-align:center; font-size:13px; font-weight:700; color:var(--ivory); background:var(--glass); border:0; box-shadow:var(--ring); padding:5px 12px; border-radius:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #miniMap { right:18px; bottom:18px; filter:drop-shadow(0 10px 22px rgba(0,0,0,.6)); }
   /* لوحة المستوى والمهام */
-  #engHud { top:74px; right:14px; width:300px; background:var(--glass); border:0; box-shadow:var(--ring); border-radius:var(--r); padding:11px 13px 12px; font-size:13px; }
+  #engHud { top:calc(74px + var(--tbOff, 0px)); right:14px; width:300px; background:var(--glass); border:0; box-shadow:var(--ring); border-radius:var(--r); padding:11px 13px 12px; font-size:13px; }
   #engHud .eh-top b { color:var(--gold2); font-size:14px; font-weight:800; }
   #engHud button { border:0; background:rgba(255,255,255,.06); border-radius:8px; padding:3px 8px; transition:background .15s; }
   #engHud button:hover { background:rgba(240,217,164,.16); }
@@ -230,7 +230,7 @@
   #ehMissions li.trk { outline:0; background:linear-gradient(90deg,rgba(212,181,122,.04),rgba(212,181,122,.16)); box-shadow:inset -3px 0 0 var(--gold); }
   #ehMissions button.go { border:0; background:rgba(212,181,122,.16); color:var(--gold2); }
   /* شريط الوجهة */
-  #questBar { top:74px; background:var(--glass); border:0; box-shadow:var(--ring); border-radius:22px; padding:7px 16px; font-size:14px; gap:10px; }
+  #questBar { top:calc(74px + var(--tbOff, 0px)); background:var(--glass); border:0; box-shadow:var(--ring); border-radius:22px; padding:7px 16px; font-size:14px; gap:10px; }
   #questBar .arr { color:var(--gold2); font-size:18px; }
   #questBar b { color:var(--ivory); font-weight:700; }
   #engCards { top:120px; }
@@ -255,7 +255,7 @@
   #blFab { left:18px !important; bottom:18px !important; z-index:6 !important; background:var(--glass) !important; color:var(--ivory) !important; font:500 13.5px "Tajawal","Segoe UI",Tahoma,sans-serif !important; box-shadow:var(--ring) !important; border-radius:22px !important; padding:9px 14px !important; }
   #blFab b { background:#c9463d !important; font-weight:700; }
   #blPanel { background:var(--panel) !important; font-family:"Tajawal","Segoe UI",Tahoma,sans-serif !important; box-shadow:var(--ring), 0 30px 80px rgba(0,0,0,.6) !important; }
-  #slHud { top:74px !important; background:var(--glass) !important; border:0 !important; box-shadow:var(--ring) !important; font-family:"Tajawal","Segoe UI",Tahoma,sans-serif !important; }
+  #slHud { top:calc(74px + var(--tbOff, 0px)) !important; background:var(--glass) !important; border:0 !important; box-shadow:var(--ring) !important; font-family:"Tajawal","Segoe UI",Tahoma,sans-serif !important; }
   /* عدّاد الأداء: صغير وهادي فوق اليسار */
   #hqFps { top:16px; left:16px; font:500 11px ui-monospace,Menlo,monospace; color:var(--mute); background:var(--glass); padding:5px 9px; border-radius:9px; box-shadow:var(--ring); max-width:210px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:rtl; }
   /* شاشة البداية والتحميل */
@@ -296,6 +296,7 @@
   <button id="qBtn" title="الإعدادات (G)">⚙️ الإعدادات</button>
   <button id="mapBtn" title="انتقال سريع">🗺️ انتقال سريع</button>
   <button id="salesBtn" title="طابق المبيعات (المتاجر والزباين)" onclick="window.__hqSales && (window.__hqSales.state().onFloor ? window.__hqSales.goHQ() : window.__hqSales.goSales())">🛍️ طابق المبيعات</button>
+  <button id="dirBtn" title="دليل الأقسام بالترتيب (J)" onclick="window.__hqLayout && window.__hqLayout.open()">🧭 الدليل</button>
   <button id="phoneBtn" title="التلفون (P)">📱 التلفون <span id="phoneBadge"></span></button>
   <button id="secBtn" title="استدعاء السكرتيرة (B)">🔔 السكرتيرة</button>
   <button id="purBtn" title="خانة المشتريات">🛒 المشتريات</button>
@@ -387,6 +388,7 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { clone as skelClone } from "three/addons/utils/SkeletonUtils.js";
 
 const API = "/admin/f-api/hq";
+window.__hqMods = window.__hqMods || []; window.__hqModsDriven = true;   // ✨ وحدات المقر الإضافية بيشغّلها الحلقة الرئيسية
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
 const n2 = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-US");
@@ -1807,8 +1809,10 @@ function buildWorld() {
   // ═════════ المخطط: يُبنى من سجل الأقسام ═════════
   const DEPTH = 12, CZ = 3;   // عمق الغرف، نصف عرض الممر
   const WIDE = { executive: 16, warehouse: 16, shipping: 14, meeting: 22, games: 12 };
-  const NORTH = ["sales", "service", "crm", "accounting", "meeting", "executive"];
-  const SOUTH = ["marketing", "ads", "hr", "tech", "development", "operations", "procurement", "warehouse", "shipping"];
+  // 🧭 تسلسل منطقي: الشمال = رحلة الزبون (تسويق ← إعلانات ← مبيعات ← خدمة ← علاقات ← تصدير) ثم الإدارة
+  //               الجنوب = رحلة الطلب (مستودع ← مشتريات ← شحن ← محاسبة ← عمليات) ثم الدعم، والترفيه آخر إشي
+  const NORTH = ["marketing", "ads", "sales", "service", "crm", "export", "staff", "meeting", "executive"];
+  const SOUTH = ["warehouse", "procurement", "shipping", "accounting", "operations", "hr", "tech", "botlab", "development"];
   const list = (ids) => ids.map(id => deptOf(id)).filter(Boolean);
   // أي قسم جديد بالسجل مش موجود بالقوائم بينضاف تلقائياً للجهة الأقصر
   const placed = new Set([...NORTH, ...SOUTH, "reception"]);
@@ -1816,8 +1820,9 @@ function buildWorld() {
   const north = list(NORTH), south = list(SOUTH);
   // 🎱 صالة البلياردو (غرفة ترفيه، مش قسم)
   const GAMES = { id: "games", name: "صالة البلياردو", kind: "games", employees: [] };
-  extra.forEach(d => (north.length <= south.length ? north : south).push(d));
-  (north.length <= south.length ? north : south).push(GAMES);
+  const wsum = (a) => a.reduce((t, d) => t + (WIDE[d.id] || 11), 0);
+  extra.forEach(d => (wsum(north) <= wsum(south) ? north : south).push(d));
+  south.push(GAMES);   // 🎱 الترفيه آخر الممر
   const X0 = -12;
   const layout = (arr, side) => { let x = X0; return arr.map(d => { const w = WIDE[d.id] || 11; const r = { d, x0: x, x1: x + w, z0: side > 0 ? CZ : -CZ - DEPTH, z1: side > 0 ? CZ + DEPTH : -CZ, side }; x += w; return r; }); };
   const rooms = [...layout(north, 1), ...layout(south, -1)];
@@ -4001,7 +4006,7 @@ function buildWorld() {
       setPrompt(voice.emp ? `🔴 بتحكي مع ${esc(voice.emp.name)} — احكي عادي · <kbd>E</kbd>إنهاء` : focus ? `<kbd>E</kbd>${esc(focus.label)}` : null);
       const r = roomAt(obj.position.x, obj.position.z); if (r.id !== curRoom) { curRoom = r.id; $("roomLabel").textContent = r.name; }
     } else setPrompt(null);
-    updateWalkers(dt); updatePlayerBody(dt); updateBilliards(dt); updateQuest(dt); if (window.__hqSalesTick) try { window.__hqSalesTick(dt, pp); } catch (e) { console.warn("sales", e && e.message); }
+    updateWalkers(dt); updatePlayerBody(dt); updateBilliards(dt); updateQuest(dt); if (window.__hqSalesTick) try { window.__hqSalesTick(dt, pp); } catch (e) { console.warn("sales", e && e.message); } modsTick(dt);
     if (now - (frame.lastSnd || 0) > 100) { frame.lastSnd = now; let ne = 99; for (const p of Object.values(empPeople)) ne = Math.min(ne, Math.hypot(pp.x - p.g.position.x, pp.z - p.g.position.z)); SND.tick(curRoom, ne); }
     if (post.active && post.composer) {
       try { post.grade.uniforms.uTime.value = (now % 60000) / 1000; post.composer.render(dt); }
@@ -4015,6 +4020,27 @@ function buildWorld() {
   // 🛍️ أدوات بناء طابق المبيعات (public/hq-sales.js)
   window.__hqSalesCtx = { realPerson: async (p, spec) => { const g = await buildAvatar(spec); if (p.gone) { if (!g.fbx) disposeTree(g.scene); return p; } attachAvatar(p, g); p.ownAvatar = g.fbx ? null : g.scene; return p; }, disposeTree, THREE, scene, camera, controls, M, box, kit, label, canvasTex, floor, wallX, wallZ, human, people, interact, colliders, H, EYE, GOLD, plant, toast, esc,
     teleport: (x, z, ry) => { sitting = false; controls.getObject().position.set(x, EYE, z); camera.rotation.set(0, ry || 0, 0); }, reception: { x0: -26, x1: X0, z0: ZS, z1: ZN } };
+  // 🧭 بيانات الغرف للوحدات (الاسم، الأيقونة، الباب، المستطيل) + الصوت والرسام
+  { const ICON = { marketing: "📣", ads: "🎯", sales: "💰", service: "🎧", crm: "🤝", export: "📤", staff: "🧑‍💼", meeting: "📅", executive: "👔", warehouse: "📦", procurement: "🛒", shipping: "🚚", accounting: "🧾", operations: "⚙️", hr: "👥", tech: "💻", botlab: "🤖", development: "🧪", games: "🎱", reception: "🛎️", lounge: "☕", lounge2: "☕" };
+    const C = window.__hqSalesCtx;
+    C.rooms = [{ id: "reception", name: "الاستقبال", icon: ICON.reception, x0: -26, x1: X0, z0: ZS, z1: ZN, side: 0, door: null },
+      ...rooms.map(r => ({ id: r.d.id, name: r.d.name, icon: ICON[r.d.id] || "🏢", x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, side: r.side, door: r.door ? { x: r.door.x, z: r.side > 0 ? CZ : -CZ, zIn: r.door.zIn, zOut: r.door.zOut } : { x: (r.x0 + r.x1) / 2, z: r.side > 0 ? CZ : -CZ, zIn: r.side > 0 ? CZ + 1 : -CZ - 1, zOut: r.side > 0 ? CZ - 1.3 : -CZ + 1.3 } }))];
+    Object.assign(C, { SND, renderer, CZ, XEND, X0, QUALITY: () => QUALITY, sitting: () => sitting, spots }); }
+  // ✨ مشغّل الوحدات: init مرة وحدة بعد ما يجهز المشهد، tick كل إطار، وأي وحدة بتضرب خطأ بتنطفي لحالها
+  const MODS = { t: 0, errs: new Map() };
+  function modsTick(dt) {
+    const list = window.__hqMods; if (!list || !list.length || !window.__hq) return;
+    MODS.t += dt;
+    for (let i = 0; i < list.length; i++) { const m = list[i]; if (!m || m.__dead) continue;
+      if (!m.__on) { m.__on = true; try { if (m.init && m.init(window.__hqSalesCtx) === false) { m.__dead = true; continue; } renderer.shadowMap.needsUpdate = true; } catch (e) { m.__dead = true; console.warn("hq-mod init", m.name, e && e.message); try { m.dispose && m.dispose(); } catch {} continue; } }
+      try { if (m.tick) m.tick(dt, MODS.t); }
+      catch (e) { const n = (MODS.errs.get(m) || 0) + 1; MODS.errs.set(m, n); console.warn("hq-mod", m.name, e && e.message); if (n >= 3) { m.__dead = true; try { m.dispose && m.dispose(); } catch {} } } }
+  }
+  // 📐 لو أزرار الموديولات لفّت الشريط العلوي لسطرين، بننزّل لوحات المهام تحته (بدون تداخل)
+  function fitTopbar() { const tb = document.getElementById("topbar"); if (!tb) return; const off = Math.max(0, Math.round(tb.getBoundingClientRect().bottom) - 56); document.documentElement.style.setProperty("--tbOff", off + "px"); }
+  addEventListener("resize", fitTopbar); setTimeout(fitTopbar, 1500); setTimeout(fitTopbar, 5000);
+  try { new ResizeObserver(fitTopbar).observe(document.getElementById("topbar")); } catch {}
+  addEventListener("pagehide", () => { for (const m of window.__hqMods || []) if (m && m.__on && !m.__dead) { m.__dead = true; try { m.dispose && m.dispose(); } catch {} } });
   return {
     unlock() { lockedForUI = true; if (controls.isLocked) controls.unlock(); $("overlay").style.display = "none"; },
     relock() { mapOpen = false; try { controls.lock(); } catch { $("overlay").style.display = "flex"; } },
@@ -4066,6 +4092,7 @@ function buildWorld() {
     conversing(id) { for (const [k, p] of Object.entries(empPeople)) p.inConversation = k === id; },
     speaking(id) { for (const [k, p] of Object.entries(empPeople)) p.speakingNow = k === id; },
     teleport(id) { const s = spots[id]; if (s) { controls.getObject().position.set(s[0], EYE, s[1]); camera.rotation.set(0, s[2], 0); } },
+    get composer() { return post.active ? post.composer : null; }, mods: () => (window.__hqMods || []).map(m => ({ name: m.name, on: !!m.__on, dead: !!m.__dead })),
     renderer, scene, camera, controls, rooms: ROOMS.map(r => r.id), focus: () => focus && focus.label,
     fps: () => curFps, dpr: () => dpr, stats: () => ({ rooms: ROOMS.length, colliders: colliders.length, people: people.length, interact: interact.length, doors: doors.length, screens: screens.length })
   };
@@ -4097,6 +4124,11 @@ function buildWorld() {
 })();
 </script>
 <script src="/admin/f-api/hq/botlab/ui.js" defer></script>
-<script src="/admin/f-api/hq/sales/ui.js" defer></script><!-- 🛍️ طابق المبيعات --><!-- 🎓 غرفة تعليم البوت + 📋 مشاكل الطلبات الناقصة -->
+<script src="/admin/f-api/hq/sales/ui.js" defer></script>
+<script src="/admin/f-api/hq/layout/ui.js" defer></script>
+<script src="/admin/f-api/hq/magic/ui.js" defer></script>
+<script src="/admin/f-api/hq/roof/ui.js" defer></script>
+<script src="/admin/f-api/hq/games/ui.js" defer></script>
+<script src="/admin/f-api/hq/life/ui.js" defer></script><!-- ✨ وحدات: لافتات وتسلسل، سحر حي، السطح، صالة الألعاب، حياة المكتب --><!-- 🛍️ طابق المبيعات --><!-- 🎓 غرفة تعليم البوت + 📋 مشاكل الطلبات الناقصة -->
 </body>
 </html>
