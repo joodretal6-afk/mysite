@@ -28,11 +28,15 @@ export function keyMap() {
   const m = {};
   // بنجمع من LOGESTECHS_KEYS و LOGESTECHS_KEYS1..N (أي متغيّر بهالاسم)،
   // وكل واحد ممكن يحمل زوج واحد أو أكثر «الاسم:المفتاح» مفصولين بفاصلة.
+  // بننضّف رموز اتجاه النص المخفية (RTL/LTR) اللي بتندس مع العربي بخانات Render
+  const clean = (s) => String(s || "").replace(/[‎‏‪-‮⁦-⁩]/g, "").trim();
   const vars = Object.keys(process.env).filter(k => /^LOGESTECHS_KEYS\d*$/.test(k)).sort();
   for (const v of vars) {
-    for (const part of String(process.env[v] || "").split(/[,\n;]+/)) {
+    for (const part of clean(process.env[v]).split(/[,\n;]+/)) {
       const i = part.indexOf(":"); if (i < 1) continue;
-      const label = part.slice(0, i).trim(), key = part.slice(i + 1).trim();
+      let label = clean(part.slice(0, i)), key = clean(part.slice(i + 1));
+      // لو انكتب مقلوب (المفتاح أول)، منصلّحه: المفتاح دايماً اللي فيه psk_
+      if (/^psk_/i.test(label) && !/^psk_/i.test(key)) { const t = label; label = key; key = t; }
       if (label && key) m[label] = key;
     }
   }
