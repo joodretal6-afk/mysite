@@ -26,10 +26,15 @@ export const _setFetch = (f) => { _fetch = f; };
 // ── المفاتيح لكل حساب (label ⇄ key) من البيئة ──
 export function keyMap() {
   const m = {};
-  for (const part of String(process.env.LOGESTECHS_KEYS || "").split(/[,\n;]+/)) {
-    const i = part.indexOf(":"); if (i < 1) continue;
-    const label = part.slice(0, i).trim(), key = part.slice(i + 1).trim();
-    if (label && key) m[label] = key;
+  // بنجمع من LOGESTECHS_KEYS و LOGESTECHS_KEYS1..N (أي متغيّر بهالاسم)،
+  // وكل واحد ممكن يحمل زوج واحد أو أكثر «الاسم:المفتاح» مفصولين بفاصلة.
+  const vars = Object.keys(process.env).filter(k => /^LOGESTECHS_KEYS\d*$/.test(k)).sort();
+  for (const v of vars) {
+    for (const part of String(process.env[v] || "").split(/[,\n;]+/)) {
+      const i = part.indexOf(":"); if (i < 1) continue;
+      const label = part.slice(0, i).trim(), key = part.slice(i + 1).trim();
+      if (label && key) m[label] = key;
+    }
   }
   return m;
 }
