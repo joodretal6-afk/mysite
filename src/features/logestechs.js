@@ -182,6 +182,18 @@ export async function setWebhook(label, webhookUrl, webhookPassword) {
   return call(label, "/secure/integration/webhook", { method: "PUT", body });
 }
 
+// ── تسجيل الـ Webhook تلقائياً لكل حساب مربوط (بوابة LogesTechs ما فيها إعداد يدوي) ──
+export async function registerAllWebhooks() {
+  const url = (process.env.PUBLIC_BASE_URL || "https://ajban-bot.onrender.com").replace(/\/+$/, "") + "/logestechs/webhook";
+  const pw = String(process.env.LOGESTECHS_WEBHOOK_PASSWORD || "").trim() || undefined;
+  const out = [];
+  for (const label of Object.keys(keyMap())) {
+    try { await setWebhook(label, url, pw); out.push({ account: label, ok: true }); }
+    catch (e) { out.push({ account: label, ok: false, error: e.message }); }
+  }
+  return { url, accounts: out };
+}
+
 // ── حالة الربط لكل حساب (للواجهة) ──
 export function linkStatus() {
   const m = keyMap(), labels = Object.keys(m);

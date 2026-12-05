@@ -14,6 +14,7 @@ import { SESSIONS_KV, countUsers, getUser, createUser, ordersStats, migrateFromT
 import { handleEvent } from "./bot/handler.js";
 import { recordReferral } from "./features/ads-attrib.js";
 import { adminRouter } from "./admin/routes.js";
+import { requireAuth } from "./admin/auth.js";
 import { PAGES } from "./bot/brain.js";
 import { jordanNow } from "./bot/utils.js";
 import { sendText, notifyTelegram } from "./bot/messenger.js";
@@ -432,6 +433,15 @@ app.post("/whatsapp", async (req, res) => {
 // ═══════════════════════════════════════════════════════════
 // 🚚 LogesTechs: استقبال تحديثات حالة الطرود وتحديث بوالصنا تلقائياً
 // ═══════════════════════════════════════════════════════════
+// تسجيل روابط الـ Webhook عند LogesTechs لكل الحسابات المربوطة (محمي بدخول الأدمن)
+app.get("/logestechs/register", requireAuth, async (_req, res) => {
+  try { const L = await import("./features/logestechs.js"); res.json(await L.registerAllWebhooks()); }
+  catch (e) { res.status(500).json({ ok: false, error: e && e.message }); }
+});
+app.get("/logestechs/status", requireAuth, async (_req, res) => {
+  try { const L = await import("./features/logestechs.js"); res.json(L.linkStatus()); }
+  catch (e) { res.status(500).json({ ok: false, error: e && e.message }); }
+});
 app.get("/logestechs/webhook", (_req, res) =>
   res.json({ ok: true, service: "LogesTechs webhook", note: "جاهز ✅ — هالرابط بيستقبل تحديثات الحالة من LogesTechs (POST). فتحه بالمتصفح طبيعي يطلع هيك." }));
 app.post("/logestechs/webhook", async (req, res) => {
@@ -576,6 +586,17 @@ app.listen(WEB.PORT, () => {
   console.log(`🧀 منصة الأجبان تعمل على المنفذ ${WEB.PORT}`);
   console.log(`   لوحة التحكم:  http://localhost:${WEB.PORT}/admin`);
   console.log(`   الويبهوك:     http://localhost:${WEB.PORT}/webhook`);
+
+  // 🚚 تسجيل روابط Webhook تبع LogesTechs تلقائياً لكل حساب مربوط (مرة عند الإقلاع)
+  setTimeout(async () => {
+    try {
+      const L = await import("./features/logestechs.js");
+      if (Object.keys(L.keyMap()).length) {
+        const r = await L.registerAllWebhooks();
+        console.log("🚚 LogesTechs webhooks:", r.accounts.map(a => `${a.account}:${a.ok ? "✅" : "❌ " + a.error}`).join(" · "));
+      }
+    } catch (e) { console.error("LogesTechs register:", e && e.message); }
+  }, 8000);
 
   // ═══════════════════════════════════════════════════════════
   // 🩺 تشخيص تلقائي عند الإقلاع
