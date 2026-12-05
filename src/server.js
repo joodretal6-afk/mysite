@@ -435,7 +435,7 @@ app.post("/whatsapp", async (req, res) => {
 // ═══════════════════════════════════════════════════════════
 // تسجيل روابط الـ Webhook عند LogesTechs لكل الحسابات المربوطة (محمي بدخول الأدمن)
 app.get("/logestechs/register", requireAuth, async (_req, res) => {
-  try { const L = await import("./features/logestechs.js"); res.json(await L.registerAllWebhooks()); }
+  try { const L = await import("./features/logestechs.js"); res.json(await L.validateAll()); }
   catch (e) { res.status(500).json({ ok: false, error: e && e.message }); }
 });
 app.get("/logestechs/status", requireAuth, async (_req, res) => {
@@ -447,7 +447,7 @@ app.get("/logestechs/webhook", (_req, res) =>
 app.post("/logestechs/webhook", async (req, res) => {
   try {
     const L = await import("./features/logestechs.js");
-    if (!L.verifyWebhook(req.headers)) return res.status(401).json({ ok: false, error: "unauthorized" });
+    if (!L.verifyWebhook(req)) return res.status(401).json({ ok: false, error: "unauthorized" });
     const r = await L.handleWebhook(req.body || {});
     res.json(r);
   } catch (e) { console.error("LogesTechs webhook:", e && e.message); res.status(200).json({ ok: false, error: e && e.message }); }
@@ -592,8 +592,8 @@ app.listen(WEB.PORT, () => {
     try {
       const L = await import("./features/logestechs.js");
       if (Object.keys(L.keyMap()).length) {
-        const r = await L.registerAllWebhooks();
-        console.log("🚚 LogesTechs webhooks:", r.accounts.map(a => `${a.account}:${a.ok ? "✅" : "❌ " + a.error}`).join(" · "));
+        const r = await L.validateAll();
+        console.log("🚚 LogesTechs keys:", r.accounts.map(a => `${a.account}:${a.ok ? "✅#" + a.companyId : "❌ " + a.error}`).join(" · "));
       }
     } catch (e) { console.error("LogesTechs register:", e && e.message); }
   }, 8000);

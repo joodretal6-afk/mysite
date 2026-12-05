@@ -1,41 +1,40 @@
 // ═══════════════════════════════════════════════════════════
-// 🔗 ربط شركة التوصيل LogesTechs الرسمي (API v5)
+// 🔗 ربط شركة التوصيل LogesTechs — مفاتيح WooCommerce (psk_woocommerce_…)
 //
-//  • المصدر: https://docs.logestechs.com  — Base: https://apisv5.logestechs.com/api
-//  • المصادقة: مفتاح لكل حساب (X-API-Key) بيتولّد من لوحة LogesTechs:
-//      Partners ▸ API Integrations. المفتاح بيبيّن مرة وحدة بس.
-//  • بنخزّن المفاتيح بمتغيّر بيئة LOGESTECHS_KEYS = "label:key,label:key"
-//    (ما بنكتب مفتاح بالكود أبداً — المستودع عام). label = اسم الشركة
-//    بجدول شركات التوصيل بالضبط (عشان نعرف أي بوليصة لأي حساب).
+//  • Base: https://apisv5.logestechs.com/api  — مصادقة: X-API-Key لكل حساب
+//  • مسار WooCommerce: secure/ecommerce/woocommerce/
+//      - company            : معلومات الحساب + companyId (للتحقق والتتبّع)
+//      - ship/request        : إنشاء شحنة (بنمرّر معها رابط Webhook خاص فيها)
+//      - guests/{id}/packages/tracking : تتبّع طرد بالباركود
+//  • الإشعارات (Webhook): LogesTechs بتبعت تحديث الحالة على الرابط اللي
+//    بنمرّره مع كل شحنة (?key=سرّنا)، مش تسجيل عام. عشان هيك الجرد عندنا
+//    بيتعبّى من الشحنات اللي بنعملها من الموقع (مع تحديث حالتها تلقائياً).
 //
-//  شو بيعمل:
-//   1) status(): يسأل LogesTechs عن حالة طرد (id/barcode/invoice)
-//   2) createShipment(): ينشئ بوليصة فعلية بحساب LogesTechs
-//   3) handleWebhook(): يستقبل تحديثات الحالة ويحدّث بوليصتنا تلقائياً
-//   4) setWebhook(): يسجّل رابط الـ webhook تبعنا عند LogesTechs
+//  المفاتيح من البيئة: LOGESTECHS_KEYS[1..N] = "اسم_أو_رقم_صفحة:المفتاح,..."
+//  سرّ الـ Webhook: LOGESTECHS_WEBHOOK_PASSWORD
 //
-//  🔴 ما منخترع رقم ولا حالة. أي شي ما إله مقابل عنا بينتسجّل بالسجل
-//     بدون ما يكسر حالة البوليصة.
+//  🔴 ما منخترع رقم ولا حالة. المفتاح ما بينكتب بالكود — بس من البيئة.
 // ═══════════════════════════════════════════════════════════
 import { db } from "../db/database.js";
 
-export const BASE = process.env.LOGESTECHS_BASE || "https://apisv5.logestechs.com/api";
-let _fetch = globalThis.fetch;                          // قابل للحقن بالاختبار
-export const _setFetch = (f) => { _fetch = f; };
+export const BASE = (process.env.LOGESTECHS_BASE || "https://apisv5.logestechs.com/api").replace(/\/+$/, "");
+const WROUTE = "/secure/ecommerce/woocommerce/";
+let _fetch = globalThis.fetch;
+export const _setFetch = (f) => { _fetch = f; _company = {}; };
 
-// ── المفاتيح لكل حساب (label ⇄ key) من البيئة ──
+const PUBLIC_BASE = () => (process.env.PUBLIC_BASE_URL || "https://ajban-bot.onrender.com").replace(/\/+$/, "");
+const webhookPassword = () => String(process.env.LOGESTECHS_WEBHOOK_PASSWORD || "").trim();
+export const webhookUrl = () => PUBLIC_BASE() + "/logestechs/webhook" + (webhookPassword() ? "?key=" + encodeURIComponent(webhookPassword()) : "");
+
+// ── المفاتيح لكل حساب (label ⇄ key) من البيئة، مع تنظيف رموز الاتجاه ──
 export function keyMap() {
   const m = {};
-  // بنجمع من LOGESTECHS_KEYS و LOGESTECHS_KEYS1..N (أي متغيّر بهالاسم)،
-  // وكل واحد ممكن يحمل زوج واحد أو أكثر «الاسم:المفتاح» مفصولين بفاصلة.
-  // بننضّف رموز اتجاه النص المخفية (RTL/LTR) اللي بتندس مع العربي بخانات Render
   const clean = (s) => String(s || "").replace(/[‎‏‪-‮⁦-⁩]/g, "").trim();
   const vars = Object.keys(process.env).filter(k => /^LOGESTECHS_KEYS\d*$/.test(k)).sort();
   for (const v of vars) {
     for (const part of clean(process.env[v]).split(/[,\n;]+/)) {
       const i = part.indexOf(":"); if (i < 1) continue;
       let label = clean(part.slice(0, i)), key = clean(part.slice(i + 1));
-      // لو انكتب مقلوب (المفتاح أول)، منصلّحه: المفتاح دايماً اللي فيه psk_
       if (/^psk_/i.test(label) && !/^psk_/i.test(key)) { const t = label; label = key; key = t; }
       if (label && key) m[label] = key;
     }
@@ -49,7 +48,7 @@ export function keyFor(label) {
   return k;
 }
 
-// ── استدعاء API موحّد ──
+// ── استدعاء API موحّد (X-API-Key) ──
 async function call(label, path, { method = "GET", query, body } = {}) {
   const key = keyFor(label);
   let url = `${BASE}${path}`;
@@ -68,74 +67,18 @@ async function call(label, path, { method = "GET", query, body } = {}) {
   return j;
 }
 
-// ═══ خريطة حالات LogesTechs ⇒ حالاتنا العربية (delivery.STATUSES) ═══
-// ما منغيّر إلا لحالة منعرفها؛ الباقي بينتسجّل بالملاحظات بدون كسر.
-const STATUS_AR = {
-  DELIVERED: "تم التسليم", COMPLETED: "تم التسليم",
-  RETURNED: "مرتجع", RETURNED_TO_SENDER: "مرتجع", RETURN: "مرتجع",
-  CANCELLED: "رفض عند الاستلام", REJECTED: "رفض عند الاستلام", REFUSED: "رفض عند الاستلام",
-  LOST: "ضايع", DAMAGED: "ضايع",
-  CREATED: "قيد التجهيز", DRAFT: "قيد التجهيز", PENDING: "قيد التجهيز",
-  SHIPPED: "بالطريق", OUT_FOR_DELIVERY: "بالطريق", IN_TRANSIT: "بالطريق",
-  POSTPONED: "بالطريق", RECEIVED: "بالطريق", PICKED_UP: "بالطريق"
-};
-export function arStatus(raw) {
-  const k = String(raw || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
-  return STATUS_AR[k] || null;
+// ── معلومات الحساب + companyId (مع كاش) ──
+let _company = {};
+export async function companyInfo(label) {
+  if (_company[label]) return _company[label];
+  const j = await call(label, WROUTE + "company");
+  const d = j?.data || j;
+  const rec = d?.company || d;
+  const companyId = rec?.companyId || rec?.id || d?.companyId || j?.companyId || null;
+  return (_company[label] = { companyId: companyId != null ? String(companyId) : null, name: rec?.name || rec?.companyName || "", raw: rec });
 }
 
-// ═══ (1) حالة طرد ═══
-export async function status(label, { id, barcode, invoice } = {}) {
-  const query = {};
-  if (id) query.id = String(id);
-  else if (barcode) query.barcode = String(barcode);
-  else if (invoice) query.invoice = String(invoice);
-  else throw new Error("لازم id أو barcode أو invoice");
-  return call(label, "/secure/integration/packages/status", { query });
-}
-
-// ═══ (2) إنشاء بوليصة فعلية ═══
-// data: { receiverName, receiverPhone, addressLine1, city|cityId|village|villageId,
-//         cod, shipmentType?, senderName?, senderPhone?, weight?, invoiceNumber? }
-export async function createShipment(label, data = {}) {
-  const d = data || {};
-  if (!d.receiverName || !d.receiverPhone) throw new Error("لازم اسم ورقم المستلم");
-  if (!d.addressLine1 || !(d.city || d.cityId || d.village || d.villageId)) throw new Error("لازم عنوان ومدينة/قرية");
-  const destinationAddress = { addressLine1: String(d.addressLine1) };
-  for (const k of ["city", "cityId", "village", "villageId"]) if (d[k] != null && d[k] !== "") destinationAddress[k] = d[k];
-  const body = {
-    destinationAddress,
-    receiverName: String(d.receiverName),
-    receiverPhone: String(d.receiverPhone),
-    shipmentType: String(d.shipmentType || "COD"),
-    cod: Number(d.cod || 0)
-  };
-  for (const k of ["senderName", "senderPhone", "weight", "invoiceNumber", "parcelTypeId", "paymentType", "webhookUrl"])
-    if (d[k] != null && d[k] !== "") body[k] = d[k];
-  const r = await call(label, "/secure/integration/packages", { method: "POST", body });
-  // نضيفه للجرد فوراً (الحالة الابتدائية pending) تحت حساب الصفحة لو انذكرت
-  try {
-    const ref = String(r.barcode || r.id || r.packageId || d.invoiceNumber || "").trim();
-    if (ref) {
-      const courier = await import("./courier.js");
-      const acct = courier.ensureApiAccount(d.page_id, d.page_name);
-      courier.ingestParcel(acct, { ref, phone: d.receiverPhone, cod_amount: Number(d.cod || 0), status_raw: "CREATED", status: "pending", updated_at: "" });
-    }
-  } catch (e) { console.error("logestechs ingest on create:", e && e.message); }
-  return r;
-}
-
-// ═══ (3) استقبال تحديثات الحالة (Webhook) ═══
-// LogesTechs بتبعت كلمة سر الـ webhook بأحد هالترويسات. منتحقّق منها.
-export function verifyWebhook(headers = {}) {
-  const want = String(process.env.LOGESTECHS_WEBHOOK_PASSWORD || "").trim();
-  if (!want) return true;   // ما حُدِّدت كلمة سر ⇒ ما منتحقّق (الأفضل تحطها)
-  const h = (n) => String(headers[n] || headers[n.toLowerCase()] || "").replace(/^Bearer\s+/i, "").trim();
-  for (const n of ["authorization", "api_key", "apikey", "api-key", "x-api-key"])
-    if (h(n) && h(n) === want) return true;
-  return false;
-}
-// LogesTechs ⇒ مفاتيح حالة وحدة «ربط شركة التوصيل» (courier)
+// ═══ خريطة حالات LogesTechs ⇒ مفاتيح وحدة courier ═══
 const COURIER_STATUS = {
   DELIVERED: "delivered", COMPLETED: "delivered",
   RETURNED: "returned", RETURNED_TO_SENDER: "returned", RETURN: "returned",
@@ -150,54 +93,96 @@ export function courierStatus(raw) {
   return COURIER_STATUS[k] || null;
 }
 
-// بيحدّث «جرد» الطرود عبر وحدة courier (مطابقة الطلب + المخزون)، أو delivery القديمة كبديل.
+// ═══ (1) تتبّع طرد بالباركود ═══
+export async function status(label, { barcode } = {}) {
+  if (!barcode) throw new Error("لازم barcode");
+  const ci = await companyInfo(label);
+  if (!ci.companyId) throw new Error("ما قدرت أجيب companyId للحساب");
+  return call(label, `/guests/${encodeURIComponent(ci.companyId)}/packages/tracking`, { query: { barcode: String(barcode) } });
+}
+
+// ═══ (2) إنشاء شحنة فعلية (ship/request) ═══
+// data: { receiverName, receiverPhone, city|cityId, addressLine1?, cod, items?, description?,
+//         shipmentType?, invoiceNumber?, senderName?, senderPhone?, page_id?, page_name? }
+export async function createShipment(label, data = {}) {
+  const d = data || {};
+  if (!d.receiverName || !d.receiverPhone) throw new Error("لازم اسم ورقم المستلم");
+  if (!(d.city || d.cityId)) throw new Error("لازم مدينة المستلم (city أو cityId)");
+  const dest = { addressLine1: String(d.addressLine1 || d.city || ""), cityId: d.cityId != null ? Number(d.cityId) : null, regionId: d.regionId != null ? Number(d.regionId) : null, villageId: d.villageId != null ? Number(d.villageId) : null };
+  if (!d.cityId && d.city) dest.village = String(d.city);
+  const pkg = {
+    receiverName: String(d.receiverName),
+    receiverPhone: String(d.receiverPhone),
+    receiverPhone2: String(d.receiverPhone2 || ""),
+    cod: Number(d.cod || 0),
+    notes: String(d.notes || ""),
+    items: Array.isArray(d.items) ? d.items : [],
+    serviceType: String(d.serviceType || "STANDARD"),
+    shipmentType: String(d.shipmentType || "COD"),
+    quantity: Number(d.quantity || 1),
+    description: String(d.description || "").slice(0, 2048),
+    supplierInvoice: String(d.invoiceNumber || d.supplierInvoice || ""),
+    webhookUrl: webhookUrl(),
+    senderName: String(d.senderName || ""),
+    senderPhone: String(d.senderPhone || ""),
+    businessSenderName: String(d.businessSenderName || d.senderName || "")
+  };
+  const body = { pkg, pkgUnitType: "METRIC", destinationAddress: dest };
+  if (d.originAddress) body.originAddress = d.originAddress;
+  const r = await call(label, WROUTE + "ship/request", { method: "POST", body });
+  // نضيفه للجرد فوراً (pending)
+  try {
+    const ref = String(r.barcode || r.pkgBarcode || r.id || r.packageId || pkg.supplierInvoice || "").trim();
+    if (ref) {
+      const courier = await import("./courier.js");
+      const acct = courier.ensureApiAccount(d.page_id, d.page_name);
+      courier.ingestParcel(acct, { ref, phone: d.receiverPhone, cod_amount: pkg.cod, status_raw: "CREATED", status: "pending", updated_at: "" });
+    }
+  } catch (e) { console.error("logestechs ingest on create:", e && e.message); }
+  return r;
+}
+
+// ═══ (3) استقبال تحديثات الحالة (Webhook لكل شحنة) ═══
+// LogesTechs بتنادي الرابط ?key=سرّنا وبتبعت pkgBarcode/barcode + newStatus/status + notes
+export function verifyWebhook(req = {}) {
+  const want = webhookPassword();
+  if (!want) return true;
+  const q = (req.query && (req.query.key || req.query.apiKey)) || "";
+  if (String(q) === want) return true;
+  const headers = req.headers || req || {};
+  const h = (n) => String(headers[n] || headers[n.toLowerCase?.()] || "").replace(/^Bearer\s+/i, "").trim();
+  for (const n of ["authorization", "api_key", "apikey", "api-key", "x-api-key"]) if (h(n) === want) return true;
+  return false;
+}
 export async function handleWebhook(body = {}, deps = {}) {
-  const barcode = String(body.barcode || body.trackingNumber || body.packageBarcode || "").trim();
-  const invoice = String(body.invoiceNumber || "").trim();
-  const ref = barcode || invoice;
+  const ref = String(body.pkgBarcode || body.barcode || body.trackingNumber || body.invoiceNumber || "").trim();
   const raw = body.newStatus || body.status;
   if (!ref) return { ok: false, matched: false, reason: "ما في باركود بالإشعار", raw };
   const st = courierStatus(raw);
-
   const courier = deps.courier || await import("./courier.js").catch(() => null);
-  if (courier?.ingestParcel) {
-    // نلاقي صفحة الطلب من الرقم لنجمع الجرد تحت حساب الصفحة الصح
-    let acct;
-    const phone = body.receiverPhone || body.phone || "";
-    const np = courier.normPhone ? courier.normPhone(phone) : String(phone).replace(/\D/g, "");
-    let ord = null;
-    if (np && np.length >= 9) ord = db.prepare("SELECT id, page_id, page_name FROM orders WHERE phone LIKE ? ORDER BY created_at DESC LIMIT 1").get("%" + np.slice(-9));
-    acct = courier.ensureApiAccount(ord?.page_id, ord?.page_name);
-    const r = courier.ingestParcel(acct, { ref, phone, cod_amount: body.cod != null ? Number(body.cod) : null, status_raw: String(raw || ""), status: st, updated_at: body.time || "" });
-    return { ok: true, matched: true, via: "courier", ...r, raw };
-  }
-  return { ok: false, matched: false, reason: "وحدة الجرد غير متاحة", raw };
+  if (!courier?.ingestParcel) return { ok: false, reason: "وحدة الجرد غير متاحة", raw };
+  const phone = body.receiverPhone || body.phone || "";
+  const np = courier.normPhone ? courier.normPhone(phone) : String(phone).replace(/\D/g, "");
+  let ord = null;
+  if (np && np.length >= 9) ord = db.prepare("SELECT id, page_id, page_name FROM orders WHERE phone LIKE ? ORDER BY created_at DESC LIMIT 1").get("%" + np.slice(-9));
+  const acct = courier.ensureApiAccount(ord?.page_id, ord?.page_name);
+  const r = courier.ingestParcel(acct, { ref, phone, cod_amount: body.cod != null ? Number(body.cod) : null, status_raw: String(raw || ""), status: st, updated_at: body.time || "" });
+  return { ok: true, matched: true, via: "courier", ...r, raw };
 }
 
-// ═══ (4) تسجيل رابط الـ webhook تبعنا عند LogesTechs ═══
-export async function setWebhook(label, webhookUrl, webhookPassword) {
-  if (!/^https?:\/\//.test(String(webhookUrl || ""))) throw new Error("رابط الـ webhook لازم يبدأ بـ http(s)://");
-  const body = { webhookUrl: String(webhookUrl) };
-  if (webhookPassword != null) body.webhookPassword = String(webhookPassword);
-  return call(label, "/secure/integration/webhook", { method: "PUT", body });
-}
-
-// ── تسجيل الـ Webhook تلقائياً لكل حساب مربوط (بوابة LogesTechs ما فيها إعداد يدوي) ──
-export async function registerAllWebhooks() {
-  const url = (process.env.PUBLIC_BASE_URL || "https://ajban-bot.onrender.com").replace(/\/+$/, "") + "/logestechs/webhook";
-  const pw = String(process.env.LOGESTECHS_WEBHOOK_PASSWORD || "").trim() || undefined;
+// ── التحقق من المفاتيح (بدل تسجيل Webhook عام — مفاتيح WooCommerce ما بتدعمه) ──
+export async function validateAll() {
   const out = [];
   for (const label of Object.keys(keyMap())) {
-    try { await setWebhook(label, url, pw); out.push({ account: label, ok: true }); }
+    try { const ci = await companyInfo(label); out.push({ account: label, ok: true, companyId: ci.companyId, name: ci.name }); }
     catch (e) { out.push({ account: label, ok: false, error: e.message }); }
   }
-  return { url, accounts: out };
+  return { webhook: webhookUrl(), note: "مفاتيح WooCommerce: الـ Webhook بينربط مع كل شحنة بننشئها (مش تسجيل عام). الجرد بيتعبّى من شحنات الموقع + تحديث حالتها.", accounts: out };
 }
 
-// ── حالة الربط لكل حساب (للواجهة) ──
+// ── حالة الربط (للواجهة) ──
 export function linkStatus() {
-  const m = keyMap(), labels = Object.keys(m);
-  return { linked: labels.length, accounts: labels, base: BASE,
-    webhook: (process.env.PUBLIC_BASE_URL || "https://ajban-bot.onrender.com") + "/logestechs/webhook",
-    webhook_password_set: !!String(process.env.LOGESTECHS_WEBHOOK_PASSWORD || "").trim() };
+  const labels = Object.keys(keyMap());
+  return { linked: labels.length, accounts: labels, base: BASE, webhook: webhookUrl(),
+    webhook_password_set: !!webhookPassword() };
 }
