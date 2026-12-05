@@ -840,6 +840,38 @@ adminRouter.post("/api/orders/ship-bulk", requireAuth, async (req, res) => {
   } catch (e) { res.status(502).json({ error: String(e && e.message || e) }); }
 });
 
+// 📊 جرد الشحنات: لكل صفحة عدد البوالص وتوزيعها على الحالات + التحصيل (COD)
+adminRouter.get("/api/courier/inventory", requireAuth, (req, res) => {
+  try {
+    let where = "", args = [];
+    if (req.query.date) { const s = new Date(req.query.date + "T00:00:00").getTime(); where = "WHERE cp.first_seen>=? AND cp.first_seen<?"; args = [s, s + 86400000]; }
+    else if (req.query.from || req.query.to) {
+      const f = req.query.from ? new Date(req.query.from).getTime() : 0;
+      const t = req.query.to ? new Date(req.query.to).getTime() + 86400000 : Date.now() + 86400000;
+      where = "WHERE cp.first_seen>=? AND cp.first_seen<?"; args = [f, t];
+    }
+    const rows = db.prepare(`
+      SELECT COALESCE(NULLIF(a.page_id,''), o.page_id, 'غير محدد') AS page_id,
+             COALESCE(NULLIF(a.page_name,''), o.page_name, 'غير محدد') AS page_name,
+             cp.status AS status, cp.cod_amount AS cod
+      FROM courier_parcels cp
+      LEFT JOIN courier_accounts a ON a.id=cp.account_id
+      LEFT JOIN orders o ON o.id=cp.order_id ${where}`).all(...args);
+    const ST = ["pending", "in_transit", "delivered", "returned", "cancelled", "postponed", "stuck"];
+    const pages = new Map();
+    const blank = () => ({ total: 0, cod_delivered: 0, ...Object.fromEntries(ST.map(s => [s, 0])) });
+    const grand = blank();
+    for (const r of rows) {
+      const key = r.page_id;
+      if (!pages.has(key)) pages.set(key, { page_id: r.page_id, page_name: r.page_name, ...blank() });
+      const p = pages.get(key), st = ST.includes(r.status) ? r.status : "pending";
+      p[st]++; p.total++; grand[st]++; grand.total++;
+      if (st === "delivered") { const c = Number(r.cod) || 0; p.cod_delivered += c; grand.cod_delivered += c; }
+    }
+    res.json({ ok: true, statuses: ST, pages: [...pages.values()].sort((a, b) => b.total - a.total), grand });
+  } catch (e) { res.status(500).json({ error: String(e && e.message || e) }); }
+});
+
 // 🧹 حذف كل الطلبات اللي بدون رقم هاتف (بدون confirm = بس عدّ، معاينة)
 adminRouter.post("/api/orders/delete-no-phone", requireAuth, requireAdmin, (req, res) => {
   try {

@@ -289,6 +289,7 @@
           <button class="btn xls" onclick="exp('xlsx')">⬇ Excel</button>
           <button class="btn csv" onclick="exp('csv')">⬇ CSV</button>
           <button class="btn primary" onclick="shipBulk(this)" title="إنشاء بوليصة LogesTechs لكل الطلبات المعروضة (حسب اليوم/الصفحة/الحالة) — كل طلب حسب صفحته">🚚 شحن المعروض</button>
+          <button class="btn ghost" onclick="showInventory()" title="جرد البوالص لكل صفحة: كم نزّلت وكم بالطريق/تم التسليم/مرتجع">📊 جرد الشحنات</button>
           <button class="btn ghost" onclick="delNoPhone(this)" title="حذف نهائي لكل الطلبات اللي بدون رقم هاتف">🧹 حذف الطلبات بدون رقم</button>
         </div>
         <div style="overflow:auto">
@@ -326,6 +327,17 @@
   </div>
 
   <a class="help" href="/admin/advisor">🎧 مساعدة</a>
+
+  <!-- نافذة جرد الشحنات -->
+  <div id="invModal" class="modal-bg">
+    <div class="card pad modal" style="max-width:760px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="cardtitle" style="margin:0">📊 جرد الشحنات لكل صفحة</div>
+        <button class="btn ghost" onclick="document.getElementById('invModal').classList.remove('show')">✕</button>
+      </div>
+      <div id="invBody" style="margin-top:14px;overflow:auto">جاري التحميل…</div>
+    </div>
+  </div>
 
   <!-- نافذة تعديل الطلب -->
   <div id="editModal" class="modal-bg">
@@ -483,6 +495,22 @@
         load();
       }catch(e){alert('⚠️ '+(e.message||'فشل الإرسال'));load();}
       btn.disabled=false;btn.textContent=t;}
+    async function showInventory(){
+      const m=$('invModal'), body=$('invBody'); m.classList.add('show'); body.innerHTML='جاري التحميل…';
+      const f=$('from').value, tt=$('to').value;
+      let q=''; if(f) q='?from='+f+'&to='+(tt||f);
+      try{
+        const d=await (await fetch('/admin/api/courier/inventory'+q)).json();
+        if(!d.ok)throw 0;
+        const SL={pending:'بالتجهيز',in_transit:'بالطريق',delivered:'تم التسليم',returned:'مرتجع',cancelled:'ملغي',postponed:'مؤجل',stuck:'عالق'};
+        const cols=d.statuses;
+        const head='<tr><th style="text-align:start">الصفحة</th>'+cols.map(c=>'<th>'+SL[c]+'</th>').join('')+'<th>المجموع</th><th>تحصيل مُسلّم</th></tr>';
+        const row=(p,bold)=>'<tr'+(bold?' style="font-weight:800;border-top:2px solid var(--line)"':'')+'><td style="text-align:start">'+esc(p.page_name)+'</td>'+cols.map(c=>'<td style="text-align:center">'+(p[c]||0)+'</td>').join('')+'<td style="text-align:center">'+p.total+'</td><td style="text-align:center" dir="ltr">'+(Math.round((p.cod_delivered||0)*100)/100)+' د</td></tr>';
+        const rows=d.pages.map(p=>row(p)).join('')||'<tr><td colspan="'+(cols.length+3)+'" style="text-align:center;padding:16px">ما في بوالص'+(f?' بهاليوم':'')+'</td></tr>';
+        body.innerHTML='<div style="font-size:12.5px;color:var(--mut);margin-bottom:8px">'+(f?('اليوم: '+f+(tt&&tt!==f?(' ← '+tt):'')):'كل الفترات')+' — غيّر التاريخ من فلتر الطلبات فوق</div>'+
+          '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead>'+head+'</thead><tbody>'+rows+row({...d.grand,page_name:'الإجمالي'},true)+'</tbody></table>';
+      }catch(e){body.innerHTML='⚠️ تعذّر تحميل الجرد';}
+    }
     async function delNoPhone(btn){
       const t=btn.textContent;btn.disabled=true;btn.textContent='⏳';
       try{
