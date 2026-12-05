@@ -289,6 +289,7 @@
           <button class="btn xls" onclick="exp('xlsx')">⬇ Excel</button>
           <button class="btn csv" onclick="exp('csv')">⬇ CSV</button>
           <button class="btn primary" onclick="shipBulk(this)" title="إنشاء بوليصة LogesTechs لكل الطلبات المعروضة (حسب اليوم/الصفحة/الحالة) — كل طلب حسب صفحته">🚚 شحن المعروض</button>
+          <button class="btn ghost" onclick="completeAddr(this)" title="البوت الثاني: يفحص الطلبات الناقصة ويكمّل عناوينها من كلام الزبون (بدون تخمين)">🧭 كمّل العناوين الناقصة</button>
           <button class="btn ghost" onclick="showInventory()" title="جرد البوالص لكل صفحة: كم نزّلت وكم بالطريق/تم التسليم/مرتجع">📊 جرد الشحنات</button>
           <button class="btn ghost" onclick="delNoPhone(this)" title="حذف نهائي لكل الطلبات اللي بدون رقم هاتف">🧹 حذف الطلبات بدون رقم</button>
         </div>
@@ -494,6 +495,14 @@
         alert('✅ تم إنشاء البوليصة'+(d.barcode?' — باركود: '+d.barcode:'')+'\nرح تظهر بصفحة «ربط شركة التوصيل» وتتحدّث حالتها تلقائياً.');
         load();
       }catch(e){alert('⚠️ '+(e.message||'فشل الإرسال'));load();}
+      btn.disabled=false;btn.textContent=t;}
+    async function completeAddr(btn){
+      const t=btn.textContent;btn.disabled=true;btn.textContent='⏳ جاري الفحص...';
+      try{const r=await fetch('/admin/api/orders/complete-addresses',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        const d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
+        alert('🧭 فحص '+d.scanned+' طلب ناقص\n✅ كمّل عناوين: '+d.completed+(d.completed?'\n(صاروا «جديد»)':'\n\nالباقي لسا ما ذكر الزبون تكملة العنوان — بتركهم ناقص بدون تخمين.'));
+        load();loadDash();
+      }catch(e){alert('⚠️ '+(e.message||'فشل'));}
       btn.disabled=false;btn.textContent=t;}
     async function showInventory(){
       const m=$('invModal'), body=$('invBody'); m.classList.add('show'); body.innerHTML='جاري التحميل…';

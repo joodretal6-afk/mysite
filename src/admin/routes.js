@@ -840,6 +840,16 @@ adminRouter.post("/api/orders/ship-bulk", requireAuth, async (req, res) => {
   } catch (e) { res.status(502).json({ error: String(e && e.message || e) }); }
 });
 
+// 🧭 البوت الثاني: فحص كل الطلبات الناقصة ومحاولة تكملة عناوينها من كلام الزبون
+adminRouter.post("/api/orders/complete-addresses", requireAuth, async (req, res) => {
+  try {
+    const { completeAddressesTick } = await import("../bot/addressBot.js");
+    const r = completeAddressesTick({ days: Number(req.body?.days) || 30 });
+    logActivity(req.user, "تكملة عناوين", `فحص ${r.scanned} / كمّل ${r.completed}`);
+    res.json({ ok: true, ...r });
+  } catch (e) { res.status(500).json({ error: String(e && e.message || e) }); }
+});
+
 // 📊 جرد الشحنات: لكل صفحة عدد البوالص وتوزيعها على الحالات + التحصيل (COD)
 adminRouter.get("/api/courier/inventory", requireAuth, (req, res) => {
   try {
