@@ -763,6 +763,31 @@ adminRouter.post("/api/orders/:id/status", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+// 🚚 إرسال الطلب لشركة التوصيل LogesTechs (ينشئ شحنة فعلية + يظهر بالجرد)
+adminRouter.post("/api/orders/:id/ship-logestechs", requireAuth, async (req, res) => {
+  try {
+    const o = getOrder(req.params.id);
+    if (!o) return res.status(404).json({ error: "الطلب غير موجود" });
+    const L = await import("../features/logestechs.js");
+    if (!L.isLinked(String(o.page_id))) return res.status(400).json({ error: `صفحة «${o.page_name || o.page_id}» مش مربوطة بمفتاح LogesTechs — زبّط LOGESTECHS_KEYS` });
+    const b = req.body || {};
+    const city = String(b.city || o.area || "").split(/[,،\-]/)[0].trim();
+    if (!o.phone) return res.status(400).json({ error: "الطلب بدون رقم هاتف" });
+    if (!city) return res.status(400).json({ error: "الطلب بدون منطقة — عدّله وحط المنطقة" });
+    const r = await L.createShipment(String(o.page_id), {
+      receiverName: String(b.receiverName || o.customer_name || "زبون").slice(0, 80),
+      receiverPhone: o.phone,
+      city,
+      cod: Number(b.cod != null ? b.cod : o.total) || 0,
+      description: String(o.order_string || "").slice(0, 300),
+      invoiceNumber: String(o.id),
+      page_id: String(o.page_id), page_name: o.page_name || ""
+    });
+    logActivity(req.user, "شحن LogesTechs", `أوردر #${o.id} → بوليصة ${r.barcode || r.id || ""}`);
+    res.json({ ok: true, barcode: r.barcode || r.pkgBarcode || r.id || null, result: r });
+  } catch (e) { res.status(502).json({ error: String(e && e.message || e) }); }
+});
+
 // تعديل حقول أوردر (الطلب/الحساب/العنوان/التلفون)
 adminRouter.post("/api/orders/:id/edit", requireAuth, (req, res) => {
   const { order_string, total, area, phone } = req.body || {};
