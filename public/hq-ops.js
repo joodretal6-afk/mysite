@@ -565,7 +565,6 @@
     // 7) health globe
     if (S.globe) {
       var col = healthColor();
-      S.globe.mat.color.lerp(S.globe.mat.color.clone().setHex(col), Math.min(1, dt * 2));
       S.globe.mat.color.setHex(col);
       S.globe.mat.emissive.setHex(col).multiplyScalar(0.3);
       if (S.globe.light) { S.globe.light.color.setHex(col); S.globe.light.intensity = 0.8 + 0.4 * pulse; }
