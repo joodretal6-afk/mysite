@@ -107,6 +107,8 @@
     .act button:hover, .act a:hover{ background:var(--hover); }
     .act .wa{ width:auto; padding:0 12px; gap:5px; color:#fff; background:#25b862; border-color:transparent; font-weight:700; font-size:12.5px; white-space:nowrap; }
     .act .wa:hover{ background:#1fa255; filter:brightness(1.03); }
+    .act .shipped{ display:inline-flex; align-items:center; gap:4px; padding:0 10px; height:32px; border-radius:9px; background:#e6f7ec; color:#1a8f4a; border:1px solid #bde9cc; font-weight:700; font-size:12px; white-space:nowrap; }
+    @media(prefers-color-scheme:dark){ :root:not([data-theme="light"]) .act .shipped{ background:color-mix(in srgb,#1a8f4a 22%,transparent); color:#7fe0a3; border-color:color-mix(in srgb,#1a8f4a 45%,transparent); } }
     .rowsub{ font-size:11px; color:var(--mut); }
     .pager{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:14px; margin-top:6px; border-top:1px solid var(--hair); }
     .pginfo{ font-size:12.5px; color:var(--mut); }
@@ -434,7 +436,9 @@
             <a href="/admin/invoice/${o.id}" target="_blank" title="فاتورة">🧾</a>
             ${(function(){var L=o.messenger_url||((o.page_id&&o.sender_id)?('https://www.facebook.com/'+encodeURIComponent(o.page_id)+'/inbox/?selected_item_id='+encodeURIComponent(o.sender_id)):'');return L?('<a class="wa" href="'+L+'" target="_blank" rel="noopener" title="افتح محادثة الزبون مباشرة">💬 محادثة</a>'):'<span title="لا يوجد معرّف محادثة لهذا الطلب" style="opacity:.35">💬</span>';})()}
             ${o.status==='ناقص'?`<button title="تحويل من ناقص إلى جديد" onclick="toNew(${o.id})">✅</button>`:''}
-            <button title="أرسل لشركة التوصيل (LogesTechs)" onclick="shipLoges(${o.id},this)">🚚</button>
+            ${o.shipped
+              ?`<span class="shipped" title="مشحون لشركة التوصيل — بوليصة ${esc(o.waybill)}">📦 مشحون</span>`
+              :`<button title="أرسل لشركة التوصيل (LogesTechs)" onclick="shipLoges(${o.id},this)">🚚</button>`}
             <button title="تعديل" onclick="editRow(${o.id})">✏️</button>
             <button title="حذف" onclick="del(${o.id})">🗑</button>
           </div></td>`;
@@ -469,7 +473,8 @@
       try{const r=await fetch('/admin/api/orders/'+id+'/ship-logestechs',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
         const d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
         alert('✅ تم إنشاء البوليصة'+(d.barcode?' — باركود: '+d.barcode:'')+'\nرح تظهر بصفحة «ربط شركة التوصيل» وتتحدّث حالتها تلقائياً.');
-      }catch(e){alert('⚠️ '+(e.message||'فشل الإرسال'));}
+        load();
+      }catch(e){alert('⚠️ '+(e.message||'فشل الإرسال'));load();}
       btn.disabled=false;btn.textContent=t;}
     async function delNoPhone(btn){
       const t=btn.textContent;btn.disabled=true;btn.textContent='⏳';
