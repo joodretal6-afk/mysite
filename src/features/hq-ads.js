@@ -33,6 +33,8 @@ export const READ_TOOLS = {
   campaigns: { d: "{range: today|7d|14d|30d|90d|month|max, all: true لتشمل المؤرشف/المحذوف} كل الحملات بالحساب مع التسليم الفعلي وكل الأعمدة", run: (a) => A.campaigns(a.range || "7d", { all: !!a.all }) },
   video: { d: "{id} تفاصيل فيديو (عنوان، مدة، صورة مصغّرة، رابط تشغيل)", run: (a) => A.videoInfo(a.id) },
   rules: { d: "القواعد التلقائية الموجودة بالحساب", run: () => A.listRules() },
+  ages: { d: "{page_id?, range: 30d|90d|max} أعمار وجنس اللي راسلوا واشتروا من إعلانات صفحة (لتعرف مين تستهدف)", run: (a) => A.pageAges(a) },
+  customers: { d: "{days} عدد أرقام الزباين لكل صفحة: مشترين / بعتوا رقم وما كمّلوا / الكل (من عنا، بتشتغل حتى لو مفتاح فيسبوك واقف)", run: (a) => A.customerLists(a) },
   breakdown: { d: "{by: age|gender|age_gender|region|placement|device, range, id?} توزيع الصرف والرسائل (مين بيجيب أرخص رسائل)", run: (a) => A.breakdown(a) },
   leadforms: { d: "{page_id} نماذج الليدز بالصفحة (لحملة leads)", run: (a) => A.leadForms(a.page_id) },
   leads: { d: "{form_id, page_id} الليدز اللي وصلت من نموذج", run: (a) => A.formLeads(a.form_id, a.page_id) },
@@ -77,7 +79,7 @@ export function adsRules(emp, mode = "text") {
     `2) كل ما اتفقتوا على إشي أو المدير عدّل («غيّر النص»، «خلي الميزانية 15») حدّث المسودة: ${mode === "voice" ? "نادِ ads_draft بـ patch" : "ACTION: {\"action\":\"ads_draft\",\"params\":{\"patch\":{...}}}"} — بتتحدّث فوراً بلا إرسال.\n` +
     `   المناطق والاهتمامات لازم id حقيقي من targeting (region/city/interest) — ما تخمّن id. والصفحة page_id من pages.\n` +
     `3) لما المدير يقول «موافق/توكل/ابعت»: ${mode === "voice" ? "نادِ ads_submit بـ action=ads_campaign و params {from_draft:true}" : "ACTION: {\"action\":\"ads_campaign\",\"params\":{\"from_draft\":true}}"} ⇒ بتطلع بطاقة فيها كل التفاصيل، وما بينبعت إشي لفيسبوك إلا لما يضغط «تأكيد». الحملة بتنعمل موقوفة، والتشغيل بطلب ثاني (ads_status ACTIVE) وتأكيد.\n` +
-    `4) الجماهير: ads_audience {spec:{kind:"engagement",page_id,event:"messaged",days:180}} أو {kind:"buyers"} (أرقام المشترين بتتوحّد وتتشفّر SHA-256 — ولا رقم خام بيطلع؛ اشرح هالشي للمدير) ، والشبيه ads_lookalike {spec:{origin_audience_id, percent:1}}.\n` +
+    `4) الجماهير: ads_audience {spec:{kind:"engagement",page_id,event:"messaged",days:180}} أو {kind:"buyers"} المشترين أو {kind:"interested"} اللي بعتوا رقمهم وما كمّلوا أو {kind:"phones", scope:"all"} كل اللي بعتوا رقم — كلها بتقبل page_id (أرقام المشترين بتتوحّد وتتشفّر SHA-256 — ولا رقم خام بيطلع؛ اشرح هالشي للمدير) ، والشبيه ads_lookalike {spec:{origin_audience_id, percent:1}}. لما المدير يسأل «مين أستهدف/شو أعمار زباين صفحة» اقرأ ages للصفحة (والأعمار بتطلع من فيسبوك) وcustomers، واقترح الأعمار والجنس من الأرقام مش من التخمين، واقترح قوائم الأرقام + الشبيه منها. إذا مفتاح فيسبوك منتهي احكيها بوضوح وقلّه يجدّد META_ADS_TOKEN، وكمّل باللي من عنا (customers).\n` +
     `5) قوانين Meta: ${A.POLICY_NOTES.join(" ")}\n` +
     `5.5) الوسائط: اسأل المدير أي فيديو/بوست/صورة بدّه، أو اقترح من posts/videos/media (الأقوى تفاعلاً). بالمسودة حط video_id (فيديو + نصك الجديد) أو post_id (ترويج بوست كما هو) أو image_hash؛ وإذا ما في إشي بنستعمل تلقائياً فيديو/صورة آخر إعلان للصفحة. المناطق بالاسم عادي (عمان، الزرقاء، إربد…) وبتتحول لحالها.\n` +
     `5.7) الحالة: «status» بالبيانات هو التسليم الفعلي مثل مدير الإعلانات. ما تقول عن حملة «شغّالة» إلا إذا active=true، وإذا لا اشرح السبب (مجموعات موقوفة، إعلانات مرفوضة/قيد المراجعة، مشكلة دفع…). لتفاصيل حملة استعمل tree.\n` +
