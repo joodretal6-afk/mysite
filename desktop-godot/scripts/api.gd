@@ -156,6 +156,40 @@ func get_bytes(path: String) -> PackedByteArray:
 		_on_unauthorized()
 	return PackedByteArray()
 
+## POST JSON, return raw bytes (e.g. /tts audio). Empty on error.
+func post_bytes(path: String, body: Dictionary) -> PackedByteArray:
+	if offline:
+		return PackedByteArray()
+	var r := await _request(path, HTTPClient.METHOD_POST, body)
+	var code := int(r.get("code", 0))
+	if code == 401:
+		_on_unauthorized()
+	if code >= 200 and code < 300 and not r.has("json"):
+		return r.get("bytes", PackedByteArray())
+	return PackedByteArray()
+
+## POST raw bytes with a content type (e.g. /stt audio upload); returns parsed JSON result.
+func post_raw(path: String, data: PackedByteArray, ctype: String) -> Dictionary:
+	if offline:
+		await get_tree().process_frame
+		return {"ok": false, "offline": true}
+	var http := HTTPRequest.new()
+	http.timeout = maxf(timeout_sec, 60.0)
+	add_child(http)
+	var headers := PackedStringArray(["Accept: application/json", "User-Agent: HQ-Desktop/1.0", "Content-Type: " + ctype])
+	if cookie != "":
+		headers.append("Cookie: " + cookie)
+	if http.request_raw(url(path), headers, HTTPClient.METHOD_POST, data) != OK:
+		http.queue_free()
+		return {}
+	var res: Array = await http.request_completed
+	http.queue_free()
+	var out := {"code": res[1] if res[0] == HTTPRequest.RESULT_SUCCESS else 0, "result": res[0]}
+	var txt := (res[3] as PackedByteArray).get_string_from_utf8().strip_edges()
+	if txt.begins_with("{"):
+		out["json"] = JSON.parse_string(txt)
+	return _result(path, out)
+
 func _result(path: String, r: Dictionary) -> Dictionary:
 	var code: int = r.get("code", 0)
 	var j: Variant = r.get("json")

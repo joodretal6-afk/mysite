@@ -59,6 +59,7 @@ var _seen_events: Dictionary = {}
 var _mm_t := 0.0
 var _clock_t := 0.0
 var _room_id := ""
+var extras: Node
 
 # ───────────────────────── setup ─────────────────────────
 func setup(w: Node3D, reg: Dictionary) -> void:
@@ -97,6 +98,10 @@ func setup(w: Node3D, reg: Dictionary) -> void:
 	_build_phone()
 	_build_menu()
 	_build_photo_hint()
+	extras = preload("res://scripts/ui/hud_extras.gd").new()
+	extras.name = "Extras"
+	add_child(extras)
+	extras.setup(self)
 	var p := _player()
 	if p:
 		if p.has_signal("focus_changed"):
@@ -119,6 +124,8 @@ func _debug_open(what: String) -> void:
 		"settings": open_panel("settings")
 		"phone": open_phone()
 		"menu": open_panel("menu")
+		"approvals": extras.open_approvals()
+		"meeting": extras.open_meeting()
 		"dept":
 			_on_room(_find_room("sales"))
 		"chat":
@@ -773,6 +780,8 @@ func _send_chat() -> void:
 		_bubble("sys", "⚠️ " + str(r.action_error))
 	if r.get("action") is Dictionary:
 		_approval_card(r.action)
+	if extras:
+		extras.on_answer(str(chat_emp.get("id", "")), r, ans)
 
 func _approval_card(action: Dictionary) -> void:
 	var pc := PanelContainer.new()
@@ -914,6 +923,8 @@ func _phone_open(id: String, name: String) -> void:
 	_clear(phone_list)
 	var api := _api()
 	var r: Dictionary = await api.get_json("/admin/f-api/hq/phone/thread/" + id.uri_encode()) if api else {}
+	if id != phone_thread or not is_inside_tree():
+		return
 	_render_phone_msgs(r.get("messages", []))
 	phone_input.grab_focus()
 
@@ -1083,6 +1094,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			save_photo()
 		get_viewport().set_input_as_handled()
 		return
+	if touring and k in [KEY_TAB, KEY_P, KEY_C, KEY_N, KEY_M, KEY_F2]:
+		stop_tour()
 	match k:
 		KEY_ESCAPE:
 			if touring:
@@ -1100,6 +1113,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 			call_secretary()
 		KEY_F2:
 			start_photo_mode()
+		KEY_N:
+			if is_panel_open(): return
+			extras.open_approvals()
+		KEY_M:
+			if is_panel_open(): return
+			extras.open_meeting()
 		KEY_F12:
 			save_photo()
 		_:
@@ -1126,6 +1145,8 @@ func tick(delta: float) -> void:
 		if prompt_box and is_panel_open():
 			prompt_box.visible = false
 		crosshair.visible = not is_panel_open()
+	if extras:
+		extras.tick(delta)
 	_feed_t -= delta
 	if _feed_t <= 0.0:
 		_feed_t = 20.0
