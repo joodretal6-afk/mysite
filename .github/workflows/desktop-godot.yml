@@ -1,0 +1,35 @@
+# 🏢 بناء «مقر الشركة» الواقعي (Godot 4) لويندوز ونشره كإصدار للتنزيل
+# التشغيل: تلقائياً لما يتعدّل desktop-godot/ على main، أو من Actions ← Desktop HQ (Godot) ← Run workflow
+name: Desktop HQ (Godot)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["desktop-godot/**", ".github/workflows/desktop-godot.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+      - name: Install Godot 4.3 + export templates
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          curl -fsSL -o g.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q g.zip
+          curl -fsSL -o t.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          unzip -q t.tpz && mv templates/* ~/.local/share/godot/export_templates/4.3.stable/
+      - name: Build
+        run: GODOT=$HOME/godot/Godot_v4.3-stable_linux.x86_64 bash desktop-godot/tools/build.sh
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-hq-v${{ github.run_number }}
+          name: "مقر الشركة — نسخة الكمبيوتر v${{ github.run_number }}"
+          body: "نزّل HQ-Windows.zip، فك الضغط، وشغّل HQ/HQ.exe (لازم HQ.pck يضل جنبه)."
+          make_latest: true
+          files: desktop-godot/build/HQ-Windows.zip
