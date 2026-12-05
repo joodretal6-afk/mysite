@@ -282,7 +282,7 @@
           <button class="btn ghost" onclick="reset()">مسح</button>
           <button class="btn xls" onclick="exp('xlsx')">⬇ Excel</button>
           <button class="btn csv" onclick="exp('csv')">⬇ CSV</button>
-          <button class="btn primary" onclick="shipAllNew(this)" title="إنشاء بوليصة LogesTechs لكل الطلبات الجديدة — كل طلب حسب صفحته">🚚 شحن كل الجديد</button>
+          <button class="btn primary" onclick="shipBulk(this)" title="إنشاء بوليصة LogesTechs لكل الطلبات المعروضة (حسب اليوم/الصفحة/الحالة) — كل طلب حسب صفحته">🚚 شحن المعروض</button>
         </div>
         <div style="overflow:auto">
           <table>
@@ -472,10 +472,15 @@
       btn.disabled=false;btn.textContent=t;}
     async function toNew(id){if(!confirm('تحويل الطلب #'+id+' من «ناقص» إلى «جديد»؟'))return;
       try{const r=await fetch('/admin/api/orders/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'جديد'})});if(!r.ok)throw 0;load();loadDash();}catch{alert('فشل التحويل');}}
-    async function shipAllNew(btn){
-      if(!confirm('إنشاء بوليصة LogesTechs لكل الطلبات بحالة «جديد»؟\nكل طلب رح ينشحن على حساب صفحته. الطلبات المُرسلة مسبقاً أو بدون منطقة/رقم رح تتخطّى.'))return;
+    async function shipBulk(btn){
+      const f=document.getElementById('from').value, tt=document.getElementById('to').value;
+      const pg=document.getElementById('page_id'), st=document.getElementById('status').value;
+      const body={page_id:document.getElementById('page_id').value||'', from:f||'', to:tt||f||'', status:st||''};
+      let scope = f ? ('يوم '+f+(tt&&tt!==f?(' إلى '+tt):'')) : 'كل الطلبات';
+      if(body.page_id) scope += ' · '+(pg.options[pg.selectedIndex]?.text||'');
+      if(!confirm('إنشاء بوليصة LogesTechs لـ: '+scope+'\n\nكل طلب رح ينشحن على حساب صفحته. بتتخطّى: المُرسلة مسبقاً، الناقصة، بدون منطقة/رقم، أو صفحة بدون مفتاح.'))return;
       const t=btn.textContent;btn.disabled=true;btn.textContent='⏳ جاري الشحن...';
-      try{const r=await fetch('/admin/api/orders/ship-new-bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      try{const r=await fetch('/admin/api/orders/ship-bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
         const d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
         let msg='✅ تم الشحن: '+d.sent+'\n⏭️ تخطّى: '+d.skipped+'\n❌ فشل: '+d.failed;
         const rs=Object.entries(d.reasons||{});if(rs.length)msg+='\n\nالتفاصيل:\n'+rs.map(([k,v])=>'• '+k+': '+v).join('\n');
