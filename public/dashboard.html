@@ -431,6 +431,7 @@
           <td><div class="act">
             <a href="/admin/invoice/${o.id}" target="_blank" title="فاتورة">🧾</a>
             ${(function(){var L=o.messenger_url||((o.page_id&&o.sender_id)?('https://www.facebook.com/'+encodeURIComponent(o.page_id)+'/inbox/?selected_item_id='+encodeURIComponent(o.sender_id)):'');return L?('<a class="wa" href="'+L+'" target="_blank" rel="noopener" title="افتح محادثة الزبون مباشرة">💬 محادثة</a>'):'<span title="لا يوجد معرّف محادثة لهذا الطلب" style="opacity:.35">💬</span>';})()}
+            <button title="أرسل لشركة التوصيل (LogesTechs)" onclick="shipLoges(${o.id},this)">🚚</button>
             <button title="تعديل" onclick="editRow(${o.id})">✏️</button>
             <button title="حذف" onclick="del(${o.id})">🗑</button>
           </div></td>`;
@@ -459,6 +460,14 @@
     function closeEdit(){document.getElementById('editModal').classList.remove('show');}
     async function saveEdit(){const id=ed_id.value;const body={order_string:ed_order.value,total:ed_total.value,area:ed_area.value,phone:ed_phone.value};const b=document.getElementById('ed-save');b.disabled=true;b.textContent='جاري الحفظ...';try{const r=await fetch('/admin/api/orders/'+id+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw 0;closeEdit();load();loadDash();}catch{alert('فشل الحفظ');}b.disabled=false;b.textContent='💾 حفظ';}
     async function del(id){if(!confirm('حذف الطلب؟'))return;await fetch('/admin/api/orders/'+id,{method:'DELETE'});load();loadDash();}
+    async function shipLoges(id,btn){const o=ordersById[id];if(!o)return;
+      if(!confirm('إرسال الطلب #'+id+' لشركة التوصيل LogesTechs؟\nالمنطقة: '+(o.area||'—')+' · الرقم: '+(o.phone||'—')+' · التحصيل: '+(o.total||0)+' د'))return;
+      const t=btn.textContent;btn.disabled=true;btn.textContent='⏳';
+      try{const r=await fetch('/admin/api/orders/'+id+'/ship-logestechs',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        const d=await r.json();if(!r.ok)throw new Error(d.error||'فشل');
+        alert('✅ تم إنشاء البوليصة'+(d.barcode?' — باركود: '+d.barcode:'')+'\nرح تظهر بصفحة «ربط شركة التوصيل» وتتحدّث حالتها تلقائياً.');
+      }catch(e){alert('⚠️ '+(e.message||'فشل الإرسال'));}
+      btn.disabled=false;btn.textContent=t;}
     function exp(t){window.open('/admin/export.'+t+'?'+qs(),'_blank');}
     function reset(){['search','page_id','status','from','to'].forEach(id=>document.getElementById(id).value='');load();}
     async function logout(){await fetch('/admin/logout',{method:'POST'});location.href='/admin/login';}
