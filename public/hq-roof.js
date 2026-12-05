@@ -23,6 +23,9 @@
   function init(ctx) {
     if (S.group) return; S.C = ctx; const { THREE, scene } = ctx, Q = q(); S.low = Q === "low";
     const G = new THREE.Group(); G.visible = false; G.name = "hq-roof"; scene.add(G); S.group = G;
+    // 🗺️ الخريطة المصغّرة فوق السطح (منسلسل مع الطوابق الثانية)
+    S.prevAlt = window.__hqMapAlt; S.alt = (x, z) => Math.abs(z - RZ) < 200 ? { b: [RX - W / 2 - 2, RX + W / 2 + 2, RZ - D / 2 - 2, RZ + D / 2 + 2], rooms: [{ id: "roof", name: "🌇 السطح", x0: RX - W / 2, x1: RX + W / 2, z0: RZ - D / 2, z1: RZ + D / 2, color: "#7a5a3a" }] } : (S.prevAlt ? S.prevAlt(x, z) : null);
+    window.__hqMapAlt = S.alt;
     const keep = (o) => { S.objs.push(o); return o; };
     const mesh = (geo, mat, x, y, z, p = G) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); p.add(m); if (!S.low) { m.castShadow = true; m.receiveShadow = true; } return m; };
     const mat = (o) => keep(new THREE.MeshStandardMaterial(o));
@@ -234,7 +237,7 @@
   }
 
   function dispose() {
-    const C = S.C; if (!C) return; stopMusic(); if (S.pending) clearTimeout(S.pending);
+    const C = S.C; if (!C) return; if (window.__hqMapAlt === S.alt) window.__hqMapAlt = S.prevAlt; stopMusic(); if (S.pending) clearTimeout(S.pending);
     if (S.on) { S.seated = false; S.on = false; try { C.teleport(ELEV.x + 1.6, ELEV.z, -Math.PI / 2); } catch {} }
     for (const it of [...S.its, ...(S.roofIts || [])]) { const i = C.interact.indexOf(it); if (i >= 0) C.interact.splice(i, 1); }
     for (const c of S.cols) { const i = C.colliders.indexOf(c); if (i >= 0) C.colliders.splice(i, 1); }

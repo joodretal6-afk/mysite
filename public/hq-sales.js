@@ -156,9 +156,9 @@
     // الأضواء بتشتغل بس لما تكون بالطابق (أداء)
     S.lights = lights; lights.forEach(l => l.visible = false);
     S.drawDir();
-    window.__hqMapAlt = (x, z) => z > SZ - 60 ? { b: S.b, rooms: [{ id: "corridor", name: "الممر", x0: X0, x1: X1, z0: SZ - CW, z1: SZ + CW }, { id: "reception", name: "المصعد", x0: X0, x1: 0, z0: Z0, z1: Z1 }, { id: "lounge", name: "طلبات مؤكدة", ...S.orderZone },
+    const prevAlt = window.__hqMapAlt; window.__hqMapAlt = (x, z) => z > SZ - 60 ? { b: S.b, rooms: [{ id: "corridor", name: "الممر", x0: X0, x1: X1, z0: SZ - CW, z1: SZ + CW }, { id: "reception", name: "المصعد", x0: X0, x1: 0, z0: Z0, z1: Z1 }, { id: "lounge", name: "طلبات مؤكدة", ...S.orderZone },
       ...S.stores.filter(s => s.cx != null).map(s => ({ id: "store", name: s.name, color: KIND[s.kind].color + "99", x0: s.x0, x1: s.x1, z0: Math.min(s.fz, s.bz), z1: Math.max(s.fz, s.bz) }))],
-      people: [...S.cust.values()].map(c => ({ x: c.p.g.position.x, z: c.p.g.position.z, hit: S.chat && S.chat.key === c.d.key, color: c.d.angry ? "#ff4d4d" : c.d.ordered ? "#4fb3ff" : "#2ee05a" })) } : null;
+      people: [...S.cust.values()].map(c => ({ x: c.p.g.position.x, z: c.p.g.position.z, hit: S.chat && S.chat.key === c.d.key, color: c.d.angry ? "#ff4d4d" : c.d.ordered ? "#4fb3ff" : "#2ee05a" })) } : (prevAlt ? prevAlt(x, z) : null);
     poll(); setInterval(poll, 20000); setInterval(refreshStores, 30000);
   }
 
