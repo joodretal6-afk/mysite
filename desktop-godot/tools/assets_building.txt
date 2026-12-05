@@ -1,0 +1,27 @@
+# Building / interiors realism set (Poly Haven, CC0). Format: texture|hdri|model <slug> <res>
+# Used by scripts/materials.gd (textures) and scripts/building/furniture.gd (models).
+# Owner textures/models in assets/owner/ are used as fallback when a slug is missing.
+texture marble_01 2k
+texture large_grey_tiles 2k
+texture wood_floor 2k
+texture oak_veneer_01 2k
+texture walnut_veneer 2k
+texture black_walnut_veneer_01 2k
+texture white_plaster_02 2k
+texture brown_leather 2k
+texture fabric_pattern_07 2k
+texture velour_velvet 2k
+texture concrete_floor_02 2k
+texture smooth_concrete_floor 2k
+texture granite_tile 2k
+texture terrazzo_tiles 2k
+model potted_plant_01 2k
+model potted_plant_02 2k
+model potted_plant_04 2k
+model desk_lamp_arm_01 2k
+model modern_arm_chair_01 2k
+model mid_century_lounge_chair 2k
+model sofa_02 2k
+model sofa_03 2k
+model modern_coffee_table_01 2k
+model bar_chair_round_01 2k

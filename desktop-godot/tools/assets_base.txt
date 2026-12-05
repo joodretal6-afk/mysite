@@ -1,0 +1,8 @@
+# Base realism set (Poly Haven, CC0). Format: texture|hdri|model <slug> <res>
+hdri brown_photostudio_02 4k
+hdri potsdamer_platz 4k
+hdri kloofendal_48d_partly_cloudy_puresky 4k
+texture wood_floor 2k
+texture concrete_floor_worn_001 2k
+texture marble_01 2k
+texture plaster_brick_pattern 2k
