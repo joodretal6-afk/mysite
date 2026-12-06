@@ -297,6 +297,7 @@
   <button id="mapBtn" title="انتقال سريع">🗺️ انتقال سريع</button>
   <button id="salesBtn" title="طابق المبيعات (المتاجر والزباين)" onclick="window.__hqSales && (window.__hqSales.state().onFloor ? window.__hqSales.goHQ() : window.__hqSales.goSales())">🛍️ طابق المبيعات</button>
   <button id="dirBtn" title="دليل الأقسام بالترتيب (J)" onclick="window.__hqLayout && window.__hqLayout.open()">🧭 الدليل</button>
+  <button id="layersBtn" title="طبقات المقر: شغّل اللي بدك بس (L)" onclick="window.__hqLayers && window.__hqLayers.togglePanel()">🎚️ الطبقات</button>
   <button id="phoneBtn" title="التلفون (P)">📱 التلفون <span id="phoneBadge"></span></button>
   <button id="secBtn" title="استدعاء السكرتيرة (B)">🔔 السكرتيرة</button>
   <button id="purBtn" title="خانة المشتريات">🛒 المشتريات</button>
@@ -4031,7 +4032,10 @@ function buildWorld() {
   function modsTick(dt) {
     const list = window.__hqMods; if (!list || !list.length || !window.__hq) return;
     MODS.t += dt;
+    const L = window.__hqLayers;
     for (let i = 0; i < list.length; i++) { const m = list[i]; if (!m || m.__dead) continue;
+      // 🎚️ الطبقات القابلة للتحكم: ما بتشتغل إلا لو مفعّلة بلوحة الطبقات (المبنى يرجع نظيف)
+      if (L && L.gated && L.gated.has(m.name) && !L.on.has(m.name)) continue;
       if (!m.__on) { m.__on = true; try { if (m.init && m.init(window.__hqSalesCtx) === false) { m.__dead = true; continue; } renderer.shadowMap.needsUpdate = true; } catch (e) { m.__dead = true; console.warn("hq-mod init", m.name, e && e.message); try { m.dispose && m.dispose(); } catch {} continue; } }
       try { if (m.tick) m.tick(dt, MODS.t); }
       catch (e) { const n = (MODS.errs.get(m) || 0) + 1; MODS.errs.set(m, n); console.warn("hq-mod", m.name, e && e.message); if (n >= 3) { m.__dead = true; try { m.dispose && m.dispose(); } catch {} } } }
@@ -4139,6 +4143,81 @@ function buildWorld() {
 <script src="/admin/f-api/hq/smart/ui.js" defer></script><!-- 🌊 الموجة 2: القوى البشرية، المالية، التسويق، المساعد الذكي -->
 <script src="/admin/f-api/hq/world/ui.js" defer></script>
 <script src="/admin/f-api/hq/gamify/ui.js" defer></script>
-<script src="/admin/f-api/hq/command/ui.js" defer></script><!-- 🌊 الموجة 3: العالمية، التحفيز، مركز القيادة — 100 خدمة --><!-- 🛍️ طابق المبيعات --><!-- 🎓 غرفة تعليم البوت + 📋 مشاكل الطلبات الناقصة -->
+<script src="/admin/f-api/hq/command/ui.js" defer></script><!-- 🌊 الموجة 3: العالمية، التحفيز، مركز القيادة — 100 خدمة -->
+<script>
+/* 🎚️ مدير الطبقات — الطبقات الإضافية مطفية افتراضياً عشان المبنى يرجع نظيف ومرتّب،
+   وتشغّل اللي بدك بس من لوحة منظّمة. (يحفظ اختيارك محلياً) */
+(function () {
+  "use strict";
+  var GATED = [
+    { k: "analytics", n: "لوحة التحليلات", g: "📊 البيانات" },
+    { k: "ops",       n: "غرفة العمليات", g: "📊 البيانات" },
+    { k: "finance",   n: "المركز المالي", g: "📊 البيانات" },
+    { k: "marketing", n: "مركز التسويق", g: "📊 البيانات" },
+    { k: "command",   n: "مركز القيادة التنفيذي", g: "📊 البيانات" },
+    { k: "people",    n: "القوى البشرية", g: "👥 الناس" },
+    { k: "smart",     n: "المساعد الذكي والتنقّل", g: "👥 الناس" },
+    { k: "world",     n: "الكرة الأرضية والعالمية", g: "✨ أجواء" },
+    { k: "gamify",    n: "التحفيز والإنجازات", g: "✨ أجواء" },
+    { k: "delight",   n: "المتعة والديكور الحي", g: "✨ أجواء" }
+  ];
+  var KEY = "hq_layers_on_v1";
+  function load() { try { return new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch (e) { return new Set(); } }
+  function save(s) { try { localStorage.setItem(KEY, JSON.stringify([].concat.apply([], [Array.from(s)]))); } catch (e) {} }
+
+  var L = { gated: new Set(GATED.map(function (x) { return x.k; })), on: load(), panel: null };
+  window.__hqLayers = L;
+
+  function findMod(k) { return (window.__hqMods || []).filter(function (m) { return m && m.name === k; })[0]; }
+  function disableNow(k) {
+    var m = findMod(k); if (m && m.__on) { try { m.dispose && m.dispose(); } catch (e) {} m.__on = false; m.__dead = false; }
+  }
+  L.enable = function (k) { L.on.add(k); save(L.on); };           // يشتغل بالإطار الجاي
+  L.disable = function (k) { L.on.delete(k); save(L.on); disableNow(k); };
+  L.toggle = function (k) { L.on.has(k) ? L.disable(k) : L.enable(k); if (L.panel) render(); };
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
+  function render() {
+    if (!L.panel) return;
+    var groups = {}; GATED.forEach(function (x) { (groups[x.g] = groups[x.g] || []).push(x); });
+    var html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'
+      + '<b style="font-size:15px">🎚️ طبقات المقر</b>'
+      + '<button id="lyrX" style="background:transparent;border:0;color:#bbb;font-size:18px;cursor:pointer">✕</button></div>'
+      + '<div style="font-size:12px;color:#9aa;margin-bottom:10px">المبنى نظيف افتراضياً. شغّل اللي بدك بس — بينضاف فوراً، وإطفاؤه بيشيله.</div>';
+    Object.keys(groups).forEach(function (g) {
+      html += '<div style="font-size:12.5px;color:#f0d9a4;margin:12px 0 6px">' + esc(g) + '</div>';
+      groups[g].forEach(function (x) {
+        var onv = L.on.has(x.k);
+        html += '<label style="display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:10px;cursor:pointer;background:' + (onv ? 'rgba(240,217,164,.12)' : 'transparent') + '">'
+          + '<input type="checkbox" data-k="' + x.k + '" ' + (onv ? 'checked' : '') + ' style="width:17px;height:17px;accent-color:#e0b84e">'
+          + '<span style="font-size:13.5px">' + esc(x.n) + '</span></label>';
+      });
+    });
+    html += '<div style="display:flex;gap:8px;margin-top:14px">'
+      + '<button id="lyrNone" style="flex:1;background:rgba(255,255,255,.06);border:1px solid #333;color:#ddd;padding:9px;border-radius:10px;cursor:pointer">🧹 طفّي الكل (مبنى نظيف)</button>'
+      + '<button id="lyrAll" style="flex:1;background:rgba(240,217,164,.14);border:1px solid #5a4a22;color:#f0d9a4;padding:9px;border-radius:10px;cursor:pointer">الكل</button></div>';
+    L.panel.innerHTML = html;
+    L.panel.querySelector("#lyrX").onclick = function () { L.togglePanel(); };
+    L.panel.querySelector("#lyrNone").onclick = function () { GATED.forEach(function (x) { L.disable(x.k); }); render(); };
+    L.panel.querySelector("#lyrAll").onclick = function () { GATED.forEach(function (x) { L.enable(x.k); }); render(); };
+    Array.prototype.forEach.call(L.panel.querySelectorAll('input[type=checkbox]'), function (cb) {
+      cb.onchange = function () { L.toggle(cb.getAttribute("data-k")); };
+    });
+  }
+  L.togglePanel = function () {
+    if (L.panel) { L.panel.remove(); L.panel = null; return; }
+    var p = document.createElement("div");
+    p.id = "hqLayersPanel";
+    p.style.cssText = "position:fixed;top:64px;right:14px;z-index:40;width:300px;max-height:calc(100vh - 90px);overflow:auto;"
+      + "background:rgba(14,17,24,.94);backdrop-filter:blur(10px);border:1px solid #333;border-radius:16px;padding:16px;color:#eee;"
+      + "font-family:inherit;direction:rtl;box-shadow:0 20px 60px rgba(0,0,0,.5)";
+    document.body.appendChild(p); L.panel = p; render();
+  };
+  addEventListener("keydown", function (e) {
+    if (/^(input|textarea)$/i.test((e.target && e.target.tagName) || "")) return;
+    if (e.key === "l" || e.key === "L" || e.key === "ل") L.togglePanel();
+  });
+})();
+</script><!-- 🛍️ طابق المبيعات --><!-- 🎓 غرفة تعليم البوت + 📋 مشاكل الطلبات الناقصة -->
 </body>
 </html>
