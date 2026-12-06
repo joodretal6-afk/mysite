@@ -1649,7 +1649,7 @@ function unlockForUI() { if (world) world.unlock(); }
 function webglOK() { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } }
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); draw(x, w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (window.__ANISO||8);
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
   t.userData.canvas = c; t.userData.ctx = x; return t;
 }
@@ -1667,7 +1667,7 @@ function buildWorld() {
   renderer.setPixelRatio(PRESET[QUALITY].dpr); renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = PRESET[QUALITY].shadows > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;   // الظلال ثابتة: بتنحسب مرة وحدة مش كل إطار
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9; renderer.outputColorSpace = THREE.SRGBColorSpace; try { window.__ANISO = renderer.capabilities.getMaxAnisotropy() || 8; } catch (e) { window.__ANISO = 8; }
   $("scene").appendChild(renderer.domElement);
   // 🎬 تأثيرات سينمائية (توهّج ناعم، تنعيم حواف، تدريج ألوان، ظلال محيطية بالفائقة) — بس على «عالية» و«فائقة»
   let CINE = true; try { CINE = localStorage.getItem("hq-cine") !== "0"; } catch {}
@@ -1745,7 +1745,7 @@ function buildWorld() {
   // 🪵 خامات Poly Haven الحقيقية (PBR: لون + تفاصيل بارزة + خشونة) — بتتكرر بمقاسها الحقيقي بالمتر
   const texLoader = new THREE.TextureLoader();
   function pbr(name, meters, extra = {}) {
-    const ld = (suffix, srgb) => { const t = texLoader.load(`${API}/asset/pbr-${name}-${suffix}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const ld = (suffix, srgb) => { const t = texLoader.load(`${API}/asset/pbr-${name}-${suffix}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = (window.__ANISO||8); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     const m = new THREE.MeshStandardMaterial({ map: ld("diff", true), normalMap: ld("nor"), roughnessMap: ld("rough"), roughness: 1, ...extra });
     m.userData.uvm = meters; return m;
   }
@@ -1753,7 +1753,7 @@ function buildWorld() {
   M.tiles = pbr("tiles", 1.8, { roughness: 0.62, envMapIntensity: 1.15 });   // بلاط ملمّع: بيعكس الشبابيك والسقف
   // 🧱 الخامات اللي رفعها المدير (ambientCG / Poly Haven): لون + تفاصيل بارزة + خشونة (+ معدن)
   function tex(name, meters, extra = {}, { metal = false } = {}) {
-    const ld = (suf, srgb) => { const t = texLoader.load(`${API}/asset/t-${name}-${suf}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const ld = (suf, srgb) => { const t = texLoader.load(`${API}/asset/t-${name}-${suf}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = (window.__ANISO||8); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     const m = new THREE.MeshStandardMaterial({ map: ld("diff", true), normalMap: ld("nor"), roughnessMap: ld("rough"), roughness: 1, ...(metal ? { metalnessMap: ld("metal"), metalness: 1 } : {}), ...extra });
     m.userData.uvm = meters; m.userData.tex = name; return m;
   }
@@ -1764,7 +1764,7 @@ function buildWorld() {
   M.marbleChk = tex("travertine009", 1.6, { envMapIntensity: 1.1, color: 0xe2d8c6 }); M.marbleChk.roughnessMap = null; M.marbleChk.roughness = 0.32;
   // 🏛️ الهوية الجديدة: خامات حقيقية على الجدران والسجاد والخشب والرخام والسقف (نفس المواد، فالثيمات والأنظمة بتضل شغالة)
   function skin(mat, name, meters, extra = {}) {
-    const ld = (suf, srgb) => { const t = texLoader.load(`${API}/asset/t-${name}-${suf}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const ld = (suf, srgb) => { const t = texLoader.load(`${API}/asset/t-${name}-${suf}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = (window.__ANISO||8); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     mat.map = ld("diff", true); mat.normalMap = ld("nor"); mat.roughnessMap = ld("rough"); mat.roughness = 1; mat.bumpMap = null; Object.assign(mat, extra);
     mat.userData.uvm = meters; mat.userData.tex = name; mat.needsUpdate = true;
   }
@@ -2087,7 +2087,7 @@ function buildWorld() {
   if (window.__bookGLB) {
     const src = window.__bookGLB.clone(true), b0 = new THREE.Box3().setFromObject(src), sz = b0.getSize(new THREE.Vector3()), k = 2.0 / sz.y, c0 = b0.getCenter(new THREE.Vector3());
     src.scale.setScalar(k); src.position.set(-c0.x * k, -b0.min.y * k, -c0.z * k);
-    src.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; for (const m of [o.material].flat()) { if (m.map) m.map.anisotropy = 8; m.aoMap = null; } } });
+    src.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; for (const m of [o.material].flat()) { if (m.map) m.map.anisotropy = (window.__ANISO||8); m.aoMap = null; } } });
     // الموديل عرضه على محور Z ووجهه على +X ⇒ مندوّره عشان وجهه يكون +Z (زي باقي الأثاث)
     bookTpl = new THREE.Group(); const inner = new THREE.Group(); inner.add(src); inner.rotation.y = -Math.PI / 2 * BOOK_FRONT; bookTpl.add(inner); bookW = sz.z * k;
   }
