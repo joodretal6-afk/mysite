@@ -71,7 +71,7 @@
           if (!low) { var cr = new T.Mesh(new T.OctahedronGeometry(0.05), crystal); cr.position.set(Math.cos(a) * r, yy - 0.2, Math.sin(a) * r); g.add(cr); keep(cr.geometry); }
         }
       }
-      if (!low) { var pl = new T.PointLight(0xffe6b0, ultra ? 0.9 : 0.6, 10, 2); pl.position.y = H - 0.9; g.add(pl); S.chand.push(pl); }
+      if (ultra) { var pl = new T.PointLight(0xffe6b0, 0.8, 9, 2); pl.position.y = H - 0.9; pl.userData.base = 0.8; g.add(pl); S.chand.push(pl); }
       g.position.set(x, 0, 0); add(g); return g;
     }
     var cstep = low ? 16 : 11;
