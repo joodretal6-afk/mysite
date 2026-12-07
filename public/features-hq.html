@@ -4144,6 +4144,7 @@ function buildWorld() {
 <script src="/admin/f-api/hq/world/ui.js" defer></script>
 <script src="/admin/f-api/hq/gamify/ui.js" defer></script>
 <script src="/admin/f-api/hq/command/ui.js" defer></script><!-- 🌊 الموجة 3: العالمية، التحفيز، مركز القيادة — 100 خدمة -->
+<script src="/admin/f-api/hq/palace/ui.js" defer></script><!-- 🏛️ ستايل القصر الحديث (ديكور موحّد، دائماً فعّال) -->
 <script>
 /* 🎚️ مدير الطبقات — الطبقات الإضافية مطفية افتراضياً عشان المبنى يرجع نظيف ومرتّب،
    وتشغّل اللي بدك بس من لوحة منظّمة. (يحفظ اختيارك محلياً) */
@@ -4161,8 +4162,9 @@ function buildWorld() {
     { k: "gamify",    n: "التحفيز والإنجازات", g: "✨ أجواء" },
     { k: "delight",   n: "المتعة والديكور الحي", g: "✨ أجواء" }
   ];
-  var KEY = "hq_layers_on_v1";
-  function load() { try { return new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch (e) { return new Set(); } }
+  var KEY = "hq_layers_on_v2";
+  var ALL = GATED.map(function (x) { return x.k; });
+  function load() { try { var v = localStorage.getItem(KEY); return new Set(v == null ? ALL : JSON.parse(v)); } catch (e) { return new Set(ALL); } }
   function save(s) { try { localStorage.setItem(KEY, JSON.stringify([].concat.apply([], [Array.from(s)]))); } catch (e) {} }
 
   var L = { gated: new Set(GATED.map(function (x) { return x.k; })), on: load(), panel: null };
