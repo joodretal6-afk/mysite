@@ -1660,7 +1660,9 @@ function plaster(rep = [3, 1]) { return canvasTex(256, 256, (x, w, h) => { x.fil
 function buildWorld() {
   // ⚡ جودة تلقائية: «عالية» للأجهزة القوية، و«خفيفة» تلقائياً لو الإطارات نزلت
   let QUALITY = "high", FPS_CAP = 0;   // 0 = تلقائي (حسب الشاشة مع دقة ديناميكية)، -1 = بلا حد
-  try { QUALITY = localStorage.getItem("hq-quality") || (navigator.hardwareConcurrency <= 4 || /Mobi/i.test(navigator.userAgent) ? "low" : "high"); FPS_CAP = Number(localStorage.getItem("hq-fps") || 0); } catch {}
+  let IS_PHONE = false; try { IS_PHONE = /Mobi|Android|iPhone|iPod/i.test(navigator.userAgent) || (("ontouchstart" in window) && Math.min(screen.width, screen.height) <= 820); } catch {}
+  try { QUALITY = localStorage.getItem("hq-quality") || (navigator.hardwareConcurrency <= 4 || IS_PHONE ? "low" : "high"); FPS_CAP = Number(localStorage.getItem("hq-fps") || 0); } catch {}
+  if (IS_PHONE && !localStorage.getItem("hq-quality")) QUALITY = "low";
   if (!["low", "medium", "high", "ultra"].includes(QUALITY)) QUALITY = "high";
   const renderer = new THREE.WebGLRenderer({ antialias: (QUALITY === "high" || QUALITY === "ultra") && devicePixelRatio < 1.5, powerPreference: "high-performance" });
   const PRESET = { low: { dpr: 0.7, shadows: 0 }, medium: { dpr: 1, shadows: 0 }, high: { dpr: Math.min(devicePixelRatio, 1.25), shadows: 1024 }, ultra: { dpr: Math.min(devicePixelRatio, 2), shadows: 2048 } };
@@ -4185,7 +4187,10 @@ function buildWorld() {
   ];
   var KEY = "hq_layers_on_v2";
   var ALL = GATED.map(function (x) { return x.k; });
-  function load() { try { var v = localStorage.getItem(KEY); return new Set(v == null ? ALL : JSON.parse(v)); } catch (e) { return new Set(ALL); } }
+  // 📱 على التلفون: الطبقات الثقيلة مطفية افتراضياً عشان المقر يفتح خفيف (الكمبيوتر يضل كامل)
+  var IS_PHONE = false;
+  try { IS_PHONE = /Mobi|Android|iPhone|iPod/i.test(navigator.userAgent) || (("ontouchstart" in window) && Math.min(screen.width, screen.height) <= 820); } catch (e) {}
+  function load() { try { var v = localStorage.getItem(KEY); return new Set(v == null ? (IS_PHONE ? [] : ALL) : JSON.parse(v)); } catch (e) { return new Set(IS_PHONE ? [] : ALL); } }
   function save(s) { try { localStorage.setItem(KEY, JSON.stringify([].concat.apply([], [Array.from(s)]))); } catch (e) {} }
 
   var L = { gated: new Set(GATED.map(function (x) { return x.k; })), on: load(), panel: null };
