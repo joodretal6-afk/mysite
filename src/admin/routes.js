@@ -639,6 +639,7 @@ adminRouter.post("/api/orders/manual", requireAuth, (req, res) => {
     messenger_url: inboxUrl(page_id, customer_id),
     created_at: Date.now()
   });
+  if (!id) return res.status(400).json({ error: "لازم رقم هاتف للطلب — ما بينحفظ طلب بدون رقم" });
   res.json({ ok: true, id });
 });
 

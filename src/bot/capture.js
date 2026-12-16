@@ -233,6 +233,10 @@ export async function captureOrderFrom({ pageId, senderId, pageConfig, rows, sou
       session_key: `${pageId}_${senderId}`
     });
 
+    if (!orderIdNew) {   // بدون رقم هاتف ما بينحفظ (قاعدة المالك) — ما ندّعي الحفظ
+      console.log(`🎣 طلب ملتقط بدون رقم — ما انحفظ (${source}): ${orderString}`);
+      return { saved: false, reason: "no-phone", missing: missingFields(ai) };
+    }
     console.log(`🎣 التقطنا طلب #${orderIdNew} من ${source}: ${orderString}${repeat ? " (إعادة طلب = فاتورة جديدة)" : ""}`);
     return { saved: true, created: true, reason: source, orderId: orderIdNew, missing: missingFields(ai) };
   });

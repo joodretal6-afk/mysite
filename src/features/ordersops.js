@@ -450,6 +450,7 @@ router.post("/manual", (req, res) => {
       messenger_url: "",
       created_at: Date.now()
     });
+    if (!id) return res.status(400).json({ error: "لازم رقم هاتف للطلب — ما بينحفظ طلب بدون رقم" });
     logEvent(id, "✍️ إنشاء طلب يدوي من اللوحة");
     res.json({ ok: true, id });
   } catch (e) {
