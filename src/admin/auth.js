@@ -47,7 +47,7 @@ export function setAuthCookie(res, username) {
     httpOnly: true,
     sameSite: "lax",
     maxAge: WEB.ADMIN_SESSION_TTL_MS,
-    secure: false   // خليه true لو شغّلت على HTTPS
+    secure: process.env.COOKIE_INSECURE !== "true"   // آمن على HTTPS افتراضياً؛ للتطوير المحلي COOKIE_INSECURE=true
   });
 }
 

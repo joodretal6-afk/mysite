@@ -177,12 +177,12 @@ export async function validateAll() {
     try { const ci = await companyInfo(label); out.push({ account: label, ok: true, companyId: ci.companyId, name: ci.name }); }
     catch (e) { out.push({ account: label, ok: false, error: e.message }); }
   }
-  return { webhook: webhookUrl(), note: "مفاتيح WooCommerce: الـ Webhook بينربط مع كل شحنة بننشئها (مش تسجيل عام). الجرد بيتعبّى من شحنات الموقع + تحديث حالتها.", accounts: out };
+  return { webhook: PUBLIC_BASE() + "/logestechs/webhook", webhook_password_set: !!webhookPassword(), note: "مفاتيح WooCommerce: الـ Webhook بينربط مع كل شحنة بننشئها (مش تسجيل عام). الجرد بيتعبّى من شحنات الموقع + تحديث حالتها.", accounts: out };
 }
 
 // ── حالة الربط (للواجهة) ──
 export function linkStatus() {
   const labels = Object.keys(keyMap());
-  return { linked: labels.length, accounts: labels, base: BASE, webhook: webhookUrl(),
-    webhook_password_set: !!webhookPassword() };
+  return { linked: labels.length, accounts: labels, base: BASE, webhook: PUBLIC_BASE() + "/logestechs/webhook",
+    webhook_password_set: !!webhookPassword() };   // ما بنرجّع السرّ (?key=) للمتصفح
 }

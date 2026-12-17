@@ -88,7 +88,7 @@ export async function extractOrderWithAI(conversationText, pageConfig) {
 
   const bundles = Array.isArray(pageConfig.BUNDLE_OFFERS) ? pageConfig.BUNDLE_OFFERS : [];
   const bundleText = bundles.length
-    ? `\nالعروض المتاحة: ${bundles.map(b => `${b.label} = ${b.price} دينار${b.includesDelivery ? " شامل التوصيل" : ""}; مكونات العرض: ${(b.products || []).join(" + ")}`).join("\n")}. إذا قال الزبون «العرض» أو «البكج» أو طلب هذه المكونات كحزمة، أخرج مكونات العرض بالأسماء الحرفية من القائمة.`
+    ? `\nالعروض المتاحة: ${bundles.map(b => `${b.name} = ${b.price} دينار${b.deliveryIncluded ? " شامل التوصيل" : ""}; مكونات العرض: ${(b.products || []).map(p => p.name).join(" + ")}`).join("\n")}. إذا قال الزبون «العرض» أو «البكج» أو طلب هذه المكونات كحزمة، أخرج مكونات العرض بالأسماء الحرفية من القائمة.`
     : "";
 
   // قواعد الكمية مرتبطة بوحدة بيع الصفحة نفسها، وليس قاعدة موحدة لكل المتاجر.
@@ -212,7 +212,7 @@ async function askOpenAI(history, userMsg, audioPart, pageConfig, memory, crmDat
   const nextTask = buildNextTask(memory);
   const catalog = Object.keys(pageConfig.PRICES || {}).map(k => `${k} = ${pageConfig.PRICES[k]} د`).join("، ");
   const bundleCatalog = (Array.isArray(pageConfig.BUNDLE_OFFERS) ? pageConfig.BUNDLE_OFFERS : [])
-    .map(b => `${b.label || (b.products || []).join(" + ")} = ${b.price} د${b.includesDelivery ? " شامل التوصيل" : ""}`)
+    .map(b => `${b.name || (b.products || []).map(p => p.name).join(" + ")} = ${b.price} د${b.deliveryIncluded ? " شامل التوصيل" : ""}`)
     .join(" | ");
   const hardCatalog = `\n\n[كتالوج منتجات وأسعار إلزامي — هذه معلومات مؤكدة يجب الاعتماد عليها قبل أي شيء]
 المنتجات: ${catalog || "لا يوجد"}
