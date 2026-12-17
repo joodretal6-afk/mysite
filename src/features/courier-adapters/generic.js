@@ -111,7 +111,7 @@ export async function listParcels(session, { since } = {}) {
   return items.map(it => ({
     ref: String(getPath(it, F.ref) ?? "").trim(),
     phone: String(getPath(it, F.phone) ?? ""),
-    cod_amount: Number(getPath(it, F.cod_amount)) || 0,
+    cod_amount: Number.isFinite(Number(getPath(it, F.cod_amount))) ? Number(getPath(it, F.cod_amount)) : null,
     status_raw: String(getPath(it, F.status_raw) ?? "").trim(),
     updated_at: getPath(it, F.updated_at) ?? null
   })).filter(p => p.ref);

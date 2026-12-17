@@ -776,7 +776,7 @@ adminRouter.post("/api/orders/:id/status", requireAuth, async (req, res) => {
 });
 
 // 🚚 إرسال الطلب لشركة التوصيل LogesTechs (ينشئ شحنة فعلية + يظهر بالجرد)
-adminRouter.post("/api/orders/:id/ship-logestechs", requireAuth, async (req, res) => {
+adminRouter.post("/api/orders/:id/ship-logestechs", requireAuth, requireAdmin, async (req, res) => {
   try {
     const o = getOrder(req.params.id);
     if (!o) return res.status(404).json({ error: "الطلب غير موجود" });
@@ -803,7 +803,7 @@ adminRouter.post("/api/orders/:id/ship-logestechs", requireAuth, async (req, res
 });
 
 // 🚚📦 إرسال دفعة من الطلبات — حسب الفلتر (يوم كامل / صفحة / حالة) — كل طلب على حساب صفحته
-adminRouter.post("/api/orders/ship-bulk", requireAuth, async (req, res) => {
+adminRouter.post("/api/orders/ship-bulk", requireAuth, requireAdmin, async (req, res) => {
   try {
     const L = await import("../features/logestechs.js");
     const linked = L.keyMap();

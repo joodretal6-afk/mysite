@@ -501,9 +501,9 @@ export function getRecentOpenOrderId(pageId, senderId) {
 }
 
 export function orderExists(page_id, sender_id, order_string) {
-  const row = db.prepare(
+  const row = retryDb(() => db.prepare(
     "SELECT id FROM orders WHERE page_id = ? AND sender_id = ? AND order_string = ?"
-  ).get(page_id, sender_id, order_string);
+  ).get(page_id, sender_id, order_string));
   return !!row;
 }
 
@@ -530,13 +530,17 @@ export function updateOrder(id, f) {
 }
 
 export function editOrder(id, f) {
+  // 🔒 بس الحقول المبعوثة بتتعدّل — تعديل جزئي ما بيمحي باقي الطلب
+  const cur = retryDb(() => db.prepare("SELECT order_string, total, area, phone FROM orders WHERE id = ?").get(Number(id)));
+  if (!cur) return;
+  const has = k => f[k] !== undefined && f[k] !== null && String(f[k]) !== "";
   return retryDb(() => db.prepare(
     "UPDATE orders SET order_string = ?, total = ?, area = ?, phone = ?, updated_at = ? WHERE id = ?"
   ).run(
-    String(f.order_string || ""),
-    Number(f.total) || 0,
-    String(f.area || ""),
-    String(f.phone || ""),
+    has("order_string") ? String(f.order_string) : cur.order_string,
+    has("total") && Number(f.total) >= 0 ? Number(f.total) : cur.total,
+    has("area") ? String(f.area) : cur.area,
+    has("phone") ? String(f.phone) : cur.phone,
     Date.now(),
     Number(id)
   ));
@@ -692,19 +696,19 @@ export function logMessage(m) {
 
 export function listChatThreads(pageId) {
   // آخر رسالة لكل زبون في صفحة
-  return db.prepare(`
+  return retryDb(() => db.prepare(`
     SELECT sender_id, page_name,
            MAX(created_at) AS last_at,
            COUNT(*) AS msg_count
     FROM messages WHERE page_id = ?
     GROUP BY sender_id ORDER BY last_at DESC LIMIT 200
-  `).all(pageId);
+  `).all(pageId));
 }
 
 export function getChatMessages(pageId, senderId) {
-  return db.prepare(
+  return retryDb(() => db.prepare(
     "SELECT direction, body, created_at FROM messages WHERE page_id = ? AND sender_id = ? ORDER BY created_at ASC LIMIT 300"
-  ).all(pageId, senderId);
+  ).all(pageId, senderId));
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -1470,15 +1474,15 @@ export function migrateFromTurso() {
     // كل الكتابة + علامة الإتمام داخل معاملة واحدة (الكل أو لا شيء → لا تكرار عند إعادة المحاولة)
     const doMigrate = db.transaction(() => {
       const insO = db.prepare(INSERT_ORDER);
-      // ⚠️ عدد الوسائط لازم يطابق INSERT_ORDER بالضبط (12 عمود).
-      // لما انضاف address_score/address_level للاستعلام ونُسي تحديث هالسطر،
-      // كان أي ترحيل من Turso بينهار كاملاً. الطلبات القديمة ما إلها درجة
-      // عنوان، فمنحطّ -1 (غير مقاس) بدل ما ندّعي إنها مؤكدة.
+      // ⚠️ عدد الوسائط لازم يطابق INSERT_ORDER بالضبط (16 عمود).
+      // الطلبات القديمة ما إلها درجة عنوان، فمنحطّ -1 (غير مقاس).
       for (const o of orders) insO.run(
         o.page_id, o.page_name, o.sender_id, o.order_string, o.total,
         o.area, o.phone, o.status, o.messenger_url, o.created_at,
         Number.isFinite(Number(o.address_score)) ? Number(o.address_score) : -1,
-        String(o.address_level || "")
+        String(o.address_level || ""),
+        String(o.source_fingerprint || ""), Number(o.updated_at) || Number(o.created_at) || Date.now(),
+        String(o.invoice_no || ""), Number(o.invoice_created_at) || Number(o.created_at) || Date.now()
       );
       const insM = db.prepare(INSERT_MESSAGE);
       for (const m of msgs) insM.run(m.page_id, m.page_name, m.sender_id, m.direction, m.body, m.created_at);

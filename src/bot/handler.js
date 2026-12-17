@@ -2,7 +2,7 @@
 // معالجة حدث واحد (منطق البوت الأصلي + حفظ الأوردر في قاعدة البيانات)
 // ═══════════════════════════════════════════════════════════
 import { CONFIG } from "../config.js";
-import { PAGES, extractPhone } from "./brain.js";
+import { PAGES, extractPhone, isRiyadhPage } from "./brain.js";
 import { sendText, sendTyping, graphSend, sendAttachment, notifyTelegram, fetchAudioAsBase64, openReplyWindow, closeReplyWindow } from "./messenger.js";
 import { parseMessage, RESET_INTENT } from "./parser.js";
 import { computeOrder } from "./order.js";
@@ -32,10 +32,11 @@ const NEW_ORDER_INTENT = /(طلب جديد|طلب ثاني|طلب تاني|طل�
 const WHOLESALE_INTENT = /(جملة|بالجملة|تاجر|كرتون|كرتونة|كراتين|محل|بقالة|بقالية|سوبر ?ماركت|سوبرماركت|كمية كبيرة|كميات كبيرة|بسعر الجملة|عرض جملة)/i;
 
 // 🛡️ معرّفات صفحات أجبان الرياض وقواعد الأوزان الصارمة (مضاعفات الـ 2 كيلو فقط)
-const RIYADH_PAGE_IDS = new Set(["1229773096895942", "1488299554357978"]);
+// 🔴 مصدر واحد لأرقام صفحات الرياض (brain.js) — نسخة ثانية هون كانت ناقصة «الحلال الأبيض»
+//    فكانت طلبات الكيلو الفردي (3 كيلو) تنحفظ لهالصفحة بالغلط.
 
 function isRiyadhPageId(pageId) {
-  return RIYADH_PAGE_IDS.has(String(pageId || "").trim());
+  return isRiyadhPage(pageId);
 }
 
 function isEvenMultipleOfTwo(qty) {

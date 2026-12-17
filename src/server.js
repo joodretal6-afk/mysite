@@ -414,6 +414,7 @@ app.get("/whatsapp", (req, res) => {
 app.post("/whatsapp", async (req, res) => {
   res.send("EVENT_RECEIVED");   // نرد فوراً حتى لا يعيد فيسبوك الإرسال
   try {
+    if (!verifyFbSignature(req)) { console.error("⚠️ whatsapp signature mismatch — rejected"); return; }   // 🔒 نفس توقيع ميتا — نمنع الأحداث المزوّرة
     if (!whatsappEnabled()) return;
     const entries = req.body?.entry || [];
     for (const entry of entries) {

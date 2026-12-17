@@ -14,6 +14,7 @@ import { groundAddress, parseAddress } from "./address.js";
 import { handleInboundOptOut } from "../features/whatsapp.js";
 import { effectiveConfig, trainingAddendum } from "./botTraining.js";   // 🎓 أسعار/قواعد المالك الحية
 import { captureInbound as captureFollowupReply } from "./followups.js";   // 📋 ردود متابعة الطلبات الناقصة
+import { toLocalJordan } from "./waCloud.js";   // تطبيع رقم الواتساب لصيغة 07 المستعملة بباقي النظام
 
 // 📲 أكثر من رقم واتساب: WHATSAPP_NUMBERS="phoneId:pageId,phoneId:pageId" — كل رقم بيرد بأسعار وعروض صفحته
 export function waNumbers() {
@@ -86,11 +87,13 @@ export async function handleWhatsAppMessage(msg, contactName, kv, phoneId = null
   if (mem.history.length > CONFIG.MAX_HISTORY) mem.history = mem.history.slice(-CONFIG.MAX_HISTORY);
 
   // الرد الذكي بنفس دماغ الماسنجر
-  let reply = "أهلاً وسهلاً 🌹";
+  let reply = null;
   try {
     let extra = ""; try { extra = trainingAddendum(p.id); } catch {}
     reply = await askAI(mem.history, text, null, page, mem, { area: mem.area, phone: mem.phone }, extra);
   } catch (e) { console.error("WA askAI:", e && e.message); }
+  // 🔴 الذكاء رجّع null/فاضي ⇒ منسكت (ما منبعت كلمة "null" للزبون) — نفس سلوك الماسنجر
+  if (!reply || !String(reply).trim()) { await saveMem(kv, memKey, mem); return; }
   mem.history.push({ role: "model", text: reply });
   await sendWhatsApp(from, reply, phoneId);
 
@@ -120,7 +123,7 @@ export async function handleWhatsAppMessage(msg, contactName, kv, phoneId = null
         mem.prov.phone = { value: ai.phone, source_mid: "wa:" + from, status: "verified" };
       }
       const { total, orderString } = computeOrder(page, mem.cart, null);
-      const phone = mem.phone || from;
+      const phone = mem.phone || toLocalJordan(from) || from;   // صيغة 07 المحلية زي باقي النظام
       // مكتمل فقط لو عنوان له مصدر + رقم. غير هيك = ناقص ومنكمّل مع الزبون.
       const complete = Boolean(mem.area && mem.prov.area && mem.prov.area.source_mid && phone);
       const payload = {

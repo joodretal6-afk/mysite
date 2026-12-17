@@ -254,7 +254,10 @@ export async function setBudget(id, dailyUsd, confirm) {
   if (c.daily_budget) { await graph(String(id), { daily_budget: Math.round(v * 100) }, "POST"); return { ok: true, level: "campaign", daily_budget: v }; }
   const sets = (await graph(`${id}/adsets`, { fields: "id,daily_budget,status", limit: 50 })).data?.filter(s => s.daily_budget && s.status !== "DELETED") || [];
   if (!sets.length) throw Object.assign(new Error("الحملة ما إلها ميزانية يومية قابلة للتعديل"), { code: 400 });
-  const each = Math.max(100, Math.round(v * 100 / sets.length)); for (const s of sets) await graph(s.id, { daily_budget: each }, "POST");
+  // توزيع الميزانية على المجموعات بدون ما نتجاوز السقف المعتمد: الأساس + الباقي لأول مجموعة
+  const totalCents = Math.round(v * 100), base = Math.floor(totalCents / sets.length);
+  if (base < 100) throw Object.assign(new Error(`الميزانية ${v}$ صغيرة على ${sets.length} مجموعة (حد فيسبوك 1$ لكل مجموعة) — زد الميزانية أو وحّدها على الحملة`), { code: 400 });
+  for (let i = 0; i < sets.length; i++) { const cents = base + (i === 0 ? totalCents - base * sets.length : 0); await graph(sets[i].id, { daily_budget: cents }, "POST"); }
   return { ok: true, level: "adset", adsets: sets.length, daily_budget: v };
 }
 
@@ -1388,7 +1391,7 @@ export function capiEvent(o) {
 export async function capiTick(now = Date.now()) {
   const c = capiCfg(); if (!c.on || !cfg().token || cooling()) return { sent: 0, skipped: !c.on ? "مطفي" : "تهدئة/بدون توكن" };
   // بس الطلبات الأكيدة: مش ملغية، عمرها 30 دقيقة+ (فرصة للإلغاء)، وآخر 7 أيام (حد فيسبوك)
-  const rows = db.prepare(`SELECT o.* FROM orders o LEFT JOIN capi_sent c ON c.order_id = o.id WHERE c.order_id IS NULL AND o.status <> 'ملغي' AND o.sender_id IS NOT NULL AND o.sender_id <> ''
+  const rows = db.prepare(`SELECT o.* FROM orders o LEFT JOIN capi_sent c ON c.order_id = o.id WHERE c.order_id IS NULL AND o.status NOT IN ('ملغي','ناقص') AND o.sender_id IS NOT NULL AND o.sender_id <> ''
       AND o.created_at <= ? AND o.created_at >= ? ORDER BY o.id LIMIT 300`).all(now - 30 * 60000, now - 7 * 86400000 + 3600000);
   if (!rows.length) return { sent: 0 };
   const byPage = new Map(); for (const o of rows) (byPage.get(o.page_id) || byPage.set(o.page_id, []).get(o.page_id)).push(o);
